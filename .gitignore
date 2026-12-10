@@ -1,0 +1,29 @@
+# OS files
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Build / packaging output
+*.zip
+*.7z
+*.tar
+*.tar.gz
+*.tgz
+*.bak
+*.orig
+
+# Local secrets (never commit)
+.env
+.env.*
+*.pem
+*.key
+
+# Never commit the AH helper live data link or saved data
+ForeverAHPrices/Data.lua
+SavedVariables/

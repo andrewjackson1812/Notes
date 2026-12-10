@@ -1,0 +1,87 @@
+## Interface: 16001
+## Title: Notes
+## Notes: Account-wide notes with item and quest links, auction prices, a zone map with pins, a kill tracker, a gold tracker with named dungeon and raid sessions, a built-in Forever quests tab, a notes calculator with gold prices and quest or craft shopping lists, Track quest in a note with live kill and item counts, linkable quest items and rewards, and its own quest map, minimap, tracker, tooltips, and Find (replaces Questie), a Quests search for NPCs, objects, items and places with map pins and shaded spawn areas, full quest chains, quest reward search with AH-style and BiS filters, plus Best in Slot lists from Forever sources, share to chat, attunements grouped by raid, dungeon maps, a Mining tab with ore routes (was ForeverMining), and a Professions tab with trainers, tier levels, and patterns, plus your average item level on the character sheet, a Gear Plan tab (BiS gear slot by slot with stats, your own plans), a Tier tab (tier sets for every class with drop chances and set bonuses), and a Rep filter on the Quests tab (every quest for one reputation faction in all zones, with xp and rep totals), and a waypoint arrow (/wayp 45.2 60.1) that points to typed coordinates with the distance in yards
+## Author: Tim
+## Version: 0.14.2
+## SavedVariables: ForeverPriceNotesDB
+## OptionalDeps: ForeverAHPrices, GatherMate2, ForeverMining
+
+Logic.lua
+TabOrderLogic.lua
+NotesEditLogic.lua
+NoteLinkLogic.lua
+KeepLogic.lua
+MatTrackLogic.lua
+CalcRecipes.lua
+ItemNames.lua
+CalcCache.lua
+CalcLogic.lua
+CalcPrice.lua
+QuestWings.lua
+QuestLogic.lua
+QuestGroupLogic.lua
+TierChainLogic.lua
+RepLogic.lua
+QuestTrackLogic.lua
+QuestWorldLogic.lua
+QuestSearchLogic.lua
+RewardLogic.lua
+QuestProgressLogic.lua
+ItemLevelLogic.lua
+GearPlanSimData.lua
+GearPlanLogic.lua
+EnchantLogic.lua
+TierLogic.lua
+ItemSourceLogic.lua
+LayoutPlan.lua
+ShareLogic.lua
+BISLogic.lua
+AHLogic.lua
+AHBrowse.lua
+KillLogic.lua
+MobNames.lua
+GoldLogic.lua
+GoldInstances.lua
+MapOverlays.lua
+MapDungeonFloors.lua
+MapDungeonBosses.lua
+MapDungeonPrivate.lua
+MapDungeons.lua
+MapZoomLogic.lua
+Map.lua
+MapSplit.lua
+LootUI.lua
+Calc.lua
+Core.lua
+TabOrder.lua
+NotesEdit.lua
+MatTrack.lua
+KeepMarks.lua
+KillTracker.lua
+GoldTracker.lua
+GoldSessions.lua
+Quests.lua
+QuestTrack.lua
+QuestWorld.lua
+BIS.lua
+BISTip.lua
+Enchant.lua
+GearPlan.lua
+Tier.lua
+Share.lua
+MiningOreData.lua
+MiningLogic.lua
+MiningMap.lua
+MiningUI.lua
+MiningArrow.lua
+MiningCore.lua
+TravelArrowLogic.lua
+TravelArrow.lua
+ProfLogic.lua
+ProfUI.lua
+SettingsLogic.lua
+SettingsUI.lua
+AHUI.lua
+AHCore.lua
+ItemShare.lua
+ItemLevel.lua

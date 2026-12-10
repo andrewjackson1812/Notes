@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Notes - Tier DB
+## Notes: Load-on-demand tier set data for the Notes Tier tab (Dungeon Set, Dungeon Set 2, Raid Tier 1 for all nine classes), read on 2026-12-05 from Wowhead Forever item tooltips.
+## Author: Tim
+## Version: 0.14.2
+## Dependencies: ForeverPriceNotes
+## LoadOnDemand: 1
+
+TierDB.lua

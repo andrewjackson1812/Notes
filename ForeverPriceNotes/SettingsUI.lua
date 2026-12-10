@@ -1,0 +1,358 @@
+-- Notes 0.3.44: "Settings" tab (Tim, 1 Dec 2026). Every slash-command switch as a checkbox with a
+-- plain-English explanation. A click runs the slash command itself (SettingsLogic.Command), so the switch
+-- and the command change the same saved setting; the boxes are read back from the saved keys, so a typed
+-- command shows here too. Plain frames only: nothing protected, never takes keyboard focus.
+local _, ns = ...
+ns = ns or {}
+local L = ns.SettingsLogic
+local UI = {}
+ns.SettingsUI = UI
+
+UI.TAB_LABEL = "Settings"
+UI.TAB_TIP = "Settings: every on/off switch, with what it does (no slash commands to remember)"
+UI.TITLE = "Notes - Settings"
+UI.WHEEL_STEP = 40
+
+local PANEL_NAME = "ForeverPriceNotesSettingsPanel"
+local panel, list, bar, thumb, ruler
+local api, shown = nil, false
+local rowsW = {} -- entry id -> widgets
+local heads = {} -- group id -> fontstring
+local introLines = {}
+local W = { lastTop = 78, offset = 0, total = 0, listH = 0, plan = nil, planW = nil, painted = {} }
+UI.W = W
+
+local function fill(tex, r, g, b, a)
+  if not tex then return end
+  if tex.SetColorTexture then tex:SetColorTexture(r, g, b, a or 1) else tex:SetTexture(r, g, b, a or 1) end
+end
+
+local function font(fs, name)
+  if fs and fs.SetFontObject and _G[name] then pcall(fs.SetFontObject, fs, _G[name]) end
+end
+
+local function plain(v)
+  if issecretvalue and issecretvalue(v) then return nil end
+  return v
+end
+
+local function root()
+  local r = api and api.getRoot and api.getRoot() or _G.ForeverPriceNotesDB
+  return type(r) == "table" and r or {}
+end
+
+local function entryById(id)
+  for i = 1, #L.ENTRIES do if L.ENTRIES[i].id == id then return L.ENTRIES[i] end end
+end
+
+function UI.Measure(text)
+  if not ruler then return #(text or "") * 6 end
+  ruler:SetText(text or "")
+  local ok, w = pcall(ruler.GetStringWidth, ruler)
+  w = tonumber(plain(ok and w or nil))
+  if not w or w <= 0 then return #(text or "") * 6 end
+  return w
+end
+
+-- Run the same slash command the player would type.
+function UI.Run(via, msg)
+  if api and api.run then return api.run(via, msg) end
+end
+
+function UI.Click(id)
+  local e = entryById(id)
+  if not e then return end
+  local cur = L.Get(e, root())
+  local cmd = L.Command(e, not cur, cur)
+  if cmd then UI.Run(e.via, cmd) end
+  UI.PaintStates()
+end
+
+local function makeCheck(parent, e)
+  local b = CreateFrame("Button", nil, parent)
+  b:EnableMouse(true)
+  local box = b:CreateTexture(nil, "ARTWORK")
+  box:SetSize(L.CHECK, L.CHECK)
+  box:SetPoint("TOPLEFT", b, "TOPLEFT", 2, -2)
+  fill(box, 0.08, 0.09, 0.07, 1)
+  local edge = b:CreateTexture(nil, "BORDER")
+  edge:SetSize(L.CHECK + 2, L.CHECK + 2)
+  edge:SetPoint("CENTER", box, "CENTER", 0, 0)
+  fill(edge, 0.45, 0.42, 0.30, 1)
+  local inner = b:CreateTexture(nil, "OVERLAY")
+  inner:SetSize(7, 7)
+  inner:SetPoint("CENTER", box, "CENTER", 0, 0)
+  fill(inner, 1, 0.82, 0.2, 1)
+  inner:Hide()
+  local hl = b:CreateTexture(nil, "HIGHLIGHT")
+  hl:SetAllPoints(b)
+  fill(hl, 1, 1, 1, 0.06)
+  b.fpnInner, b.fpnEdge = inner, edge
+  b.fpnId = e.id
+  b:SetScript("OnClick", function(self) UI.Click(self.fpnId) end)
+  b:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if GameTooltip.SetText then GameTooltip:SetText(e.label .. "  (" .. e.slash .. ")") end
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  function b:SetChecked(on)
+    self.fpnChecked = on and true or false
+    if on then self.fpnInner:Show(); fill(self.fpnEdge, 1, 0.82, 0.2, 1)
+    else self.fpnInner:Hide(); fill(self.fpnEdge, 0.45, 0.42, 0.30, 1) end
+  end
+  function b:GetChecked() return self.fpnChecked == true end
+  return b
+end
+
+local function fs(parent, fontName, r, g, b)
+  local f = parent:CreateFontString(nil, "OVERLAY")
+  font(f, fontName)
+  if f.SetJustifyH then f:SetJustifyH("LEFT") end
+  if f.SetWordWrap then f:SetWordWrap(false) end
+  if r and f.SetTextColor then f:SetTextColor(r, g, b) end
+  return f
+end
+
+local function BuildPanel()
+  if panel then return panel end
+  local win = api and api.win
+  if not win then return nil end
+  panel = CreateFrame("Frame", PANEL_NAME, win)
+  panel:Hide()
+  local bg = panel:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints(panel)
+  fill(bg, 0.06, 0.06, 0.08, 0.92) -- 0.3.47: was 0.4 (Tim t6841u)
+  ruler = panel:CreateFontString(nil, "OVERLAY")
+  font(ruler, "GameFontHighlightSmall")
+  ruler:Hide()
+  list = CreateFrame("Frame", "ForeverPriceNotesSettingsList", panel)
+  if list.SetClipsChildren then pcall(list.SetClipsChildren, list, true) end
+  list:EnableMouseWheel(true)
+  list:SetScript("OnMouseWheel", function(_, delta)
+    UI.ScrollTo(W.offset - (tonumber(plain(delta)) or 0) * UI.WHEEL_STEP)
+  end)
+  bar = CreateFrame("Frame", "ForeverPriceNotesSettingsBar", panel)
+  local track = bar:CreateTexture(nil, "BACKGROUND")
+  track:SetAllPoints(bar)
+  fill(track, 0.12, 0.12, 0.14, 0.9)
+  thumb = CreateFrame("Button", "ForeverPriceNotesSettingsThumb", bar)
+  local tt = thumb:CreateTexture(nil, "ARTWORK")
+  tt:SetAllPoints(thumb)
+  fill(tt, 0.55, 0.50, 0.32, 1)
+  thumb:EnableMouse(true)
+  bar:EnableMouse(true)
+  bar:SetScript("OnMouseDown", function(self)
+    -- click above / below the thumb pages up / down
+    local cy = 0
+    if GetCursorPosition then
+      local okc, _, y = pcall(GetCursorPosition)
+      if okc then cy = tonumber(plain(y)) or 0 end
+    end
+    local s = tonumber(plain(self.GetEffectiveScale and self:GetEffectiveScale() or 1)) or 1
+    local ty = tonumber(plain(thumb.GetTop and thumb:GetTop() or nil))
+    if ty and s > 0 then
+      if cy / s > ty then UI.ScrollTo(W.offset - W.listH) else UI.ScrollTo(W.offset + W.listH) end
+    end
+  end)
+  for gi = 1, #L.GROUPS do
+    local g = L.GROUPS[gi]
+    local h = fs(list, "GameFontNormal")
+    h:SetText(g.title)
+    heads[g.id] = h
+  end
+  for i = 1, #L.ENTRIES do
+    local e = L.ENTRIES[i]
+    local w = {}
+    w.check = makeCheck(list, e)
+    w.label = fs(list, "GameFontHighlightSmall", 1, 1, 1)
+    w.label:SetText(e.label)
+    w.slash = fs(list, "GameFontDisableSmall", 0.55, 0.75, 1)
+    w.slash:SetText(e.slash)
+    w.help = {}
+    rowsW[e.id] = w
+  end
+  panel:SetScript("OnUpdate", function(_, elapsed)
+    W.acc = (W.acc or 0) + (tonumber(elapsed) or 0)
+    if W.acc < 0.3 then return end
+    W.acc = 0
+    if shown then UI.PaintStates() end
+  end)
+  return panel
+end
+
+local function place(f, r, offset)
+  if not f or not r then return end
+  f:ClearAllPoints()
+  f:SetPoint("TOPLEFT", list, "TOPLEFT", r.x, -(r.y - offset))
+  f:SetSize(math.max(1, r.w), math.max(1, r.h))
+end
+
+-- Re-read every switch from its saved key (a typed command shows here too).
+function UI.PaintStates()
+  if not panel then return end
+  local rt = root()
+  for i = 1, #L.ENTRIES do
+    local e = L.ENTRIES[i]
+    local w = rowsW[e.id]
+    local on = L.Get(e, rt)
+    if w and w.check and W.painted[e.id] ~= on then
+      w.check:SetChecked(on)
+      W.painted[e.id] = on
+    end
+  end
+end
+
+function UI.ScrollTo(off)
+  local maxOff = math.max(0, (W.total or 0) - (W.listH or 0))
+  off = tonumber(off) or 0
+  if off < 0 then off = 0 end
+  if off > maxOff then off = maxOff end
+  W.offset = math.floor(off + 0.5)
+  UI.PaintRows()
+end
+
+function UI.PaintRows()
+  if not panel or not W.plan then return end
+  local off, h = W.offset, W.listH
+  for _, r in ipairs(W.plan) do
+    local vis = (r.y + r.h > off) and (r.y < off + h)
+    if r.kind == "head" then
+      local f = heads[r.id]
+      if f then
+        if vis then place(f, { x = r.x + 2, y = r.y + 3, w = r.w, h = r.h - 4 }, off); f:Show() else f:Hide() end
+      end
+    else
+      local w = rowsW[r.id]
+      if w then
+        local parts = { w.check, w.label, w.slash }
+        if vis then
+          place(w.check, r.hit, off)
+          place(w.label, r.label, off)
+          place(w.slash, r.slash, off)
+          for _, p in ipairs(parts) do p:Show() end
+          for li = 1, #r.lines do
+            local hf = w.help[li]
+            if not hf then
+              hf = fs(list, "GameFontHighlightSmall", 0.80, 0.80, 0.74)
+              w.help[li] = hf
+            end
+            hf:SetText(r.lines[li])
+            place(hf, { x = r.help.x, y = r.help.y + (li - 1) * L.LINE_H, w = r.help.w, h = L.LINE_H }, off)
+            hf:Show()
+          end
+          for li = #r.lines + 1, #w.help do w.help[li]:Hide() end
+        else
+          for _, p in ipairs(parts) do p:Hide() end
+          for li = 1, #w.help do w.help[li]:Hide() end
+        end
+      end
+    end
+  end
+  -- scroll bar
+  if bar and thumb then
+    local total = math.max(1, W.total)
+    if total <= h then
+      bar:Hide()
+    else
+      bar:Show()
+      local bh = h
+      local th = math.max(20, math.floor(bh * h / total))
+      local ty = math.floor((bh - th) * off / math.max(1, total - h))
+      thumb:ClearAllPoints()
+      thumb:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, -ty)
+      thumb:SetSize(L.GUTTER - 4, th)
+    end
+  end
+  UI.PaintStates()
+end
+
+-- Panel geometry (pure numbers; the kit checks it at every window size).
+function UI.Geometry(pw, ph, measure)
+  local G = {}
+  local lines = L.Wrap(L.INTRO, math.max(60, pw - 8), measure)
+  G.introLines = lines
+  G.intro = { x = 4, y = 4, w = pw - 8, h = #lines * L.LINE_H }
+  local listTop = 4 + #lines * L.LINE_H + 6
+  G.list = { x = 4, y = listTop, w = pw - 8, h = math.max(20, ph - listTop - 4) }
+  G.bar = { x = pw - 4 - (L.GUTTER - 4), y = listTop, w = L.GUTTER - 4, h = G.list.h }
+  return G
+end
+
+function UI.Layout()
+  if not panel or not shown then return end
+  local pw = tonumber(plain(panel:GetWidth())) or 0
+  local ph = tonumber(plain(panel:GetHeight())) or 0
+  if pw <= 0 or ph <= 0 then return end
+  local G = UI.Geometry(pw, ph, UI.Measure)
+  for i = 1, #G.introLines do
+    local f = introLines[i]
+    if not f then f = fs(panel, "GameFontHighlightSmall", 0.9, 0.85, 0.6); introLines[i] = f end
+    f:ClearAllPoints()
+    f:SetPoint("TOPLEFT", panel, "TOPLEFT", G.intro.x, -(G.intro.y + (i - 1) * L.LINE_H))
+    f:SetSize(G.intro.w, L.LINE_H)
+    f:SetText(G.introLines[i])
+    f:Show()
+  end
+  for i = #G.introLines + 1, #introLines do introLines[i]:Hide() end
+  list:ClearAllPoints()
+  list:SetPoint("TOPLEFT", panel, "TOPLEFT", G.list.x, -G.list.y)
+  list:SetSize(G.list.w, G.list.h)
+  bar:ClearAllPoints()
+  bar:SetPoint("TOPLEFT", panel, "TOPLEFT", G.bar.x, -G.bar.y)
+  bar:SetSize(G.bar.w, G.bar.h)
+  if W.planW ~= G.list.w then
+    W.plan, W.total = L.Plan(G.list.w, L.ENTRIES, L.GROUPS, UI.Measure)
+    W.planW = G.list.w
+  end
+  W.listH = G.list.h
+  W.geometry = G
+  UI.ScrollTo(W.offset)
+end
+
+function ns.Settings_Build(win, pnApi)
+  api = pnApi or {}
+  api.win = win
+  BuildPanel()
+  return panel
+end
+
+function ns.Settings_IsShown()
+  return shown == true
+end
+
+function ns.Settings_SetShown(want)
+  want = want == true
+  if want == shown then
+    if want and api and api.layout then api.layout() end
+    return
+  end
+  shown = want
+  if want then
+    if ns.Views_HideOthers then ns.Views_HideOthers("Settings") end -- 0.3.48: one place (Logic.lua)
+    BuildPanel()
+    W.painted = {}
+    if panel then panel:Show() end
+  else
+    if panel then panel:Hide() end
+  end
+  if api and api.onShownChanged then api.onShownChanged(shown) end
+  if api and api.layout then api.layout() end
+end
+
+function ns.Settings_Layout(top)
+  if not panel or not api or not api.win then return end
+  if not shown then panel:Hide(); return end
+  if type(top) == "number" then W.lastTop = top end
+  top = W.lastTop or top or 78
+  local right = 10
+  if ns.Map_IsVisible and ns.Map_IsVisible() and ns.Map_ReservedWidth then
+    right = (ns.Map_ReservedWidth() or 0) + 16
+  end
+  panel:ClearAllPoints()
+  panel:SetPoint("TOPLEFT", api.win, "TOPLEFT", 10, -(top + 4))
+  panel:SetPoint("BOTTOMRIGHT", api.win, "BOTTOMRIGHT", -right, 42)
+  panel:Show()
+  UI.Layout()
+end

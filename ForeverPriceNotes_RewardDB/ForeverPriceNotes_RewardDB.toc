@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Notes - Reward DB
+## Notes: Load-on-demand quest reward items and dungeon / raid rare and epic drops for Notes, read on 2026-11-30 from Wowhead Forever (dataEnv 16), drops cross-checked with ForeverDB (seen in WoW Forever only). No Classic data.
+## Author: Tim
+## Version: 0.4.1
+## Dependencies: ForeverPriceNotes
+## LoadOnDemand: 1
+
+RewardDB.lua

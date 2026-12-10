@@ -1,0 +1,1688 @@
+-- Notes 0.3.35 Mining tab: merged from ForeverMining 0.1.9 Logic.lua.
+local _, ns = ...
+-- Tables live on the Notes namespace (ns.Mining*); frame names use FPNMining so the standalone ForeverMining addon can stay installed.
+-- ForeverMining 0.1.9 — pure route logic (no WoW API).
+-- Cluster nodes, then a nearest-neighbor + 2-opt loop.
+-- Safe to load in the box Lua 5.1 sim.
+
+ns.MiningLogic = ns.MiningLogic or {}
+local Logic = ns.MiningLogic
+
+Logic.DEFAULT_CLUSTER_YARDS = 80
+Logic.MAX_TWO_OPT_PASSES = 40
+Logic.MINING_TYPE = "Mining"
+
+function Logic.Secret(v, issecret)
+    if issecret and issecret(v) == true then
+        return true
+    end
+    return false
+end
+
+function Logic.Plain(v, issecret)
+    if v == nil then
+        return nil
+    end
+    if Logic.Secret(v, issecret) then
+        return nil
+    end
+    return v
+end
+
+-- Public GatherMate2 coordinate format: floor(x*10000+0.5)*1000000 + floor(y*10000+0.5)*100
+function Logic.DecodeLoc(id)
+    if type(id) ~= "number" then
+        return nil, nil
+    end
+    local x = math.floor(id / 1000000) / 10000
+    local y = math.floor((id % 1000000) / 100) / 10000
+    return x, y
+end
+
+function Logic.MapDistance(a, b, width, height)
+    if not a or not b then
+        return math.huge
+    end
+    local dx = (a.x or 0) - (b.x or 0)
+    local dy = (a.y or 0) - (b.y or 0)
+    if width and height and width > 0 and height > 0 then
+        dx = dx * width
+        dy = dy * height
+    end
+    return math.sqrt(dx * dx + dy * dy)
+end
+
+function Logic.Cluster(points, distFn, threshold)
+    local clusters = {}
+    if type(points) ~= "table" or #points == 0 then
+        return clusters
+    end
+    local n = #points
+    local used = {}
+    for i = 1, n do
+        if not used[i] then
+            local members = { i }
+            used[i] = true
+            local changed = true
+            while changed do
+                changed = false
+                for j = 1, n do
+                    if not used[j] then
+                        for m = 1, #members do
+                            if distFn(points[j], points[members[m]]) <= threshold then
+                                members[#members + 1] = j
+                                used[j] = true
+                                changed = true
+                                break
+                            end
+                        end
+                    end
+                end
+            end
+            local sx, sy = 0, 0
+            for m = 1, #members do
+                sx = sx + (points[members[m]].x or 0)
+                sy = sy + (points[members[m]].y or 0)
+            end
+            clusters[#clusters + 1] = {
+                x = sx / #members,
+                y = sy / #members,
+                count = #members,
+                members = members,
+            }
+        end
+    end
+    return clusters
+end
+
+function Logic.TourLength(points, order, distFn)
+    local n = #order
+    if n == 0 then
+        return 0
+    end
+    if n == 1 then
+        return 0
+    end
+    local s = 0
+    for i = 1, n do
+        local nxt = i == n and 1 or (i + 1)
+        s = s + distFn(points[order[i]], points[order[nxt]])
+    end
+    return s
+end
+
+function Logic.NearestNeighbor(points, distFn, start)
+    local n = #points
+    local order = {}
+    if n == 0 then
+        return order
+    end
+    if not start or start < 1 or start > n then
+        start = 1
+    end
+    local used = {}
+    order[1] = start
+    used[start] = true
+    for _ = 2, n do
+        local last = order[#order]
+        local best, bestD = nil, math.huge
+        for i = 1, n do
+            if not used[i] then
+                local d = distFn(points[last], points[i])
+                if d < bestD then
+                    best = i
+                    bestD = d
+                end
+            end
+        end
+        if not best then
+            break
+        end
+        order[#order + 1] = best
+        used[best] = true
+    end
+    return order
+end
+
+local function reverseSegment(order, i, j)
+    -- Reverse order[i] through order[j] inclusive (1-based, no wrap).
+    while i < j do
+        order[i], order[j] = order[j], order[i]
+        i = i + 1
+        j = j - 1
+    end
+end
+
+function Logic.TwoOpt(points, order, distFn, maxPasses)
+    local n = #order
+    if n < 4 then
+        return order
+    end
+    maxPasses = maxPasses or Logic.MAX_TWO_OPT_PASSES
+    for _ = 1, maxPasses do
+        local improved = false
+        for i = 1, n - 2 do
+            local i2 = i + 1
+            for j = i + 2, n do
+                if not (i == 1 and j == n) then
+                    local j2 = (j == n) and 1 or (j + 1)
+                    local a, b = points[order[i]], points[order[i2]]
+                    local c, d = points[order[j]], points[order[j2]]
+                    local current = distFn(a, b) + distFn(c, d)
+                    local swapped = distFn(a, c) + distFn(b, d)
+                    if swapped + 1e-9 < current then
+                        reverseSegment(order, i2, j)
+                        improved = true
+                    end
+                end
+            end
+        end
+        if not improved then
+            break
+        end
+    end
+    return order
+end
+
+function Logic.NearestIndex(points, x, y, distFn)
+    local best, bestD = 1, math.huge
+    local probe = { x = x, y = y }
+    for i = 1, #points do
+        local d = distFn(probe, points[i])
+        if d < bestD then
+            best = i
+            bestD = d
+        end
+    end
+    return best, bestD
+end
+
+function Logic.EmptyMessage(oreName, zoneName, gmLoaded)
+    if not gmLoaded then
+        return "GatherMate2 is not loaded. Routes use GatherMate2 when it has nodes; otherwise this addon can use Wowhead Forever object-map coordinates that have a source tag."
+    end
+    local ore = oreName or "that ore"
+    local zone = zoneName or "this zone"
+    return "GatherMate2 has no " .. ore .. " nodes in " .. zone .. "."
+end
+
+function Logic.BuildLoop(nodes, opts)
+    opts = opts or {}
+    local width, height = opts.width, opts.height
+    local hasSize = width and height and width > 0 and height > 0
+    local threshold
+    if opts.threshold then
+        threshold = opts.threshold
+    elseif hasSize then
+        threshold = Logic.DEFAULT_CLUSTER_YARDS
+    else
+        threshold = 0.04
+    end
+    local distFn = function(a, b)
+        return Logic.MapDistance(a, b, width, height)
+    end
+    if type(nodes) ~= "table" or #nodes == 0 then
+        return {
+            clusters = {},
+            order = {},
+            length = 0,
+            nodeCount = 0,
+            clusterCount = 0,
+            message = opts.emptyMessage or Logic.EmptyMessage(opts.oreName, opts.zoneName, opts.gmLoaded ~= false),
+        }
+    end
+    local clusters = Logic.Cluster(nodes, distFn, threshold)
+    local start = 1
+    if opts.startX and opts.startY then
+        start = Logic.NearestIndex(clusters, opts.startX, opts.startY, distFn)
+    end
+    local order = Logic.NearestNeighbor(clusters, distFn, start)
+    order = Logic.TwoOpt(clusters, order, distFn, opts.maxPasses or Logic.MAX_TWO_OPT_PASSES)
+    return {
+        clusters = clusters,
+        order = order,
+        length = Logic.TourLength(clusters, order, distFn),
+        nodeCount = #nodes,
+        clusterCount = #clusters,
+        message = nil,
+        usedYards = hasSize and true or false,
+        threshold = threshold,
+    }
+end
+
+-- Required Mining skill for a node name.
+-- Classic-era stems (Copper through Rich Thorium, plus Dark Iron, Incendicite,
+-- and Lesser Bloodstone) keep the Classic thresholds, which Wowhead Forever
+-- object tooltips still show as Requires Mining (N).
+-- Forever-specific stems were added in 0.1.8 from Wowhead Forever tooltips
+-- fetched 25 Nov 2026. More specific stems are tested first so
+-- "heavy thorium" / "hakkari thorium" do not inherit 245 or 275,
+-- "fool's gold" does not inherit 155, "heavy thorium" does not inherit
+-- 245 or 275, "cold iron" is matched before the generic iron stem, and
+-- "poor copper" matches before "copper".
+-- Pyrite, Bauxite, and Pitchblende are scarce drops, not veins; they
+-- return nil and must not be given a mining skill.
+local UNKNOWN_STEMS = {
+    "pyrite",
+    "bauxite",
+    "pitchblende",
+}
+
+-- Lowercase stems only; more specific stems must come before generic ones.
+local SKILL_STEMS = {
+    { "lesser bloodstone", 155 },
+    { "incendicite", 65 },
+    { "dark iron", 230 },
+    { "truesilver", 230 },
+    { "heavy thorium", 300 },
+    { "hakkari thorium", 275 },
+    { "rich thorium", 275 },
+    { "small thorium", 245 },
+    { "greater moonstone", 245 },
+    { "moonstone", 245 },
+    { "starsilver", 245 },
+    { "fool's gold", 175 },
+    { "fools gold", 175 },
+    { "obsidian", 305 },
+    { "indurium", 150 },
+    { "cold iron", 125 },
+    { "mithril", 175 },
+    { "gold", 155 },
+    { "silver", 75 },
+    { "iron", 125 },
+    { "tin", 65 },
+    { "poor copper", 1 },
+    { "amber", 1 },
+    { "copper", 1 },
+}
+
+function Logic.MiningSkill(name)
+    if type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local n = string.lower(name)
+    for i = 1, #UNKNOWN_STEMS do
+        if string.find(n, UNKNOWN_STEMS[i], 1, true) then
+            return nil
+        end
+    end
+    for i = 1, #SKILL_STEMS do
+        local stem, skill = SKILL_STEMS[i][1], SKILL_STEMS[i][2]
+        if string.find(n, stem, 1, true) then
+            return skill
+        end
+    end
+    return nil
+end
+
+function Logic.FormatOreName(name, skill)
+    local label = name or "that ore"
+    if type(skill) == "number" then
+        return label .. " (" .. tostring(skill) .. ")"
+    end
+    return label
+end
+
+function Logic.SortOreTypes(list)
+    if type(list) ~= "table" then
+        return list
+    end
+    for i = 1, #list do
+        local item = list[i]
+        if type(item) == "table" then
+            if item.skill == nil then
+                item.skill = Logic.MiningSkill(item.name)
+            end
+            if item.zoneText == nil then
+                item.zoneText = Logic.OreZoneSummary(item.name)
+            end
+            if item.zoneTooltip == nil then
+                item.zoneTooltip = Logic.OreZoneTooltip(item.name)
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        local sa, sb = a and a.skill, b and b.skill
+        local aKnown = type(sa) == "number"
+        local bKnown = type(sb) == "number"
+        if aKnown and bKnown and sa ~= sb then
+            return sa > sb
+        end
+        if aKnown ~= bKnown then
+            return aKnown
+        end
+        return (a and a.name or "") < (b and b.name or "")
+    end)
+    return list
+end
+
+
+-- Catalog of Forever (and requested special) ores: zones and optional
+-- Wowhead-sourced coordinates. Loaded from OreData.lua.
+local function Catalog()
+    local data = ns.MiningOreData
+    if type(data) == "table" and type(data.Catalog) == "table" then
+        return data.Catalog
+    end
+    return nil
+end
+
+local function NameFold(name)
+    if type(name) ~= "string" then
+        return ""
+    end
+    return string.lower(name)
+end
+Logic.NameFold = NameFold
+
+function Logic.CatalogEntry(name)
+    local cat = Catalog()
+    if not cat or type(name) ~= "string" or name == "" then
+        return nil
+    end
+    local n = NameFold(name)
+    for i = 1, #cat do
+        local e = cat[i]
+        if type(e) == "table" and NameFold(e.name) == n then
+            return e
+        end
+    end
+    -- Stem fallback: "Greater Moonstone Formation" vs a shorter query.
+    local best, bestLen
+    for i = 1, #cat do
+        local e = cat[i]
+        local en = e and NameFold(e.name) or ""
+        if en ~= "" and (string.find(n, en, 1, true) or string.find(en, n, 1, true)) then
+            if not bestLen or #en > bestLen then
+                best, bestLen = e, #en
+            end
+        end
+    end
+    return best
+end
+
+function Logic.OreZoneList(name)
+    local e = Logic.CatalogEntry(name)
+    local list = {}
+    if not e or type(e.zones) ~= "table" then
+        return list
+    end
+    for i = 1, #e.zones do
+        local z = e.zones[i]
+        if type(z) == "table" and type(z.id) == "number" then
+            list[#list + 1] = {
+                id = z.id,
+                name = z.name or "Unknown zone",
+                hasCoords = z.hasCoords == true,
+                fromCatalog = true,
+                confirmed = z.confirmed,
+                unconfirmed = z.unconfirmed,
+            }
+        end
+    end
+    return list
+end
+
+function Logic.OreZoneSummary(name)
+    local list = Logic.OreZoneList(name)
+    if #list == 0 then
+        return nil
+    end
+    if #list == 1 then
+        local tag = list[1].hasCoords and "route data" or "zones only"
+        return (list[1].name or "a zone") .. " (" .. tag .. ")"
+    end
+    local routed, only = 0, 0
+    for i = 1, #list do
+        if list[i].hasCoords then
+            routed = routed + 1
+        else
+            only = only + 1
+        end
+    end
+    local first = list[1].name or "a zone"
+    if routed > 0 and only == 0 then
+        return first .. " and " .. tostring(#list - 1) .. " more (route data)"
+    end
+    if routed == 0 then
+        return first .. " and " .. tostring(#list - 1) .. " more (zones only)"
+    end
+    return first .. " and " .. tostring(#list - 1) .. " more"
+end
+
+function Logic.OreZoneTooltip(name)
+    local list = Logic.OreZoneList(name)
+    if #list == 0 then
+        return nil
+    end
+    local lines = {}
+    for i = 1, #list do
+        local tag = list[i].hasCoords and "route data" or "zones only"
+        lines[#lines + 1] = (list[i].name or "Unknown zone") .. " (" .. tag .. ")"
+    end
+    return table.concat(lines, "\n")
+end
+
+function Logic.FallbackNodes(name, mapID)
+    local nodes = {}
+    local e = Logic.CatalogEntry(name)
+    if not e or type(e.coords) ~= "table" or type(mapID) ~= "number" then
+        return nodes
+    end
+    local pts = e.coords[mapID]
+    if type(pts) ~= "table" then
+        return nodes
+    end
+    for i = 1, #pts do
+        local p = pts[i]
+        if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" and type(p.source) == "string" and p.source ~= "" then
+            if p.x >= 0 and p.x <= 1 and p.y >= 0 and p.y <= 1 then
+                nodes[#nodes + 1] = {
+                    x = p.x,
+                    y = p.y,
+                    source = p.source,
+                    objectId = p.objectId,
+                    name = e.name,
+                    unconfirmed = p.unconfirmed == true or nil,
+                }
+            end
+        end
+    end
+    return nodes
+end
+
+function Logic.EachCatalogCoord(visitor)
+    if type(visitor) ~= "function" then
+        return
+    end
+    local cat = Catalog()
+    if not cat then
+        return
+    end
+    for i = 1, #cat do
+        local e = cat[i]
+        if type(e) == "table" and type(e.coords) == "table" then
+            for mapID, pts in pairs(e.coords) do
+                if type(pts) == "table" then
+                    for j = 1, #pts do
+                        visitor(e, mapID, pts[j])
+                    end
+                end
+            end
+        end
+    end
+end
+
+function Logic.MergeZoneLists(primary, catalogZones)
+    local list, seen = {}, {}
+    local function add(z)
+        if type(z) ~= "table" or type(z.id) ~= "number" or seen[z.id] then
+            return
+        end
+        seen[z.id] = true
+        list[#list + 1] = z
+    end
+    if type(primary) == "table" then
+        for i = 1, #primary do
+            add(primary[i])
+        end
+    end
+    if type(catalogZones) == "table" then
+        for i = 1, #catalogZones do
+            local z = catalogZones[i]
+            if type(z) == "table" and type(z.id) == "number" and not seen[z.id] then
+                add({
+                    id = z.id,
+                    name = z.name,
+                    hasCoords = z.hasCoords,
+                    fromCatalog = true,
+                    confirmed = z.confirmed,
+                    unconfirmed = z.unconfirmed,
+                })
+            end
+        end
+    end
+    table.sort(list, function(a, b)
+        return (a.name or "") < (b.name or "")
+    end)
+    return list
+end
+
+function Logic.NodeSourceSummary(nodes)
+    if type(nodes) ~= "table" or #nodes == 0 then
+        return nil
+    end
+    local wow, gm, nodeName = 0, 0, nil
+    for i = 1, #nodes do
+        local s = nodes[i] and nodes[i].source
+        if s == "gathermate2" then
+            gm = gm + 1
+        elseif type(s) == "string" and s ~= "" then
+            wow = wow + 1
+            if type(nodes[i].name) == "string" and nodes[i].name ~= "" then
+                nodeName = nodeName or nodes[i].name
+            end
+        else
+            gm = gm + 1
+        end
+    end
+    if wow > 0 and gm == 0 then
+        -- 0.3.37: names, never numbers (no raw object ID on screen).
+        if nodeName then
+            return "Coordinates are from the Wowhead Forever map of " .. nodeName .. ", not from GatherMate2."
+        end
+        return "Coordinates are from a Wowhead Forever object map, not from GatherMate2."
+    end
+    return nil
+end
+
+-- Build the ore picker from GatherMate2's Forever (Vanilla locale) mining types,
+-- not a hardcoded list. Union with node IDs actually present in the mining DB
+-- so a future Forever-only type still appears once it has been recorded or imported.
+function Logic.MiningTypes(gm, vanillaLocale, presentIds)
+    local list, seen = {}, {}
+    if type(gm) ~= "table" then
+        return list
+    end
+    local function add(id, name)
+        if type(id) == "number" and not seen[id] then
+            seen[id] = true
+            list[#list + 1] = { id = id, name = name or "Unknown ore" }
+        end
+    end
+    if type(vanillaLocale) == "table" and type(gm.GetIDForNode) == "function" then
+        for name, _ in pairs(vanillaLocale) do
+            if type(name) == "string" then
+                local id = gm:GetIDForNode(Logic.MINING_TYPE, name)
+                if type(id) == "number" then
+                    local display = name
+                    if type(gm.GetNameForNode) == "function" then
+                        display = gm:GetNameForNode(Logic.MINING_TYPE, id) or name
+                    end
+                    add(id, display)
+                end
+            end
+        end
+    end
+    if type(presentIds) == "table" then
+        for id, name in pairs(presentIds) do
+            if type(id) == "number" then
+                local display = name
+                if type(display) ~= "string" and type(gm.GetNameForNode) == "function" then
+                    display = gm:GetNameForNode(Logic.MINING_TYPE, id)
+                end
+                add(id, display)
+            end
+        end
+    end
+    -- Known Forever ores (and requested special nodes) appear even when
+    -- GatherMate2 has not recorded them yet. Match by name so a later
+    -- GatherMate2 id wins over the catalog object id.
+    local cat = Catalog()
+    if cat then
+        local byName = {}
+        for i = 1, #list do
+            if list[i].name then
+                byName[NameFold(list[i].name)] = true
+            end
+        end
+        for i = 1, #cat do
+            local e = cat[i]
+            if type(e) == "table" and type(e.name) == "string" and type(e.objectId) == "number" then
+                if not byName[NameFold(e.name)] then
+                    add(e.objectId, e.name)
+                    byName[NameFold(e.name)] = true
+                end
+            end
+        end
+    end
+    return Logic.SortOreTypes(list)
+end
+
+function Logic.CollectNodes(gm, zone, oreId, oreName, marks)
+    local nodes = {}
+    if type(gm) == "table" and type(gm.GetNodesForZone) == "function" and zone and oreId then
+        for coord, nodeID in gm:GetNodesForZone(zone, Logic.MINING_TYPE, true) do
+            if nodeID == oreId and type(coord) == "number" then
+                local x, y
+                if type(gm.DecodeLoc) == "function" then
+                    x, y = gm:DecodeLoc(coord)
+                else
+                    x, y = Logic.DecodeLoc(coord)
+                end
+                if type(x) == "number" and type(y) == "number" then
+                    nodes[#nodes + 1] = { x = x, y = y, coord = coord, source = "gathermate2" }
+                end
+            end
+        end
+    end
+    -- When GatherMate2 has no points for this ore and zone, use Wowhead
+    -- Forever object-map coordinates that carry a source tag. Never invent.
+    if #nodes == 0 and type(oreName) == "string" and type(zone) == "number" then
+        local fb = Logic.RouteNodes(oreName, zone, marks)
+        for i = 1, #fb do
+            nodes[#nodes + 1] = fb[i]
+        end
+    end
+    return nodes
+end
+
+function Logic.MatchOre(types, query)
+    if type(types) ~= "table" or type(query) ~= "string" or query == "" then
+        return nil
+    end
+    local q = string.lower(query)
+    local exact, prefix, partial
+    for i = 1, #types do
+        local name = string.lower(types[i].name or "")
+        if name == q or tostring(types[i].id) == query then
+            exact = types[i]
+            break
+        end
+        if not prefix and string.sub(name, 1, #q) == q then
+            prefix = types[i]
+        end
+        if not partial and string.find(name, q, 1, true) then
+            partial = types[i]
+        end
+    end
+    return exact or prefix or partial
+end
+
+function Logic.MatchZone(zones, query)
+    if type(zones) ~= "table" or type(query) ~= "string" or query == "" then
+        return nil
+    end
+    local q = string.lower(query)
+    local exact, prefix, partial
+    for i = 1, #zones do
+        local name = string.lower(zones[i].name or "")
+        local idStr = tostring(zones[i].id)
+        if name == q or idStr == query then
+            exact = zones[i]
+            break
+        end
+        if not prefix and string.sub(name, 1, #q) == q then
+            prefix = zones[i]
+        end
+        if not partial and string.find(name, q, 1, true) then
+            partial = zones[i]
+        end
+    end
+    return exact or prefix or partial
+end
+
+-- Clip the segment (x1,y1)-(x2,y2) to the disk of radius r centered at (cx,cy).
+-- Returns the two clipped endpoints, or nil if the segment misses the disk
+-- (including a tangent that collapses to a single point).
+function Logic.ClipSegmentToCircle(x1, y1, x2, y2, cx, cy, r)
+    if type(x1) ~= "number" or type(y1) ~= "number"
+        or type(x2) ~= "number" or type(y2) ~= "number"
+        or type(cx) ~= "number" or type(cy) ~= "number"
+        or type(r) ~= "number" or r <= 0 then
+        return nil
+    end
+    local fx, fy = x1 - cx, y1 - cy
+    local dx, dy = x2 - x1, y2 - y1
+    local r2 = r * r
+    local a = dx * dx + dy * dy
+    if a < 1e-12 then
+        if fx * fx + fy * fy <= r2 then
+            return x1, y1, x2, y2
+        end
+        return nil
+    end
+    -- |F + t D|^2 = r^2  =>  (D·D) t^2 + 2(F·D) t + (F·F - r^2) = 0
+    local b = 2 * (fx * dx + fy * dy)
+    local c = fx * fx + fy * fy - r2
+    local disc = b * b - 4 * a * c
+    if disc < 0 then
+        if c <= 0 then
+            return x1, y1, x2, y2
+        end
+        return nil
+    end
+    local s = math.sqrt(disc)
+    local inv = 1 / (2 * a)
+    local t0 = (-b - s) * inv
+    local t1 = (-b + s) * inv
+    if t0 > t1 then
+        t0, t1 = t1, t0
+    end
+    local u0 = t0
+    if u0 < 0 then
+        u0 = 0
+    end
+    local u1 = t1
+    if u1 > 1 then
+        u1 = 1
+    end
+    if u0 > u1 then
+        return nil
+    end
+    local sx1 = x1 + dx * u0
+    local sy1 = y1 + dy * u0
+    local sx2 = x1 + dx * u1
+    local sy2 = y1 + dy * u1
+    local lx, ly = sx2 - sx1, sy2 - sy1
+    if lx * lx + ly * ly < 1e-8 then
+        return nil
+    end
+    return sx1, sy1, sx2, sy2
+end
+
+Logic.ARROW_SCALE_MIN = 50
+Logic.ARROW_SCALE_MAX = 200
+Logic.ARROW_SCALE_DEFAULT = 100
+Logic.ARROW_ALPHA_MIN = 10
+Logic.ARROW_ALPHA_MAX = 100
+Logic.ARROW_ALPHA_DEFAULT = 100
+Logic.ARROW_ARRIVE_YARDS = 10
+
+function Logic.ClampNumber(n, lo, hi, default)
+    if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge then
+        return default
+    end
+    if n < lo then
+        return lo
+    end
+    if n > hi then
+        return hi
+    end
+    return n
+end
+
+function Logic.ClampArrowScale(n)
+    return Logic.ClampNumber(n, Logic.ARROW_SCALE_MIN, Logic.ARROW_SCALE_MAX, Logic.ARROW_SCALE_DEFAULT)
+end
+
+function Logic.ClampArrowAlpha(n)
+    return Logic.ClampNumber(n, Logic.ARROW_ALPHA_MIN, Logic.ARROW_ALPHA_MAX, Logic.ARROW_ALPHA_DEFAULT)
+end
+
+function Logic.CanDragArrow(locked, inCombat)
+    return locked ~= true and inCombat ~= true
+end
+
+-- Map-normalized positions (y grows south) to east/north yards and distance.
+function Logic.ArrowOffsetYards(px, py, tx, ty, width, height)
+    if type(px) ~= "number" or type(py) ~= "number"
+        or type(tx) ~= "number" or type(ty) ~= "number" then
+        return nil
+    end
+    if type(width) ~= "number" or type(height) ~= "number" or width <= 0 or height <= 0 then
+        return nil
+    end
+    local east = (tx - px) * width
+    local north = -((ty - py) * height)
+    local yards = math.sqrt(east * east + north * north)
+    return east, north, yards
+end
+
+-- Relative heading in radians for a screen arrow that points up at rest.
+-- Texture:SetRotation is counter-clockwise; 0 means the target is ahead.
+-- Facing convention (same family as the minimap overlay, unconfirmed in game):
+-- GetPlayerFacing is 0 = north, increasing counter-clockwise (pi/2 = west).
+function Logic.ArrowHeading(east, north, facing)
+    if type(east) ~= "number" or type(north) ~= "number" then
+        return nil
+    end
+    local face = facing
+    if type(face) ~= "number" then
+        face = 0
+    end
+    local bearing = math.atan2(-east, north)
+    return bearing - face
+end
+
+function Logic.ArrowYardsAndHeading(px, py, tx, ty, width, height, facing)
+    local east, north, yards = Logic.ArrowOffsetYards(px, py, tx, ty, width, height)
+    if not east then
+        return nil
+    end
+    return yards, Logic.ArrowHeading(east, north, facing)
+end
+
+-- 1-based step on a loop of n stops. Arriving (yards <= arriveYards) or
+-- mined (truthy) advances one stop and wraps to 1.
+function Logic.AdvanceArrowStep(step, n, yards, arriveYards, mined)
+    if type(n) ~= "number" or n < 1 then
+        return 1
+    end
+    local s = step
+    if type(s) ~= "number" or s < 1 or s > n then
+        s = 1
+    else
+        s = math.floor(s)
+    end
+    local reach = arriveYards
+    if type(reach) ~= "number" or reach <= 0 then
+        reach = Logic.ARROW_ARRIVE_YARDS
+    end
+    local close = type(yards) == "number" and yards <= reach
+    if close or mined then
+        if s + 1 > n then
+            return 1
+        end
+        return s + 1
+    end
+    return s
+end
+
+function Logic.ArrowStartStep(points, px, py, distFn)
+    if type(points) ~= "table" or #points == 0 or type(distFn) ~= "function" then
+        return 1
+    end
+    if type(px) ~= "number" or type(py) ~= "number" then
+        return 1
+    end
+    local i = Logic.NearestIndex(points, px, py, distFn)
+    if type(i) == "number" and i >= 1 then
+        return i
+    end
+    return 1
+end
+
+-- 0.3.37: Build route / Show on map must never look like a dead button.
+-- Zones to suggest when the picked zone has no confirmed nodes: only zones
+-- the addon can really draw a route in (GatherMate2 nodes the player
+-- recorded or imported, or Wowhead Forever catalog coordinates), never a
+-- guessed list and never a zones-only entry. Most nodes first; the current
+-- zone is left out.
+function Logic.SuggestZones(zones, currentZone, maxN)
+    local out = {}
+    if type(zones) == "table" then
+        for i = 1, #zones do
+            local z = zones[i]
+            if type(z) == "table" and type(z.id) == "number" and z.id ~= currentZone and type(z.name) == "string"
+                and ((z.count or 0) > 0 or z.hasCoords == true) then
+                out[#out + 1] = z
+            end
+        end
+    end
+    table.sort(out, function(a, b)
+        if (a.count or 0) ~= (b.count or 0) then
+            return (a.count or 0) > (b.count or 0)
+        end
+        return a.name < b.name
+    end)
+    maxN = maxN or 4
+    while #out > maxN do
+        table.remove(out)
+    end
+    return out
+end
+
+local function zoneTag(z)
+    if (z.count or 0) > 0 then
+        return z.name .. " (" .. tostring(z.count) .. (z.count == 1 and " node" or " nodes") .. ")"
+    end
+    -- Name only when there are no recorded node counts (keeps the "Try
+    -- these zones" line short enough to fit the window with a long status).
+    return z.name
+end
+
+-- The message for a Build route / Show on map click that found no nodes.
+-- Plain names only (never IDs). gmLoaded=false explains GatherMate2.
+function Logic.NoNodesMessage(oreName, zoneName, suggestions, gmLoaded)
+    local ore = oreName or "that ore"
+    local zone = zoneName or "this zone"
+    local msg = "No confirmed " .. ore .. " nodes in " .. zone .. ", so there is no route to draw."
+    if type(suggestions) == "table" and #suggestions > 0 then
+        local parts = {}
+        for i = 1, #suggestions do parts[#parts + 1] = zoneTag(suggestions[i]) end
+        local list = parts[1]
+        if #parts > 1 then
+            list = table.concat(parts, ", ", 1, #parts - 1) .. " or " .. parts[#parts]
+        end
+        msg = msg .. " Try " .. list .. ". Pick one on the Zone page."
+    elseif gmLoaded == false then
+        msg = msg .. " GatherMate2 is not loaded, and Notes ships no confirmed Forever map of " .. ore .. "."
+    else
+        msg = msg .. " No zone has data for it yet: GatherMate2 has none recorded and Notes ships no confirmed Forever map of it."
+            .. " Mine a few with GatherMate2 on, or import GatherMate2_Data (Retail & Forever) in GatherMate2's options."
+    end
+    return msg
+end
+
+-- ------------------------------------------------------------ 0.3.37 ranking
+-- Tim, Nov 29 2026 (13:59 EST): "can they be ranked in order with the top one
+-- being the best chance to mine per hour". An ESTIMATE from shipped
+-- two-source Forever data only (Wowhead Forever map pins in zones ForeverDB
+-- Forever spots confirmed). Formula:
+--   loop seconds  = loop yards / EST_YARDS_PER_SEC + veins * EST_MINE_SECONDS
+--   veins per hour = veins * 3600 / loop seconds
+-- loop yards = the same straight-line cluster loop Build route draws
+-- (cluster range db.clusterYards), over the zone's size in yards.
+-- Respawn timers, other players, terrain and flying paths are NOT counted.
+Logic.EST_YARDS_PER_SEC = 14   -- 100% mounted speed: 2x the 7 yards/s run speed
+Logic.EST_MINE_SECONDS = 5     -- per vein: stop, mine, loot (assumed)
+Logic.EST_MIN_VEINS = 5        -- fewer confirmed veins: no estimate (too small a loop)
+Logic.TWO_SOURCE = "wowhead-forever-map"
+Logic.FDB_SOURCE = "foreverdb-forever"
+-- 3 map percent, or 40 yards when the zone size is known: close enough to
+-- count as the vein the player just mined (lesson 0: assumed, marked in the tooltip).
+Logic.CONFIRM_RADIUS_PCT = 0.03
+Logic.CONFIRM_RADIUS_YARDS = 40
+
+function Logic.VeinKey(name, mapID, x, y)
+    if type(name) ~= "string" or type(mapID) ~= "number" or type(x) ~= "number" or type(y) ~= "number" then
+        return nil
+    end
+    return string.format("%s\t%d\t%.4f\t%.4f", name, mapID, x, y)
+end
+
+local estCache = {}
+
+function Logic.InvalidateEstimates()
+    estCache = {}
+end
+
+-- Apply account-wide SavedVariables marks. state is "confirmed", "hidden", or nil (reset).
+-- Never writes the shipped catalog. Mutates and returns the node list.
+function Logic.ApplyVeinMarks(nodes, marks, name, mapID)
+    if type(nodes) ~= "table" then
+        return nodes
+    end
+    for i = 1, #nodes do
+        local n = nodes[i]
+        local key = Logic.VeinKey(name or n.name, mapID, n.x, n.y)
+        local state = (type(marks) == "table" and key) and marks[key] or nil
+        n.hidden = (state == "hidden") or nil
+        if state == "confirmed" then
+            n.playerConfirmed = true
+            n.unconfirmed = nil
+        end
+    end
+    return nodes
+end
+
+function Logic.RouteNodes(name, mapID, marks)
+    local nodes = Logic.FallbackNodes(name, mapID)
+    Logic.ApplyVeinMarks(nodes, marks, name, mapID)
+    local out = {}
+    for i = 1, #nodes do
+        if not nodes[i].hidden then
+            out[#out + 1] = nodes[i]
+        end
+    end
+    return out
+end
+
+function Logic.IsEstimateVein(n)
+    if type(n) ~= "table" or n.hidden then
+        return false
+    end
+    if n.playerConfirmed then
+        return true
+    end
+    return n.source == Logic.TWO_SOURCE and not n.unconfirmed
+end
+
+function Logic.VeinTooltip(n)
+    if type(n) ~= "table" then
+        return nil
+    end
+    local name = (type(n.name) == "string" and n.name ~= "") and n.name or "This vein"
+    if n.hidden then
+        return name .. " (hidden)"
+    end
+    if n.playerConfirmed then
+        return name .. "\nConfirmed (you marked this vein)."
+    end
+    if n.unconfirmed then
+        local src
+        if n.source == Logic.FDB_SOURCE then
+            src = "ForeverDB Forever spots recorded in Forever"
+        else
+            src = "the Wowhead Forever map"
+        end
+        return name .. "\nUnconfirmed (1 source): " .. src .. "."
+    end
+    if n.source == Logic.TWO_SOURCE then
+        return name .. "\nCoordinates from the Wowhead Forever map, confirmed by ForeverDB spots recorded in Forever."
+    end
+    if n.source == "gathermate2" then
+        return name .. "\nA GatherMate2 node you recorded or imported."
+    end
+    return name
+end
+
+function Logic.NearestUnconfirmed(nodes, x, y, width, height)
+    if type(nodes) ~= "table" or type(x) ~= "number" or type(y) ~= "number" then
+        return nil
+    end
+    local best, bestD, limit
+    if type(width) == "number" and type(height) == "number" and width > 0 and height > 0 then
+        limit = Logic.CONFIRM_RADIUS_YARDS
+    else
+        limit = Logic.CONFIRM_RADIUS_PCT
+    end
+    for i = 1, #nodes do
+        local n = nodes[i]
+        if type(n) == "table" and n.unconfirmed and not n.hidden and not n.playerConfirmed
+            and type(n.x) == "number" and type(n.y) == "number" then
+            local d
+            if type(width) == "number" and type(height) == "number" and width > 0 and height > 0 then
+                d = Logic.MapDistance(n, { x = x, y = y }, width, height)
+            else
+                d = math.sqrt((n.x - x) * (n.x - x) + (n.y - y) * (n.y - y))
+            end
+            if d <= limit and (not bestD or d < bestD) then
+                best, bestD = n, d
+            end
+        end
+    end
+    return best, bestD
+end
+
+function Logic.FormatThousands(n)
+    local s = tostring(math.floor((tonumber(n) or 0) + 0.5))
+    local out = s
+    while true do
+        local k
+        out, k = string.gsub(out, "^(-?%d+)(%d%d%d)", "%1,%2")
+        if k == 0 then
+            break
+        end
+    end
+    return out
+end
+
+function Logic.VeinsPerHour(veins, loopYards, speed, mineSecs)
+    veins = tonumber(veins) or 0
+    loopYards = tonumber(loopYards)
+    speed = tonumber(speed) or Logic.EST_YARDS_PER_SEC
+    mineSecs = tonumber(mineSecs) or Logic.EST_MINE_SECONDS
+    if veins < 1 or not loopYards or loopYards < 0 or speed <= 0 then
+        return nil
+    end
+    local secs = loopYards / speed + veins * mineSecs
+    if secs <= 0 then
+        return nil
+    end
+    return veins * 3600 / secs, secs
+end
+
+-- Shipped points for an ore in a zone that two Forever sources confirmed.
+function Logic.ConfirmedNodes(name, mapID, marks)
+    local out = {}
+    if type(name) ~= "string" or type(mapID) ~= "number" then
+        return out
+    end
+    local all = Logic.RouteNodes(name, mapID, marks)
+    for i = 1, #all do
+        if Logic.IsEstimateVein(all[i]) then
+            out[#out + 1] = all[i]
+        end
+    end
+    return out
+end
+
+-- Estimate for one ore in one zone; nil when there is no two-source data,
+-- too few veins, or no zone size (yards) from the client.
+function Logic.ZoneEstimate(name, mapID, width, height, clusterYards, marks)
+    if type(name) ~= "string" or type(mapID) ~= "number" then
+        return nil
+    end
+    if not (width and height and width > 0 and height > 0) then
+        return nil
+    end
+    clusterYards = tonumber(clusterYards) or Logic.DEFAULT_CLUSTER_YARDS
+    local key = string.format("%s|%d|%.1f|%.1f|%.1f", name, mapID, width, height, clusterYards)
+    -- Player marks change the confirmed set; InvalidateEstimates (and a
+    -- skip here) keep a stale unmarked estimate from being reused.
+    local skipCache = type(marks) == "table" and next(marks)
+    if not skipCache and estCache[key] ~= nil then
+        return estCache[key] or nil
+    end
+    local nodes = Logic.ConfirmedNodes(name, mapID, marks)
+    local est = false
+    if #nodes >= Logic.EST_MIN_VEINS then
+        local r = Logic.BuildLoop(nodes, { width = width, height = height, threshold = clusterYards })
+        -- Travel = the loop between stops plus walking between the veins
+        -- at each stop (a closed nearest-neighbor walk), so a zone whose
+        -- veins all fall in one stop never counts as zero travel.
+        local distFn = function(a, b)
+            return Logic.MapDistance(a, b, width, height)
+        end
+        local walk = 0
+        for c = 1, #(r.clusters or {}) do
+            local m = r.clusters[c].members or {}
+            if #m > 1 then
+                local pts = {}
+                for k = 1, #m do
+                    pts[k] = nodes[m[k]]
+                end
+                walk = walk + Logic.TourLength(pts, Logic.NearestNeighbor(pts, distFn, 1), distFn)
+            end
+        end
+        local yards = (r.length or 0) + walk
+        local vph, secs = Logic.VeinsPerHour(#nodes, yards)
+        if vph then
+            est = { veins = #nodes, stops = r.clusterCount or 0, yards = yards, loopYards = r.length or 0,
+                walkYards = walk, seconds = secs, perHour = vph }
+        end
+    end
+    if not skipCache then
+        estCache[key] = est or false
+    end
+    return est or nil
+end
+
+-- "~250 veins/hr est." (rounded to 10; never a bare 4+ digit run)
+function Logic.EstimateNote(est, short)
+    if type(est) ~= "table" or type(est.perHour) ~= "number" then
+        return nil
+    end
+    local v = math.max(10, math.floor(est.perHour / 10 + 0.5) * 10)
+    if short then
+        return "~" .. Logic.FormatThousands(v) .. "/hr est."
+    end
+    return "~" .. Logic.FormatThousands(v) .. " veins/hr est."
+end
+
+function Logic.EstimateTooltip(est, oreName, zoneName)
+    if type(est) ~= "table" then
+        return nil
+    end
+    local v = math.max(10, math.floor(est.perHour / 10 + 0.5) * 10)
+    return string.format("%s in %s: about %s veins per hour (an estimate, not a measurement).\n"
+        .. "%d %s, %d %s: about %s yards of straight-line travel a loop (between stops and between "
+        .. "the veins at each stop). Assumes 100%% mounted speed "
+        .. "(%d yards a second) and %d seconds to mine each vein.\n"
+        .. "Not counted: respawn timers, other players, mobs, terrain and flying paths, so you will likely mine fewer.\n"
+        .. "Vein locations: Wowhead Forever map, confirmed by ForeverDB spots recorded in Forever.",
+        oreName or "This ore", zoneName or "this zone", Logic.FormatThousands(v), est.veins, est.veins == 1 and "vein" or "veins", est.stops, est.stops == 1 and "stop" or "stops",
+        Logic.FormatThousands(est.yards), Logic.EST_YARDS_PER_SEC, Logic.EST_MINE_SECONDS)
+end
+
+local function rankTier(z)
+    if type(z.est) == "table" then
+        return 1
+    end
+    if (z.count or 0) > 0 or z.hasCoords == true then
+        return 2
+    end
+    return 3
+end
+
+-- Deterministic order: estimated zones (most veins/hr first; ties: more
+-- veins, then name, then id), then zones with route data but no estimate
+-- (GatherMate2 nodes or one-source map; most nodes first), then zones only
+-- (name order). Works for zones of an ore and for ores in a zone.
+function Logic.RankByEstimate(list)
+    if type(list) ~= "table" then
+        return list
+    end
+    for i = 1, #list do
+        list[i].tier = rankTier(list[i])
+    end
+    table.sort(list, function(a, b)
+        if a.tier ~= b.tier then
+            return a.tier < b.tier
+        end
+        if a.tier == 1 then
+            if a.est.perHour ~= b.est.perHour then
+                return a.est.perHour > b.est.perHour
+            end
+            if a.est.veins ~= b.est.veins then
+                return a.est.veins > b.est.veins
+            end
+        elseif a.tier == 2 then
+            if (a.count or 0) ~= (b.count or 0) then
+                return (a.count or 0) > (b.count or 0)
+            end
+        end
+        if (a.name or "") ~= (b.name or "") then
+            return (a.name or "") < (b.name or "")
+        end
+        return (tonumber(a.id) or 0) < (tonumber(b.id) or 0)
+    end)
+    return list
+end
+
+-- Short right-hand note for a ranked row.
+function Logic.RankNote(item, short)
+    if type(item) ~= "table" then
+        return nil
+    end
+    if type(item.est) == "table" then
+        return Logic.EstimateNote(item.est, short)
+    end
+    if (item.count or 0) > 0 then
+        return tostring(item.count) .. (item.count == 1 and " node" or " nodes")
+    end
+    if item.hasCoords then
+        return "route data"
+    end
+    return "zones only"
+end
+
+-- Every zone with any ore data (catalog zones of every catalog ore plus
+-- zones GatherMate2 recorded mining nodes in), with the number of ores.
+-- gmZones: { [mapID] = { [oreId] = count } }; nameFn(mapID) -> name or nil;
+-- oreNameFn(oreId) -> ore name (so one ore from both sources counts once).
+function Logic.AllMiningZones(gmZones, nameFn, oreNameFn)
+    local byId, list = {}, {}
+    local function add(id, name, oreKey)
+        if type(id) ~= "number" then
+            return
+        end
+        local z = byId[id]
+        if not z then
+            z = { id = id, name = (nameFn and nameFn(id)) or name, oreSet = {}, ores = 0 }
+            byId[id] = z
+            list[#list + 1] = z
+        end
+        if not z.name then
+            z.name = name
+        end
+        if oreKey and not z.oreSet[oreKey] then
+            z.oreSet[oreKey] = true
+            z.ores = z.ores + 1
+        end
+    end
+    local cat = Catalog()
+    if cat then
+        for i = 1, #cat do
+            local e = cat[i]
+            if type(e) == "table" and type(e.zones) == "table" and type(e.name) == "string" then
+                for j = 1, #e.zones do
+                    local z = e.zones[j]
+                    if type(z) == "table" then
+                        add(z.id, z.name, NameFold(e.name))
+                    end
+                end
+            end
+        end
+    end
+    if type(gmZones) == "table" then
+        for id, ores in pairs(gmZones) do
+            if type(ores) == "table" then
+                for oreId, n in pairs(ores) do
+                    if (n or 0) > 0 then
+                        local oreName = oreNameFn and oreNameFn(oreId)
+                        add(id, nil, type(oreName) == "string" and NameFold(oreName) or oreId)
+                    end
+                end
+            end
+        end
+    end
+    local out = {}
+    for i = 1, #list do
+        if type(list[i].name) == "string" and list[i].name ~= "" then
+            list[i].oreSet = nil
+            out[#out + 1] = list[i]
+        end
+    end
+    table.sort(out, function(a, b)
+        if a.name ~= b.name then
+            return a.name < b.name
+        end
+        return a.id < b.id
+    end)
+    return out
+end
+
+-- Ores that have data in one zone: from the ore list (GatherMate2 ids and
+-- catalog ores), with GatherMate2 node counts and catalog zone flags.
+-- estimateFn(oreName) -> estimate or nil.
+function Logic.OresInZone(types, mapID, gmCounts, estimateFn)
+    local out = {}
+    if type(types) ~= "table" or type(mapID) ~= "number" then
+        return out
+    end
+    for i = 1, #types do
+        local t = types[i]
+        if type(t) == "table" and type(t.name) == "string" then
+            local count = (type(gmCounts) == "table" and gmCounts[t.id]) or 0
+            local hasCoords, inCat = false, false
+            local e = Logic.CatalogEntry(t.name)
+            if e and type(e.zones) == "table" then
+                for j = 1, #e.zones do
+                    local z = e.zones[j]
+                    if type(z) == "table" and z.id == mapID then
+                        inCat = true
+                        hasCoords = z.hasCoords == true
+                    end
+                end
+            end
+            if count > 0 or inCat then
+                out[#out + 1] = {
+                    id = t.id,
+                    name = t.name,
+                    skill = t.skill,
+                    count = count > 0 and count or nil,
+                    hasCoords = hasCoords,
+                    fromCatalog = inCat,
+                    est = estimateFn and estimateFn(t.name) or nil,
+                }
+            end
+        end
+    end
+    return Logic.RankByEstimate(out)
+end
+
+-- Case-insensitive plain-text filter for list rows (search box).
+function Logic.FilterByName(list, text)
+    if type(list) ~= "table" then
+        return {}
+    end
+    text = type(text) == "string" and string.lower((text:gsub("^%s+", ""):gsub("%s+$", ""))) or ""
+    if text == "" then
+        return list
+    end
+    local out = {}
+    for i = 1, #list do
+        local n = list[i] and list[i].name
+        if type(n) == "string" and string.find(string.lower(n), text, 1, true) then
+            out[#out + 1] = list[i]
+        end
+    end
+    return out
+end
+
+-- ---------------------------------------------------------------------------
+-- 0.3.37 guide standard (Tim, Nov 29 2026 14:49 EST: "i think the standard
+-- should be wowhead/icyveins"). Zone picks per ore, read from the guides on
+-- Nov 29 2026 (saved copies in the build notes). Static data, names + ids.
+--
+-- Wowhead Forever: "Mining Profession Overview in Forever - Leveling, New
+--   Ores, and Trainers" by Nodge, updated 2026/11/21,
+--   https://www.wowhead.com/forever/guide/professions/mining/overview-leveling
+--   Table "1-225 Mining Leveling by Mining in Forever": per skill band an
+--   "Ore Node" column and "Suggested Zones" (listed alphabetically, so no
+--   ranking). Bands stop at 225: no picks for Dark Iron or thorium.
+--   "Any starter zone" (1-65 Copper Vein) = the zones of Wowhead's own
+--   starter-zone (Apprentice-only) trainer table, kept only where Wowhead's
+--   Copper Vein location list has the zone (Teldrassil has no Copper Vein).
+--   Every pick below is also in Wowhead's location list for that vein.
+-- Icy Veins: "World of Warcraft: Forever Mining Leveling Guide", last updated
+--   Nov 4 2026, https://www.icy-veins.com/wow-forever/mining-leveling-guide
+--   Zone tabs per skill band, Horde and Alliance lists, in the guide's own
+--   order. An ore counts only where the band says to mine it ("Mine Tin Veins
+--   from 65 and Silver Veins from 75"); "any Gold Veins you pass" is not a pick.
+--   1-65: Teldrassil copper comes from Chunk of Amber (the guide says so).
+-- Not part of the standard: ConquestCapped and every other site.
+-- ---------------------------------------------------------------------------
+local Z = {
+    ashenvale = { 1440, "Ashenvale" }, barrens = { 1413, "The Barrens" }, redridge = { 1433, "Redridge Mountains" },
+    needles = { 1441, "Thousand Needles" }, arathi = { 1417, "Arathi Highlands" }, desolace = { 1443, "Desolace" },
+    stv = { 1434, "Stranglethorn Vale" }, azshara = { 1447, "Azshara" }, tanaris = { 1446, "Tanaris" },
+    hinterlands = { 1425, "The Hinterlands" }, elwynn = { 1429, "Elwynn Forest" }, dunmorogh = { 1426, "Dun Morogh" },
+    teldrassil = { 1438, "Teldrassil" }, durotar = { 1411, "Durotar" }, mulgore = { 1412, "Mulgore" },
+    tirisfal = { 1420, "Tirisfal Glades" }, zephras = { 2521, "Zephras Isle" }, silverpine = { 1421, "Silverpine Forest" },
+    hillsbrad = { 1424, "Hillsbrad Foothills" }, stonetalon = { 1442, "Stonetalon Mountains" }, wetlands = { 1437, "Wetlands" },
+    westfall = { 1436, "Westfall" }, ungoro = { 1449, "Un'Goro Crater" }, felwood = { 1448, "Felwood" },
+    winterspring = { 1452, "Winterspring" }, epl = { 1423, "Eastern Plaguelands" },
+}
+-- Titles leave out the year on screen (names, not numbers); both are 2026.
+Logic.GUIDES = {
+    wowhead = { name = "Wowhead Forever", short = "Wowhead", read = "Nov 29 2026",
+        title = "Mining Profession Overview in Forever (Nodge, updated Nov 21)",
+        link = "wowhead.com/forever/guide/professions/mining/overview-leveling" },
+    icyveins = { name = "Icy Veins", short = "Icy Veins", read = "Nov 29 2026",
+        title = "WoW Forever Mining Leveling Guide (updated Nov 4)",
+        link = "icy-veins.com/wow-forever/mining-leveling-guide" },
+}
+local WH_1_65 = { Z.dunmorogh, Z.durotar, Z.elwynn, Z.mulgore, Z.tirisfal }
+local WH_65_125 = { Z.ashenvale, Z.redridge, Z.barrens, Z.needles }
+local WH_125_175 = { Z.arathi, Z.desolace, Z.stv, Z.needles }
+local WH_175_225 = { Z.azshara, Z.tanaris, Z.hinterlands }
+local IV_1_65 = { horde = { Z.durotar, Z.mulgore, Z.tirisfal, Z.zephras },
+    alliance = { Z.elwynn, Z.dunmorogh, Z.zephras } }
+local IV_65_125 = { horde = { Z.silverpine, Z.hillsbrad, Z.barrens, Z.ashenvale, Z.stonetalon },
+    alliance = { Z.wetlands, Z.westfall, Z.ashenvale, Z.stonetalon } }
+local IV_125_175 = { both = { Z.arathi, Z.desolace, Z.needles } }
+local IV_175_245 = { both = { Z.tanaris, Z.hinterlands } }
+local IV_245_275 = { both = { Z.ungoro, Z.felwood } }
+local IV_275_300 = { both = { Z.winterspring, Z.epl } }
+-- [ore] = { wowhead = { {band, zones}... }, icyveins = { {band, lists}... } }
+Logic.GUIDE_PICKS = {
+    ["copper vein"] = {
+        wowhead = { { band = "1-65", zones = WH_1_65 }, { band = "65-125", zones = WH_65_125 } },
+        icyveins = { { band = "1-65", lists = IV_1_65 } } },
+    ["tin vein"] = {
+        wowhead = { { band = "65-125", zones = WH_65_125 }, { band = "125-175", zones = WH_125_175 } },
+        icyveins = { { band = "65-125", lists = IV_65_125 } } },
+    ["silver vein"] = {
+        wowhead = { { band = "65-125", zones = WH_65_125 }, { band = "125-175", zones = WH_125_175 } },
+        icyveins = { { band = "65-125", lists = IV_65_125 } } },
+    ["iron deposit"] = {
+        wowhead = { { band = "125-175", zones = WH_125_175 } },
+        icyveins = { { band = "125-175", lists = IV_125_175 } } },
+    ["gold vein"] = {
+        wowhead = { { band = "125-175", zones = WH_125_175 }, { band = "175-225", zones = WH_175_225 } },
+        icyveins = { { band = "125-175", lists = IV_125_175 } } },
+    ["mithril deposit"] = {
+        wowhead = { { band = "175-225", zones = WH_175_225 } },
+        icyveins = { { band = "175-245", lists = IV_175_245 } } },
+    ["truesilver deposit"] = {
+        wowhead = { { band = "175-225", zones = WH_175_225 } },
+        icyveins = { { band = "225-245", lists = IV_175_245 } } },
+    ["small thorium vein"] = {
+        icyveins = { { band = "245-275", lists = IV_245_275 }, { band = "275-300", lists = IV_275_300 } } },
+    ["rich thorium vein"] = {
+        icyveins = { { band = "275-300", lists = IV_275_300 } } },
+    ["chunk of amber"] = { icyveins = { { band = "1-65", lists = { alliance = { Z.teldrassil } } } } },
+    ["large chunk of amber"] = { icyveins = { { band = "1-65", lists = { alliance = { Z.teldrassil } } } } },
+}
+
+-- Saved Ore-tab control: "auto" (the character's faction, default), "Alliance", or "Horde".
+-- Anything else, including a missing value, is "auto".
+Logic.GUIDE_FACTION_MODES = { "auto", "Alliance", "Horde" }
+function Logic.NormalizeGuideFaction(v)
+    if v == "Alliance" or v == "Horde" then
+        return v
+    end
+    return "auto"
+end
+
+-- Picks for one ore: { [mapID] = { wh = bool, iv = bool, ivRank = n, whBands = {..}, ivBands = {..}, name } },
+-- plus the ordered list. faction "Alliance" reads Icy Veins' Alliance list
+-- first; anything else the Horde list first (the other list's extras follow).
+function Logic.GuidePicks(oreName, faction)
+    local entry = type(oreName) == "string" and Logic.GUIDE_PICKS[NameFold(oreName)] or nil
+    local byId, order = {}, {}
+    if not entry then
+        return byId, order, nil
+    end
+    local function get(z)
+        local id = z[1]
+        local p = byId[id]
+        if not p then
+            p = { id = id, name = z[2], whBands = {}, ivBands = {} }
+            byId[id] = p
+            order[#order + 1] = p
+        end
+        return p
+    end
+    local function addBand(t, band)
+        for i = 1, #t do
+            if t[i] == band then
+                return
+            end
+        end
+        t[#t + 1] = band
+    end
+    for _, b in ipairs(entry.wowhead or {}) do
+        for _, z in ipairs(b.zones) do
+            local p = get(z)
+            p.wh = true
+            addBand(p.whBands, b.band)
+        end
+    end
+    local rank = 0
+    local first, second = "horde", "alliance"
+    if faction == "Alliance" then
+        first, second = "alliance", "horde"
+    end
+    for _, b in ipairs(entry.icyveins or {}) do
+        for _, key in ipairs({ "both", first, second }) do
+            for _, z in ipairs(b.lists[key] or {}) do
+                local p = get(z)
+                if not p.iv then
+                    rank = rank + 1
+                    p.ivRank = rank
+                end
+                p.iv = true
+                addBand(p.ivBands, b.band)
+            end
+        end
+    end
+    return byId, order, entry
+end
+
+-- "wowhead", "icyveins" or nil: who covers this ore at all.
+function Logic.GuideCoverage(oreName)
+    local entry = type(oreName) == "string" and Logic.GUIDE_PICKS[NameFold(oreName)] or nil
+    if not entry then
+        return nil
+    end
+    if entry.wowhead then
+        return "wowhead"
+    end
+    return "icyveins"
+end
+
+local function hasRouteData(z)
+    return type(z.est) == "table" or (z.count or 0) > 0 or z.hasCoords == true
+end
+Logic.HasRouteData = hasRouteData
+
+-- Ore tab ranking with the guide standard: Wowhead Forever picks first
+-- (Icy Veins' order among the zones both name; then by our data/estimate),
+-- then Icy-Veins-only picks in Icy Veins' order, then every other zone by
+-- the veins/hr estimate (RankByEstimate tiers). Guide zones missing from the
+-- list are added as "Recommended, no route data" rows (noData = true).
+function Logic.RankForOre(list, oreName, faction)
+    list = list or {}
+    local picks, order = Logic.GuidePicks(oreName, faction)
+    local seen = {}
+    for i = 1, #list do
+        local z = list[i]
+        seen[z.id] = true
+        local p = picks[z.id]
+        z.guide = p
+        z.noData = (p ~= nil) and not hasRouteData(z) or nil
+    end
+    for i = 1, #order do
+        local p = order[i]
+        if not seen[p.id] then
+            list[#list + 1] = { id = p.id, name = p.name, guide = p, noData = true, recommendedOnly = true }
+        end
+    end
+    for i = 1, #list do
+        local z = list[i]
+        local base = rankTier(z)
+        z.tier = base
+        if z.guide and z.guide.wh then
+            z.gtier = 1
+        elseif z.guide and z.guide.iv then
+            z.gtier = 2
+        else
+            z.gtier = 3
+        end
+    end
+    table.sort(list, function(a, b)
+        if a.gtier ~= b.gtier then
+            return a.gtier < b.gtier
+        end
+        if a.gtier == 1 then
+            local ra, rb = a.guide.ivRank or math.huge, b.guide.ivRank or math.huge
+            if ra ~= rb then
+                return ra < rb
+            end
+        elseif a.gtier == 2 then
+            if a.guide.ivRank ~= b.guide.ivRank then
+                return a.guide.ivRank < b.guide.ivRank
+            end
+        end
+        if a.tier ~= b.tier then
+            return a.tier < b.tier
+        end
+        if a.tier == 1 then
+            if a.est.perHour ~= b.est.perHour then
+                return a.est.perHour > b.est.perHour
+            end
+            if a.est.veins ~= b.est.veins then
+                return a.est.veins > b.est.veins
+            end
+        elseif a.tier == 2 then
+            if (a.count or 0) ~= (b.count or 0) then
+                return (a.count or 0) > (b.count or 0)
+            end
+        end
+        if (a.name or "") ~= (b.name or "") then
+            return (a.name or "") < (b.name or "")
+        end
+        return (tonumber(a.id) or 0) < (tonumber(b.id) or 0)
+    end)
+    return list
+end
+
+-- Row note for a guide zone; nil for other zones.
+function Logic.GuideNote(item, short)
+    local p = type(item) == "table" and item.guide or nil
+    if not p then
+        return nil
+    end
+    local tag
+    if p.wh and p.iv then
+        tag = short and "Wowhead" or "Wowhead + Icy Veins"
+    elseif p.wh then
+        tag = short and "Wowhead" or "Wowhead pick"
+    else
+        tag = short and "Icy Veins" or "Icy Veins pick"
+    end
+    if item.noData then
+        return short and "no route data" or (tag .. ", no route data")
+    end
+    if item.unconfirmed and not item.confirmed then
+        return short and (tag .. ", unconfirmed") or (tag .. ", unconfirmed (1 source)")
+    end
+    return tag
+end
+
+local function bandText(bands)
+    return table.concat(bands, ", ")
+end
+
+-- Tooltip lines about the guide standard for one zone row of an ore.
+function Logic.GuideTooltip(item, oreName)
+    local lines = {}
+    local G = Logic.GUIDES
+    local p = type(item) == "table" and item.guide or nil
+    local cover = Logic.GuideCoverage(oreName)
+    if p then
+        if p.wh then
+            lines[#lines + 1] = string.format("Recommended by %s for %s (skill %s): %s, %s.", G.wowhead.name, oreName or "this ore",
+                bandText(p.whBands), G.wowhead.title, G.wowhead.link)
+        end
+        if p.iv then
+            lines[#lines + 1] = string.format("Recommended by %s for %s (skill %s): %s, %s.", G.icyveins.name, oreName or "this ore",
+                bandText(p.ivBands), G.icyveins.title, G.icyveins.link)
+        end
+        if not p.wh then
+            lines[#lines + 1] = "Icy Veins only: not confirmed by Wowhead Forever."
+        end
+        if item.noData then
+            lines[#lines + 1] = "Recommended, no route data: Notes ships no vein locations confirmed by two Forever sources here, "
+                .. "and GatherMate2 has none, so this zone cannot build a route."
+        elseif item.unconfirmed and not item.confirmed then
+            lines[#lines + 1] = "Unconfirmed (1 source): these veins are on one Forever source only. They are drawn on the route as hollow gray pins and stay out of the veins/hr estimate until you mark them confirmed."
+        end
+    elseif cover == nil then
+        lines[#lines + 1] = string.format("Not confirmed by Wowhead Forever: neither its Mining guide nor Icy Veins' names zones for %s. "
+            .. "Ranked by the estimate only.", oreName or "this ore")
+    elseif cover == "icyveins" then
+        lines[#lines + 1] = string.format("Not a guide pick. Wowhead Forever's Mining guide names no zones for %s; "
+            .. "Icy Veins' picks are listed first.", oreName or "this ore")
+    else
+        lines[#lines + 1] = "Not a guide pick (Wowhead Forever, Icy Veins). Ranked by the estimate below the guide picks."
+    end
+    return table.concat(lines, "\n")
+end
+
+return Logic

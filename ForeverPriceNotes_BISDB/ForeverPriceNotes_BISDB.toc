@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Notes - BIS DB
+## Notes: Load-on-demand Best in Slot lists for Notes, read on 2026-11-28 from Wowhead Forever, Zockify, Timesaver.gg and ForeverDB.
+## Author: Tim
+## Version: 0.3.36
+## Dependencies: ForeverPriceNotes
+## LoadOnDemand: 1
+
+BISDB.lua

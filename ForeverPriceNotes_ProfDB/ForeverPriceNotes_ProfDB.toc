@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Notes - Professions DB
+## Notes: Load-on-demand trainers, tiers, and patterns for the Professions tab, read on 2026-11-29 from Wowhead Forever (nether tooltips, dataEnv=16), ForeverSpec, azeroth.wiki, Forever Anvil, Questie Forever, and SpawnDB.
+## Author: Tim
+## Version: 0.3.43
+## Dependencies: ForeverPriceNotes
+## LoadOnDemand: 1
+
+ProfDB.lua

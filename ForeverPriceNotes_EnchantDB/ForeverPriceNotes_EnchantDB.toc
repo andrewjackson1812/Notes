@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Notes - Enchant DB
+## Notes: Load-on-demand enchant lists for the Notes Gear Plan slots: stats and reagents from the Forever client tables, rankings per class and spec (round 3, Dec 9 2026). No prices are stored; Notes reads them from ForeverAHPrices.
+## Author: Tim
+## Version: 0.14.2
+## Dependencies: ForeverPriceNotes
+## LoadOnDemand: 1
+
+EnchantDB.lua

@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Notes - Spawn DB
+## Notes: Load-on-demand NPC, object, and quest-item spawns for Notes' quest map, minimap, tracker, and tooltips. Generated at build time from QuestieDB Forever 1.1.6 (GPLv3).
+## Author: Tim
+## Version: 0.1.0
+## Dependencies: ForeverPriceNotes
+## LoadOnDemand: 1
+
+SpawnDB.lua

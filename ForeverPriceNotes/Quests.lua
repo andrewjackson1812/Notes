@@ -712,10 +712,7 @@ local function spawnsReady()
   local W = ns.QW
   if not W then return false end
   if W.SpawnData() then return true end
-  if InCombatLockdown then
-    local ok, v = pcall(InCombatLockdown)
-    if ok and v == true then return false end
-  end
+  if ns.IsInCombat and ns.IsInCombat() then return false end
   if W.EnsureSpawns() then
     if ns.QS and ns.QS.ResetIndex then ns.QS.ResetIndex() end
     return true
@@ -731,11 +728,7 @@ Q.spawnsReady = spawnsReady
 -- 0.3.42: reward data (RewardDB) and the BiS lists (BISDB), both
 -- LoadOnDemand, loaded only out of combat like the spawn data (lesson 7).
 local function inCombat()
-  if InCombatLockdown then
-    local ok, v = pcall(InCombatLockdown)
-    if ok and v == true then return true end
-  end
-  return false
+  return ns.IsInCombat and ns.IsInCombat() or false
 end
 
 local function rewardsReady()
@@ -2846,25 +2839,65 @@ function Q.openRepDrop(owner)
   Q.paintRepDrop()
 end
 
-function ns.Quests_Build(win, hooks)
-  api = hooks or {}
-  Q.win = win
-  if Q.panel then return Q.panel end
+
+local QDeps = {
+  Q = Q, ns = ns,
+  setItemEvents = setItemEvents, refreshList = refreshList, mkFs = mkFs,
+  paintChipState = paintChipState, mkBtn = mkBtn, resetState = resetState,
+  paintDetail = paintDetail, STATUS_ORDER = STATUS_ORDER, CHIP_ORDER = CHIP_ORDER,
+  rwLabels = rwLabels,
+  rwSpecLabel = rwSpecLabel, fill = fill, getDB = getDB,
+  visibleCap = visibleCap, stepChar = stepChar,
+  selectQuest = selectQuest, itemClickAction = itemClickAction,
+  clientItem = clientItem, doItemAction = doItemAction, requestItem = requestItem,
+  openMissing = openMissing, pinHit = pinHit, hitItemTooltip = hitItemTooltip,
+  charLabel = charLabel, myCharKey = myCharKey, missingFor = missingFor,
+  clsLabel = clsLabel, onLinkClick = onLinkClick,
+  fontObject = fontObject, chainKeyText = chainKeyText,
+}
+function QDeps.getMyFaction() return myFaction end
+function QDeps.getOpenZones() return openZones end
+function QDeps.getRwSpecWhy() return rwSpecWhy end
+function QDeps.getListRows() return listRows end
+function QDeps.getSearchClosed() return searchClosed end
+function QDeps.getSearchZones() return searchZones end
+function QDeps.getRwCls() return rwCls end
+function QDeps.getApi() return api end
+function QDeps.setApi(v) api = v or {} end
+function QDeps.getSearchText() return searchText end
+function QDeps.setSearchText(v) searchText = v end
+function QDeps.getListOffset() return listOffset end
+function QDeps.setListOffset(v) listOffset = v end
+function QDeps.getFactionStep() return factionStep end
+function QDeps.setFactionStep(v) factionStep = v end
+function QDeps.getShowOtherFaction() return showOtherFaction end
+function QDeps.setShowOtherFaction(v) showOtherFaction = v end
+function QDeps.getProfStep() return profStep end
+function QDeps.setProfStep(v) profStep = v end
+function QDeps.getStatusFilter() return statusFilter end
+function QDeps.setStatusFilter(v) statusFilter = v end
+function QDeps.getTypeChip() return typeChip end
+function QDeps.setTypeChip(v) typeChip = v end
+
+local function questsBuildBody(D, win, hooks)
+  D.setApi( hooks or {})
+  D.Q.win = win
+  if D.Q.panel then return D.Q.panel end
 
   local panel = CreateFrame("Frame", "ForeverPriceNotesQuests", win)
   panel:Hide()
   panel:SetFrameLevel((win:GetFrameLevel() or 1) + 3)
-  Q.panel = panel
+  D.Q.panel = panel
   -- 0.4.0: item data arrives on GET_ITEM_INFO_RECEIVED; listened to only
   -- while the Quests tab is on screen (lesson 51).
-  Q.itemEv = CreateFrame("Frame")
-  Q.itemEv:SetScript("OnEvent", function(_, ev, id)
-    if ev == "GET_ITEM_INFO_RECEIVED" then ns.Quests_OnItemInfo(id) end
+  D.Q.itemEv = CreateFrame("Frame")
+  D.Q.itemEv:SetScript("OnEvent", function(_, ev, id)
+    if ev == "GET_ITEM_INFO_RECEIVED" then D.ns.Quests_OnItemInfo(id) end
   end)
-  panel:HookScript("OnShow", function() setItemEvents(true) end)
+  panel:HookScript("OnShow", function() D.setItemEvents(true) end)
   panel:HookScript("OnHide", function()
-    setItemEvents(false)
-    if ns.Quests_CloseRepDrop then ns.Quests_CloseRepDrop() end -- 0.9.0: the faction list closes with the tab / window
+    D.setItemEvents(false)
+    if D.ns.Quests_CloseRepDrop then D.ns.Quests_CloseRepDrop() end -- 0.9.0: the faction list closes with the tab / window
   end)
 
   -- Top bar: search, faction, status, chips.
@@ -2872,7 +2905,7 @@ function ns.Quests_Build(win, hooks)
   top:SetHeight(72)
   top:SetPoint("TOPLEFT", panel, "TOPLEFT", 0, 0)
   top:SetPoint("TOPRIGHT", panel, "TOPRIGHT", 0, 0)
-  Q.top = top
+  D.Q.top = top
 
   local search = CreateFrame("EditBox", "ForeverPriceNotesQuestSearch", top, "InputBoxTemplate")
   search:SetAutoFocus(false)
@@ -2882,45 +2915,45 @@ function ns.Quests_Build(win, hooks)
   search:SetMaxLetters(80)
   if search.SetTextInsets then pcall(search.SetTextInsets, search, 6, 6, 0, 0) end
   search:SetScript("OnEnterPressed", function(self)
-    searchText = self:GetText() or ""
-    listOffset = 0
-    refreshList()
+    D.setSearchText( self:GetText() or "")
+    D.setListOffset( 0)
+    D.refreshList()
     self:ClearFocus()
   end)
   search:SetScript("OnEscapePressed", function(self)
     self:SetText("")
-    searchText = ""
-    listOffset = 0
-    refreshList()
+    D.setSearchText( "")
+    D.setListOffset( 0)
+    D.refreshList()
     self:ClearFocus()
   end)
   search:SetScript("OnTextChanged", function(self, user)
     if not user then return end
     local t = self:GetText() or ""
     -- 0.3.41: search again only when the folded text really changed (lesson 16).
-    if ns.QS and ns.QS.Fold(t) == ns.QS.Fold(searchText) then searchText = t; return end
-    searchText = t
-    listOffset = 0
-    refreshList()
+    if D.ns.QS and D.ns.QS.Fold(t) == D.ns.QS.Fold(D.getSearchText()) then D.setSearchText( t); return end
+    D.setSearchText( t)
+    D.setListOffset( 0)
+    D.refreshList()
   end)
   search:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    if GameTooltip.SetText then GameTooltip:SetText(ns.QUEST_SEARCH_HINTS[1]) end
+    if GameTooltip.SetText then GameTooltip:SetText(D.ns.QUEST_SEARCH_HINTS[1]) end
     if GameTooltip.AddLine then
       GameTooltip:AddLine("Quest names or IDs, NPCs, objects, quest items and zone names. 2 or more letters. Results show the zone and coordinates; Pin puts them on the Notes map.", 1, 1, 1, true)
     end
     GameTooltip:Show()
   end)
   search:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  Q.search = search
+  D.Q.search = search
 
-  local searchHint = mkFs(top, "GameFontDisableSmall", 0.6, 0.6, 0.6)
+  local searchHint = D.mkFs(top, "GameFontDisableSmall", 0.6, 0.6, 0.6)
   searchHint:SetPoint("TOPLEFT", search, "TOPLEFT", 8, -3)
   searchHint:SetPoint("TOPRIGHT", search, "TOPRIGHT", -8, -3) -- 0.3.48: a width, one line
   if searchHint.SetWordWrap then searchHint:SetWordWrap(false) end
-  searchHint:SetText(ns.QUEST_SEARCH_HINTS[1])
-  Q.searchHint = searchHint
+  searchHint:SetText(D.ns.QUEST_SEARCH_HINTS[1])
+  D.Q.searchHint = searchHint
   search:SetScript("OnEditFocusGained", function() searchHint:Hide() end)
   search:SetScript("OnEditFocusLost", function(self)
     if (self:GetText() or "") == "" then searchHint:Show() end
@@ -2929,40 +2962,40 @@ function ns.Quests_Build(win, hooks)
   -- 0.8.0: Faction picker (stepper like the reward filters: click = next, right-click = back, Shift = auto).
   -- Auto (the character's) > Alliance > Horde > Both. Quests the shown faction can't take go to Can't do.
   local function stepFaction(dir, shift)
-    factionStep = shift and "auto" or ns.QG.FactionStep(factionStep, dir)
-    showOtherFaction = factionStep == "both"
-    Q.chainAnchor = nil
-    paintChipState()
-    listOffset = 0
-    refreshList()
+    D.setFactionStep( shift and "auto" or D.ns.QG.FactionStep(D.getFactionStep(), dir))
+    D.setShowOtherFaction( D.getFactionStep() == "both")
+    D.Q.chainAnchor = nil
+    D.paintChipState()
+    D.setListOffset( 0)
+    D.refreshList()
   end
-  ns.Quests_StepFaction = stepFaction
-  local fac = mkBtn(top, 118, 20, "Faction", function(_, button)
+  D.ns.Quests_StepFaction = stepFaction
+  local fac = D.mkBtn(top, 118, 20, "Faction", function(_, button)
     stepFaction(button == "RightButton" and -1 or 1, IsShiftKeyDown and IsShiftKeyDown())
   end)
   if fac.RegisterForClicks then fac:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
   fac:SetPoint("TOPRIGHT", top, "TOPRIGHT", -4, -7)
-  Q.factionBtn = fac
+  D.Q.factionBtn = fac
   -- 0.8.0: Professions picker. Auto (the shown character's) > Any > None > one profession at a time.
   local function stepProf(dir, shift)
-    profStep = shift and "auto" or ns.QG.ProfStep(profStep, dir)
-    Q.chainAnchor = nil
-    paintChipState()
-    listOffset = 0
-    refreshList()
+    D.setProfStep( shift and "auto" or D.ns.QG.ProfStep(D.getProfStep(), dir))
+    D.Q.chainAnchor = nil
+    D.paintChipState()
+    D.setListOffset( 0)
+    D.refreshList()
   end
-  ns.Quests_StepProf = stepProf
-  local pb = mkBtn(top, 100, 20, "Profs: auto", function(_, button)
+  D.ns.Quests_StepProf = stepProf
+  local pb = D.mkBtn(top, 100, 20, "Profs: auto", function(_, button)
     stepProf(button == "RightButton" and -1 or 1, IsShiftKeyDown and IsShiftKeyDown())
   end)
   if pb.RegisterForClicks then pb:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
   pb:SetPoint("TOPRIGHT", fac, "TOPLEFT", -4, 0)
-  Q.profBtn = pb
+  D.Q.profBtn = pb
   local function stepTip(self, which)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
     local _, full
-    if which == "fac" then _, full = ns.QG.FactionLabel(factionStep, myFaction) else _, full = ns.QG.ProfLabel(profStep) end
+    if which == "fac" then _, full = D.ns.QG.FactionLabel(D.getFactionStep(), D.getMyFaction()) else _, full = D.ns.QG.ProfLabel(D.getProfStep()) end
     if GameTooltip.SetText then GameTooltip:SetText(full) end
     if GameTooltip.AddLine then
       GameTooltip:AddLine("Click: next. Right-click: back. Shift-click: back to your character.", 0.7, 0.7, 0.7, true)
@@ -2974,16 +3007,16 @@ function ns.Quests_Build(win, hooks)
   fac:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
   pb:SetScript("OnEnter", function(self) stepTip(self, "prof") end)
   pb:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  Q.buildRep(top)
+  D.Q.buildRep(top)
 
   -- 0.3.47 (Tim t6840u): Clear = the same reset as opening the tab. Placed by the layout plan ("clear").
-  local clr = mkBtn(top, ns.LAYOUT_CLEAR_W or 52, 20, "Clear", function()
-    resetState()
-    paintChipState()
-    if ns.Map_SetQuestPins then ns.Map_SetQuestPins(nil) end
-    refreshList()
-    paintDetail()
-    if Q.panel then ns.Quests_PaintList() end
+  local clr = D.mkBtn(top, D.ns.LAYOUT_CLEAR_W or 52, 20, "Clear", function()
+    D.resetState()
+    D.paintChipState()
+    if D.ns.Map_SetQuestPins then D.ns.Map_SetQuestPins(nil) end
+    D.refreshList()
+    D.paintDetail()
+    if D.Q.panel then D.ns.Quests_PaintList() end
   end)
   clr:SetPoint("TOPRIGHT", top, "TOPRIGHT", -126, -7)
   clr:SetScript("OnEnter", function(self)
@@ -2996,47 +3029,47 @@ function ns.Quests_Build(win, hooks)
     GameTooltip:Show()
   end)
   clr:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  Q.clearBtn = clr
+  D.Q.clearBtn = clr
 
   -- Status row
-  Q.statuses = {}
+  D.Q.statuses = {}
   local prev
-  for i = 1, #STATUS_ORDER do
-    local name = STATUS_ORDER[i]
-    local b = mkBtn(top, 78, 18, name, function()
-      statusFilter = name
-      paintChipState()
-      listOffset = 0
-      refreshList()
+  for i = 1, #D.STATUS_ORDER do
+    local name = D.STATUS_ORDER[i]
+    local b = D.mkBtn(top, 78, 18, name, function()
+      D.setStatusFilter( name)
+      D.paintChipState()
+      D.setListOffset( 0)
+      D.refreshList()
     end)
     if prev then
       b:SetPoint("LEFT", prev, "RIGHT", 3, 0)
     else
       b:SetPoint("TOPLEFT", top, "TOPLEFT", 6, -32)
     end
-    Q.statuses[name] = b
+    D.Q.statuses[name] = b
     prev = b
   end
 
   -- Type chips
-  Q.chips = {}
+  D.Q.chips = {}
   prev = nil
-  for i = 1, #CHIP_ORDER do
-    local name = CHIP_ORDER[i]
-    local b = mkBtn(top, 72, 18, name, function()
-      if typeChip == name then typeChip = "All" else typeChip = name end
+  for i = 1, #D.CHIP_ORDER do
+    local name = D.CHIP_ORDER[i]
+    local b = D.mkBtn(top, 72, 18, name, function()
+      if D.getTypeChip() == name then D.setTypeChip( "All" )else D.setTypeChip( name )end
       -- Opening Attune opens the attune group.
-      if typeChip == "Attune" then openZones["__attune"] = true end
-      paintChipState()
-      listOffset = 0
-      refreshList()
+      if D.getTypeChip() == "Attune" then D.getOpenZones()["__attune"] = true end
+      D.paintChipState()
+      D.setListOffset( 0)
+      D.refreshList()
     end)
     if prev then
       b:SetPoint("LEFT", prev, "RIGHT", 3, 0)
     else
       b:SetPoint("TOPLEFT", top, "TOPLEFT", 6, -52)
     end
-    Q.chips[name] = b
+    D.Q.chips[name] = b
     prev = b
   end
 
@@ -3044,7 +3077,7 @@ function ns.Quests_Build(win, hooks)
   -- class and spec. Stepper buttons: left-click next, right-click
   -- previous (no dropdown close paths, lesson 49); Shift-click class or
   -- spec goes back to your character. Placed by the layout plan.
-  Q.rwBtns = {}
+  D.Q.rwBtns = {}
   local rwTips = {
     cat = { "Reward category", "Only quest rewards of this kind (AH style): armor, weapons, recipes, bags, consumables, trade goods, ammo, quest items, other." },
     sub = { "Reward type", "Armor type (cloth, leather, mail, plate, shields), weapon type, or the profession of a recipe. Pick a category first." },
@@ -3053,44 +3086,44 @@ function ns.Quests_Build(win, hooks)
     cls = { "BiS class", "Starts on your character. Pick another class to help a guildie; class-only quests follow this class. Shift-click: back to your character." },
     spec = { "BiS spec", "Starts on your character's spec. Shift-click: back to your character." },
   }
-  for i = 1, #ns.LAYOUT_REWARD_ITEMS do
-    local it = ns.LAYOUT_REWARD_ITEMS[i]
+  for i = 1, #D.ns.LAYOUT_REWARD_ITEMS do
+    local it = D.ns.LAYOUT_REWARD_ITEMS[i]
     local id = it.id
-    local b = mkBtn(top, it.w, 18, it.label, function(self, button)
+    local b = D.mkBtn(top, it.w, 18, it.label, function(self, button)
       local shift = false
       if IsShiftKeyDown then
         local ok, v = pcall(IsShiftKeyDown)
         shift = ok and v == true
       end
-      ns.Quests_RewardStep(id, button == "RightButton" and -1 or 1, shift)
+      D.ns.Quests_RewardStep(id, button == "RightButton" and -1 or 1, shift)
     end)
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b:SetScript("OnEnter", function(self)
       if not GameTooltip then return end
       GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
       local t = rwTips[id]
-      if GameTooltip.SetText then GameTooltip:SetText(t[1] .. ": " .. (rwLabels()[id] or "")) end
+      if GameTooltip.SetText then GameTooltip:SetText(t[1] .. ": " .. (D.rwLabels()[id] or "")) end
       if GameTooltip.AddLine then
         GameTooltip:AddLine(t[2], 1, 1, 1, true)
-        if id == "spec" and rwSpecWhy then GameTooltip:AddLine("Now: " .. rwSpecLabel() .. ", from " .. rwSpecWhy .. ".", 0.6, 0.85, 1, true) end
+        if id == "spec" and D.getRwSpecWhy() then GameTooltip:AddLine("Now: " .. D.rwSpecLabel() .. ", from " .. D.getRwSpecWhy() .. ".", 0.6, 0.85, 1, true) end
         GameTooltip:AddLine("Left-click: next.  Right-click: previous.", 0.7, 0.7, 0.7)
       end
       GameTooltip:Show()
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-    Q.rwBtns[id] = b
+    D.Q.rwBtns[id] = b
   end
 
   -- Three columns
   local body = CreateFrame("Frame", nil, panel)
   body:SetPoint("TOPLEFT", top, "BOTTOMLEFT", 0, -2)
   body:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", 0, 18)
-  Q.body = body
+  D.Q.body = body
 
   local listCol = CreateFrame("Frame", nil, body)
   listCol:SetPoint("TOPLEFT", body, "TOPLEFT", 4, 0)
   listCol:SetPoint("BOTTOMLEFT", body, "BOTTOMLEFT", 4, 0)
-  Q.listCol = listCol
+  D.Q.listCol = listCol
 
   local splitter = CreateFrame("Button", "ForeverPriceNotesQuestSplitter", body)
   splitter:SetWidth(6)
@@ -3099,7 +3132,7 @@ function ns.Quests_Build(win, hooks)
   splitter:SetFrameLevel((body:GetFrameLevel() or 1) + 6)
   splitter.bg = splitter:CreateTexture(nil, "BACKGROUND")
   splitter.bg:SetAllPoints()
-  fill(splitter.bg, 0.55, 0.50, 0.28, 0.85)
+  D.fill(splitter.bg, 0.55, 0.50, 0.28, 0.85)
   splitter:SetScript("OnEnter", function(self)
     if GameTooltip then
       GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
@@ -3114,7 +3147,7 @@ function ns.Quests_Build(win, hooks)
     self.fpnDrag = true
     self:SetScript("OnUpdate", function(s)
       if not s.fpnDrag then return end
-      local plan = Q.lastPlan
+      local plan = D.Q.lastPlan
       if not plan then return end
       local body = nil
       for _, r in ipairs(plan.rects) do
@@ -3127,13 +3160,13 @@ function ns.Quests_Build(win, hooks)
         if ok then cx, cy = x, y end
       end
       if not cx then return end
-      local scale = Q.win and Q.win.GetEffectiveScale and Q.win:GetEffectiveScale() or 1
+      local scale = D.Q.win and D.Q.win.GetEffectiveScale and D.Q.win:GetEffectiveScale() or 1
       if scale == 0 then scale = 1 end
       -- Convert screen coords to top-left window coords.
       local wx, wy
-      if Q.win and Q.win.GetLeft then
-        wx = Q.win:GetLeft()
-        wy = Q.win:GetTop()
+      if D.Q.win and D.Q.win.GetLeft then
+        wx = D.Q.win:GetLeft()
+        wy = D.Q.win:GetTop()
       end
       if not wx or not wy then return end
       local lx = cx / scale - wx
@@ -3146,10 +3179,10 @@ function ns.Quests_Build(win, hooks)
       end
       if share < 0.28 then share = 0.28 end
       if share > 0.62 then share = 0.62 end
-      Q.listShare = share
-      local db = getDB()
+      D.Q.listShare = share
+      local db = D.getDB()
       if db then db.questListShare = share end
-      ns.Quests_Layout()
+      D.ns.Quests_Layout()
     end)
   end)
   splitter:SetScript("OnMouseUp", function(self)
@@ -3160,13 +3193,13 @@ function ns.Quests_Build(win, hooks)
     self.fpnDrag = nil
     self:SetScript("OnUpdate", nil)
   end)
-  Q.splitter = splitter
+  D.Q.splitter = splitter
 
   local slider = CreateFrame("Slider", "ForeverPriceNotesQuestSlider", listCol, "UIPanelScrollBarTemplate")
-  slider:SetWidth(ns.LAYOUT_SCROLL_TRACK_W or 16)
-  local _g = ns.LAYOUT_SCROLL_GUTTER or 22
-  local _tw = ns.LAYOUT_SCROLL_TRACK_W or 16
-  local _bh = ns.LAYOUT_SCROLL_BTN_H or 16
+  slider:SetWidth(D.ns.LAYOUT_SCROLL_TRACK_W or 16)
+  local _g = D.ns.LAYOUT_SCROLL_GUTTER or 22
+  local _tw = D.ns.LAYOUT_SCROLL_TRACK_W or 16
+  local _bh = D.ns.LAYOUT_SCROLL_BTN_H or 16
   local _in = -math.floor(((_g - _tw) / 2) + 0.5)
   slider:SetPoint("TOPRIGHT", listCol, "TOPRIGHT", _in, -_bh)
   slider:SetPoint("BOTTOMRIGHT", listCol, "BOTTOMRIGHT", _in, _bh)
@@ -3175,102 +3208,102 @@ function ns.Quests_Build(win, hooks)
   slider:SetObeyStepOnDrag(true)
   slider:SetScript("OnValueChanged", function(self, value)
     local v = math.floor((tonumber(value) or 0) + 0.5)
-    if v ~= listOffset then
-      listOffset = v
-      ns.Quests_PaintList()
+    if v ~= D.getListOffset() then
+      D.setListOffset( v)
+      D.ns.Quests_PaintList()
     end
   end)
-  Q.slider = slider
+  D.Q.slider = slider
 
   listCol:EnableMouseWheel(true)
   listCol:SetScript("OnMouseWheel", function(_, delta)
     -- 0.3.35: clamp by the rows actually shown (was the 18-row pool, so
     -- the wheel could not reach the last rows of a short list pane).
-    local maxOff = math.max(0, #listRows - visibleCap())
-    listOffset = math.max(0, math.min(maxOff, listOffset - delta * 3))
-    if Q.slider then Q.slider:SetValue(listOffset) end
-    ns.Quests_PaintList()
+    local maxOff = math.max(0, #D.getListRows() - D.visibleCap())
+    D.setListOffset( math.max(0, math.min(maxOff, D.getListOffset() - delta * 3)))
+    if D.Q.slider then D.Q.slider:SetValue(D.getListOffset()) end
+    D.ns.Quests_PaintList()
   end)
 
-  Q.rows = {}
-  for i = 1, ns.QUEST_ROW_CAP do
+  D.Q.rows = {}
+  for i = 1, D.ns.QUEST_ROW_CAP do
     local b = CreateFrame("Button", nil, listCol)
     b:SetHeight(18)
     b:SetPoint("TOPLEFT", listCol, "TOPLEFT", 0, -((i - 1) * 18))
-    b:SetPoint("TOPRIGHT", listCol, "TOPRIGHT", -(ns.LAYOUT_SCROLL_GUTTER or 22), -((i - 1) * 18))
+    b:SetPoint("TOPRIGHT", listCol, "TOPRIGHT", -(D.ns.LAYOUT_SCROLL_GUTTER or 22), -((i - 1) * 18))
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints()
-    fill(b.bg, 0.08, 0.08, 0.08, 0.4)
-    b.txt = mkFs(b, "GameFontHighlightSmall")
+    D.fill(b.bg, 0.08, 0.08, 0.08, 0.4)
+    b.txt = D.mkFs(b, "GameFontHighlightSmall")
     b.txt:SetPoint("LEFT", b, "LEFT", 4, 0)
     b.txt:SetPoint("RIGHT", b, "RIGHT", -52, 0)
     b.txt:SetWordWrap(false)
-    b.sub = mkFs(b, "GameFontDisableSmall", 0.7, 0.7, 0.7)
+    b.sub = D.mkFs(b, "GameFontDisableSmall", 0.7, 0.7, 0.7)
     b.sub:SetPoint("RIGHT", b, "RIGHT", -2, 0)
     b.sub:SetJustifyH("RIGHT")
     if b.RegisterForClicks then b:RegisterForClicks("LeftButtonUp", "RightButtonUp") end
     b:SetScript("OnClick", function(self, button)
       local rec = self.rec
       if not rec then return end
-      if rec.kind == "alt" then stepChar(button == "RightButton" and -1 or 1) return end -- 0.4.1
+      if rec.kind == "alt" then D.stepChar(button == "RightButton" and -1 or 1) return end -- 0.4.1
       -- 0.3.49: right-click a reward or drop item to share its price line.
       -- Filter chips (class/spec/category) keep their own right-click step.
       if button == "RightButton" then
         local item
         if rec.hit and rec.hit.item then item = rec.hit.item end
         if rec.kind == "tierreward" then item = rec.item end -- 0.10.0
-        if item and ns.ItemShare_OnRowClick then
-          ns.ItemShare_OnRowClick(self, button, item)
+        if item and D.ns.ItemShare_OnRowClick then
+          D.ns.ItemShare_OnRowClick(self, button, item)
         end
         return
       end
       if rec.kind == "zone" and rec.search then
-        searchClosed[rec.key] = rec.open and true or nil
-        refreshList()
+        D.getSearchClosed()[rec.key] = rec.open and true or nil
+        D.refreshList()
       elseif rec.kind == "gsum" then
         -- 0.8.0: the group summary line under a closed zone opens that zone.
-        if searchText ~= "" and (not ns.QS or ns.QS.Fold(searchText) ~= "") then searchZones[rec.key] = true
-        else openZones[rec.key] = true end
-        refreshList()
+        if D.getSearchText() ~= "" and (not D.ns.QS or D.ns.QS.Fold(D.getSearchText()) ~= "") then D.getSearchZones()[rec.key] = true
+        else D.getOpenZones()[rec.key] = true end
+        D.refreshList()
       elseif rec.kind == "zone" then
         -- 0.3.35: toggle from what is shown (attune headers start open).
         -- 0.3.44: while searching, the toggle is kept for this search only.
         -- 0.9.0: Rep sections and their zones keep their own open state (openZones "__rep:...").
-        if rec.rep then openZones[rec.key] = (not rec.open) and true or false
-        elseif searchText ~= "" and (not ns.QS or ns.QS.Fold(searchText) ~= "") then searchZones[rec.key] = not rec.open
-        else openZones[rec.key] = not rec.open end
-        refreshList()
+        if rec.rep then D.getOpenZones()[rec.key] = (not rec.open) and true or false
+        elseif D.getSearchText() ~= "" and (not D.ns.QS or D.ns.QS.Fold(D.getSearchText()) ~= "") then D.getSearchZones()[rec.key] = not rec.open
+        else D.getOpenZones()[rec.key] = not rec.open end
+        D.refreshList()
       elseif rec.kind == "quest" then
         if rec.noDetail then return end -- 0.10.0: a Tier 0.5 step the quest data has no entry for (it is only listed)
-        selectQuest(rec.id)
+        D.selectQuest(rec.id)
       elseif rec.kind == "tierreward" then
         -- 0.10.0: a Tier 0.5 reward is a real item link: click = the pinned item window, Shift-click = chat link,
         -- Ctrl-click = dressing room. Not cached yet: asked for once, the action runs when the client has it.
-        local act = itemClickAction(button)
-        local _, link = clientItem(rec.item)
+        local act = D.itemClickAction(button)
+        local _, link = D.clientItem(rec.item)
         if link then
-          Q.pendingItem = nil
-          doItemAction(act, rec.item, link)
+          D.Q.pendingItem = nil
+          D.doItemAction(act, rec.item, link)
         else
-          Q.pendingItem = { id = rec.item, act = act }
-          requestItem(rec.item)
+          D.Q.pendingItem = { id = rec.item, act = act }
+          D.requestItem(rec.item)
         end
       elseif rec.kind == "missing" then
-        openMissing(rec)
+        D.openMissing(rec)
       elseif (rec.kind == "hit" or rec.kind == "hitloc") and rec.hit.kind == "r" then
-        Q.openReward(rec.hit)
+        D.Q.openReward(rec.hit)
       elseif (rec.kind == "hit" or rec.kind == "hitloc") and rec.hit.kind == "d" then
         -- 0.3.42: a boss drop opens that dungeon's drop list on the Notes map.
         -- 0.3.44: a world drop has no instance list to open.
-        if ns.Map_ShowLoot and not rec.hit.world and not rec.hit.few then ns.Map_ShowLoot(rec.hit.inst, rec.hit.item) end
+        if D.ns.Map_ShowLoot and not rec.hit.world and not rec.hit.few then D.ns.Map_ShowLoot(rec.hit.inst, rec.hit.item) end
       elseif rec.kind == "hit" or rec.kind == "hitloc" then
-        pinHit(rec.hit)
+        D.pinHit(rec.hit)
       end
     end)
     -- 0.3.41: Pin button on search hits (inside the row, left of the gutter).
-    local pin = mkBtn(b, ns.QUEST_PIN_BTN_W or 34, 16, "Pin", function(self)
+    local pin = D.mkBtn(b, D.ns.QUEST_PIN_BTN_W or 34, 16, "Pin", function(self)
       local row = self:GetParent()
-      if row and row.rec and row.rec.hit then pinHit(row.rec.hit) end
+      if row and row.rec and row.rec.hit then D.pinHit(row.rec.hit) end
     end)
     pin:SetPoint("RIGHT", b, "RIGHT", -2, 0)
     pin:SetScript("OnEnter", function(self)
@@ -3317,7 +3350,7 @@ function ns.Quests_Build(win, hooks)
       end
       if rec.kind == "tierreward" then
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        local real = hitItemTooltip(self, rec.item)
+        local real = D.hitItemTooltip(self, rec.item)
         if not real and GameTooltip.SetText then GameTooltip:SetText(rec.name or "Item", 1, 1, 1) end
         if GameTooltip.AddLine then
           GameTooltip:AddLine("Tier 0.5 reward: " .. (rec.slot or "") .. " (" .. (rec.specLabel or "") .. " variant)", 0.55, 0.85, 1, true)
@@ -3330,11 +3363,11 @@ function ns.Quests_Build(win, hooks)
         return
       end
       -- 0.4.1: group headers always explain their counts; the Missing rewards and character rows explain themselves.
-      if rec.kind == "zone" and rec.total and ns.QP then
+      if rec.kind == "zone" and rec.total and D.ns.QP then
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if GameTooltip.SetText then GameTooltip:SetText(rec.title or "") end
         if GameTooltip.AddLine then
-          local who = Q.viewChar and charLabel(Q.viewChar) or (charLabel(myCharKey()) .. " (you)")
+          local who = D.Q.viewChar and D.charLabel(D.Q.viewChar) or (D.charLabel(D.myCharKey()) .. " (you)")
           if rec.emptyRaid then
             GameTooltip:AddLine("No quest in the quest data names this raid yet.", 1, 1, 1, true)
           else
@@ -3346,10 +3379,10 @@ function ns.Quests_Build(win, hooks)
             end
             GameTooltip:AddLine(string.format("Rows listed now: %d (the first step of each chain, or the search and filter matches).", rec.count or 0), 0.7, 0.7, 0.7, true)
             if rec.groups then
-              for _, k in ipairs(ns.QG and ns.QG.ORDER or {}) do
+              for _, k in ipairs(D.ns.QG and D.ns.QG.ORDER or {}) do
                 if rec.groups[k] then
-                  local tag = (ns.QG.Counts and ns.QG.Counts(k)) and "in the total" or "own group, not in the total"
-                  GameTooltip:AddLine(string.format("%s: %d (%s)", ns.QG.TITLE[k], rec.groups[k], tag), 0.7, 0.7, 0.7, true)
+                  local tag = (D.ns.QG.Counts and D.ns.QG.Counts(k)) and "in the total" or "own group, not in the total"
+                  GameTooltip:AddLine(string.format("%s: %d (%s)", D.ns.QG.TITLE[k], rec.groups[k], tag), 0.7, 0.7, 0.7, true)
                 end
               end
             end
@@ -3359,11 +3392,11 @@ function ns.Quests_Build(win, hooks)
           if ri and ri.unconfirmed then
             GameTooltip:AddLine("The quest data does not name one raid for these quests, so none is guessed.", 0.95, 0.70, 0.25, true)
           elseif ri then
-            local A = ns.Quest_RaidAttribution and ns.Quest_RaidAttribution()
+            local A = D.ns.Quest_RaidAttribution and D.ns.Quest_RaidAttribution()
             local R = A and A.raids[ri.key]
-            GameTooltip:AddLine("Raid: " .. ri.name .. "  ·  " .. ns.QP.RaidStatusText(R, ns.goldRaidsOpen and ns.goldRaidsOpen()), 0.55, 0.85, 1, true)
+            GameTooltip:AddLine("Raid: " .. ri.name .. "  ·  " .. D.ns.QP.RaidStatusText(R, D.ns.goldRaidsOpen and D.ns.goldRaidsOpen()), 0.55, 0.85, 1, true)
           end
-          if not ns.Quest_HasCompletedList() and not Q.viewChar then
+          if not D.ns.Quest_HasCompletedList() and not D.Q.viewChar then
             GameTooltip:AddLine("The game has not sent the full completed list yet; counts may rise.", 0.95, 0.70, 0.25, true)
           end
         end
@@ -3375,7 +3408,7 @@ function ns.Quests_Build(win, hooks)
         if GameTooltip.SetText then GameTooltip:SetText("Missing rewards: " .. (rec.title or "")) end
         if GameTooltip.AddLine then
           GameTooltip:AddLine("Reward items from the quests here that are not done yet. The reward filters (category, type, slot, BiS) apply.", 1, 1, 1, true)
-          local res = missingFor(rec.key, rec.gids)
+          local res = D.missingFor(rec.key, rec.gids)
           if res then
             GameTooltip:AddLine(string.format("%d item%s from %d quest%s", res.items, res.items == 1 and "" or "s",
               res.questCount, res.questCount == 1 and "" or "s"), 0.55, 0.85, 1)
@@ -3391,11 +3424,11 @@ function ns.Quests_Build(win, hooks)
         if GameTooltip.AddLine then
           local now = time and time() or 0
           for _, c in ipairs(rec.chars) do
-            local me = c.key == myCharKey()
-            local line = charLabel(c.key) .. (me and " (you, live)" or "")
+            local me = c.key == D.myCharKey()
+            local line = D.charLabel(c.key) .. (me and " (you, live)" or "")
             if c.rec then
               line = line .. (c.rec.class and ("  ·  " .. c.rec.class) or "") .. "  ·  " .. #c.rec.ids .. " done"
-              if not me then line = line .. "  ·  " .. ns.QP.AgeText(now - (c.rec.t or 0)) end
+              if not me then line = line .. "  ·  " .. D.ns.QP.AgeText(now - (c.rec.t or 0)) end
             end
             GameTooltip:AddLine(line, 1, 1, 1)
           end
@@ -3407,9 +3440,9 @@ function ns.Quests_Build(win, hooks)
       end
       if (rec.kind == "hit" or rec.kind == "hitloc") and rec.hit.kind == "d" then
         local h = rec.hit
-        local RW = ns.RW
+        local RW = D.ns.RW
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        local real = hitItemTooltip(self, h.item)
+        local real = D.hitItemTooltip(self, h.item)
         if not real and GameTooltip.SetText then GameTooltip:SetText(RW.ColoredName(h.item)) end
         if GameTooltip.AddLine then
           local it = RW.Item(h.item)
@@ -3417,7 +3450,7 @@ function ns.Quests_Build(win, hooks)
           if not real and tt ~= "" then GameTooltip:AddLine(tt, 1, 1, 1) end
           if not real and it and (tonumber(it[6]) or 0) > 1 then GameTooltip:AddLine("Requires level " .. it[6], 1, 1, 1) end
           GameTooltip:AddLine(RW.DropFromText(h), 0.55, 0.85, 1, true)
-          if h.bisLevels then GameTooltip:AddLine(RW.BisLevelsText(h.bisLevels) .. " for " .. clsLabel(rwCls) .. " " .. rwSpecLabel(), 0.4, 0.9, 0.4) end
+          if h.bisLevels then GameTooltip:AddLine(RW.BisLevelsText(h.bisLevels) .. " for " .. D.clsLabel(D.getRwCls()) .. " " .. D.rwSpecLabel(), 0.4, 0.9, 0.4) end
           GameTooltip:AddLine("Drops: " .. RW.SOURCE .. ", checked with ForeverDB", 0.6, 0.6, 0.6)
           if not h.world and not h.few then GameTooltip:AddLine("Click to open the drop list on the Notes map.", 0.7, 0.7, 0.7, true) end
         end
@@ -3427,9 +3460,9 @@ function ns.Quests_Build(win, hooks)
       if (rec.kind == "hit" or rec.kind == "hitloc") and rec.hit.kind == "r" then
         -- 0.3.42: a reward hit explains itself in full on hover.
         local h = rec.hit
-        local RW = ns.RW
+        local RW = D.ns.RW
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-        local real = hitItemTooltip(self, h.item)
+        local real = D.hitItemTooltip(self, h.item)
         if not real and GameTooltip.SetText then GameTooltip:SetText(RW.ColoredName(h.item)) end
         if GameTooltip.AddLine then
           local it = RW.Item(h.item)
@@ -3437,8 +3470,8 @@ function ns.Quests_Build(win, hooks)
           if not real and tt ~= "" then GameTooltip:AddLine(tt, 1, 1, 1) end
           if not real and it and (tonumber(it[6]) or 0) > 1 then GameTooltip:AddLine("Requires level " .. it[6], 1, 1, 1) end
           GameTooltip:AddLine("Quest reward" .. (h.choice and " (choose one)" or " (always given)") .. ((h.n or 1) > 1 and (", x" .. h.n) or ""), 0.55, 0.85, 1)
-          GameTooltip:AddLine(ns.Quests_RewardFromText(h), 1, 1, 1, true)
-          if h.bisLevels then GameTooltip:AddLine(RW.BisLevelsText(h.bisLevels) .. " for " .. clsLabel(rwCls) .. " " .. rwSpecLabel(), 0.4, 0.9, 0.4) end
+          GameTooltip:AddLine(D.ns.Quests_RewardFromText(h), 1, 1, 1, true)
+          if h.bisLevels then GameTooltip:AddLine(RW.BisLevelsText(h.bisLevels) .. " for " .. D.clsLabel(D.getRwCls()) .. " " .. D.rwSpecLabel(), 0.4, 0.9, 0.4) end
           GameTooltip:AddLine("Rewards: " .. RW.SOURCE, 0.6, 0.6, 0.6)
           GameTooltip:AddLine("Click to open the quest and its whole chain.", 0.7, 0.7, 0.7, true)
         end
@@ -3451,12 +3484,12 @@ function ns.Quests_Build(win, hooks)
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         -- 0.4.0: a quest item with one item number shows the game's item
         -- tooltip; a name shared by several items keeps the name only.
-        local real = h.kind == "i" and type(h.ids) == "table" and #h.ids == 1 and hitItemTooltip(self, h.ids[1])
+        local real = h.kind == "i" and type(h.ids) == "table" and #h.ids == 1 and D.hitItemTooltip(self, h.ids[1])
         if not real and GameTooltip.SetText then GameTooltip:SetText(h.name or "") end
         if GameTooltip.AddLine then
-          GameTooltip:AddLine(ns.QS.KIND_WORD[h.kind] or "Result", 0.55, 0.85, 1)
-          GameTooltip:AddLine(ns.QS.FormatLoc(h.loc), 1, 1, 1, true)
-          if h.kind ~= "z" then GameTooltip:AddLine("Position: " .. ns.QS.SOURCE, 0.6, 0.6, 0.6) end
+          GameTooltip:AddLine(D.ns.QS.KIND_WORD[h.kind] or "Result", 0.55, 0.85, 1)
+          GameTooltip:AddLine(D.ns.QS.FormatLoc(h.loc), 1, 1, 1, true)
+          if h.kind ~= "z" then GameTooltip:AddLine("Position: " .. D.ns.QS.SOURCE, 0.6, 0.6, 0.6) end
           GameTooltip:AddLine("Click Pin (or this row) to show it on the Notes map.", 0.7, 0.7, 0.7, true)
         end
         GameTooltip:Show()
@@ -3481,35 +3514,35 @@ function ns.Quests_Build(win, hooks)
     b:SetScript("OnLeave", function()
       if GameTooltip then GameTooltip:Hide() end
     end)
-    Q.rows[i] = b
+    D.Q.rows[i] = b
   end
 
-  Q.empty = mkFs(listCol, "GameFontDisable", 0.7, 0.7, 0.7)
-  Q.empty:SetPoint("TOPLEFT", listCol, "TOPLEFT", 8, -8)
-  Q.empty:SetPoint("TOPRIGHT", listCol, "TOPRIGHT", -20, -8)
-  Q.empty:SetJustifyH("LEFT")
-  Q.empty:Hide()
+  D.Q.empty = D.mkFs(listCol, "GameFontDisable", 0.7, 0.7, 0.7)
+  D.Q.empty:SetPoint("TOPLEFT", listCol, "TOPLEFT", 8, -8)
+  D.Q.empty:SetPoint("TOPRIGHT", listCol, "TOPRIGHT", -20, -8)
+  D.Q.empty:SetJustifyH("LEFT")
+  D.Q.empty:Hide()
 
   -- Mid: detail
   local mid = CreateFrame("Frame", nil, body)
-  Q.mid = mid
+  D.Q.mid = mid
   mid.bg = mid:CreateTexture(nil, "BACKGROUND")
   mid.bg:SetAllPoints()
-  fill(mid.bg, 0.06, 0.06, 0.07, 0.55)
+  D.fill(mid.bg, 0.06, 0.06, 0.07, 0.55)
 
-  Q.dTitle = mkFs(mid, "GameFontNormal")
-  Q.dTitle:SetPoint("TOPLEFT", mid, "TOPLEFT", 8, -6)
-  Q.dTitle:SetPoint("TOPRIGHT", mid, "TOPRIGHT", -8, -6)
-  Q.dTitle:SetText("Select a quest")
-  Q.dTitle:SetWordWrap(true)
-  if Q.dTitle.SetJustifyV then Q.dTitle:SetJustifyV("TOP") end
+  D.Q.dTitle = D.mkFs(mid, "GameFontNormal")
+  D.Q.dTitle:SetPoint("TOPLEFT", mid, "TOPLEFT", 8, -6)
+  D.Q.dTitle:SetPoint("TOPRIGHT", mid, "TOPRIGHT", -8, -6)
+  D.Q.dTitle:SetText("Select a quest")
+  D.Q.dTitle:SetWordWrap(true)
+  if D.Q.dTitle.SetJustifyV then D.Q.dTitle:SetJustifyV("TOP") end
 
-  Q.dMeta = mkFs(mid, "GameFontDisableSmall", 0.7, 0.7, 0.7)
-  Q.dMeta:SetPoint("TOPLEFT", Q.dTitle, "BOTTOMLEFT", 0, -2)
-  Q.dMeta:SetPoint("TOPRIGHT", Q.dTitle, "BOTTOMRIGHT", 0, -2)
+  D.Q.dMeta = D.mkFs(mid, "GameFontDisableSmall", 0.7, 0.7, 0.7)
+  D.Q.dMeta:SetPoint("TOPLEFT", D.Q.dTitle, "BOTTOMLEFT", 0, -2)
+  D.Q.dMeta:SetPoint("TOPRIGHT", D.Q.dTitle, "BOTTOMRIGHT", 0, -2)
 
-  Q.linkBtn = mkBtn(mid, 150, 20, "Track in note", onLinkClick)
-  Q.linkBtn:SetPoint("TOPLEFT", Q.dMeta, "BOTTOMLEFT", 0, -4)
+  D.Q.linkBtn = D.mkBtn(mid, 150, 20, "Track in note", D.onLinkClick)
+  D.Q.linkBtn:SetPoint("TOPLEFT", D.Q.dMeta, "BOTTOMLEFT", 0, -4)
 
   -- Multi-line read-only body. Never auto-focused, never writes SavedVariables.
   local dBody = CreateFrame("EditBox", "ForeverPriceNotesQuestDetail", mid)
@@ -3518,17 +3551,17 @@ function ns.Quests_Build(win, hooks)
   dBody:EnableMouse(true)
   dBody:SetFontObject(GameFontHighlightSmall or GameFontHighlight)
   dBody:SetTextInsets(4, 4, 4, 4)
-  dBody:SetPoint("TOPLEFT", Q.linkBtn, "BOTTOMLEFT", 0, -4)
+  dBody:SetPoint("TOPLEFT", D.Q.linkBtn, "BOTTOMLEFT", 0, -4)
   dBody:SetPoint("BOTTOMRIGHT", mid, "BOTTOMRIGHT", -4, 4)
   dBody:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
   dBody:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
   -- Read-only: keep the displayed text if the user types (do not write to a note).
   dBody:SetScript("OnTextChanged", function(self, user)
-    if user and Q.dBodyText and self:GetText() ~= Q.dBodyText then
-      self:SetText(Q.dBodyText)
+    if user and D.Q.dBodyText and self:GetText() ~= D.Q.dBodyText then
+      self:SetText(D.Q.dBodyText)
     end
   end)
-  Q.dBody = dBody
+  D.Q.dBody = dBody
   dBody:Hide()
   -- 0.3.9: wrapped, scrollable detail text so pickup/objectives/rewards stay readable.
   local dScroll = CreateFrame("ScrollFrame", "ForeverPriceNotesQuestDetailScroll", mid)
@@ -3537,7 +3570,7 @@ function ns.Quests_Build(win, hooks)
   dChild:SetWidth(200)
   dChild:SetHeight(80)
   local dText = dChild:CreateFontString(nil, "OVERLAY")
-  fontObject(dText, "GameFontHighlightSmall")
+  D.fontObject(dText, "GameFontHighlightSmall")
   dText:SetPoint("TOPLEFT", dChild, "TOPLEFT", 0, 0)
   dText:SetJustifyH("LEFT")
   dText:SetJustifyV("TOP")
@@ -3550,44 +3583,44 @@ function ns.Quests_Build(win, hooks)
     if cur < 0 then cur = 0 end
     if self.SetVerticalScroll then self:SetVerticalScroll(cur) end
   end)
-  Q.dScroll, Q.dChild, Q.dText = dScroll, dChild, dText
+  D.Q.dScroll, D.Q.dChild, D.Q.dText = dScroll, dChild, dText
   local dSlider = CreateFrame("Slider", "ForeverPriceNotesQuestDetailSlider", mid, "UIPanelScrollBarTemplate")
-  dSlider:SetWidth(ns.LAYOUT_SCROLL_TRACK_W or 16)
+  dSlider:SetWidth(D.ns.LAYOUT_SCROLL_TRACK_W or 16)
   dSlider:SetMinMaxValues(0, 0)
   dSlider:SetValueStep(1)
   if dSlider.SetObeyStepOnDrag then dSlider:SetObeyStepOnDrag(true) end
   dSlider:SetScript("OnValueChanged", function(self, value)
-    if Q.dScroll and Q.dScroll.SetVerticalScroll then
-      pcall(Q.dScroll.SetVerticalScroll, Q.dScroll, value or 0)
+    if D.Q.dScroll and D.Q.dScroll.SetVerticalScroll then
+      pcall(D.Q.dScroll.SetVerticalScroll, D.Q.dScroll, value or 0)
     end
   end)
-  Q.dSlider = dSlider
+  D.Q.dSlider = dSlider
 
   -- Right: chain
   local right = CreateFrame("Frame", nil, body)
-  Q.right = right
+  D.Q.right = right
   right.bg = right:CreateTexture(nil, "BACKGROUND")
   right.bg:SetAllPoints()
-  fill(right.bg, 0.05, 0.06, 0.08, 0.55)
+  D.fill(right.bg, 0.05, 0.06, 0.08, 0.55)
 
-  Q.chainTitle = mkFs(right, "GameFontNormal", 0.95, 0.82, 0.40)
-  Q.chainTitle:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -6)
-  Q.chainTitle:SetText("Quest chain")
+  D.Q.chainTitle = D.mkFs(right, "GameFontNormal", 0.95, 0.82, 0.40)
+  D.Q.chainTitle:SetPoint("TOPLEFT", right, "TOPLEFT", 8, -6)
+  D.Q.chainTitle:SetText("Quest chain")
 
   -- Color key (always visible; lesson 59: colors need a key).
-  Q.chainHint = mkFs(right, "GameFontDisableSmall", 0.6, 0.6, 0.6)
-  Q.chainHint:SetPoint("TOPLEFT", Q.chainTitle, "BOTTOMLEFT", 0, -1)
-  Q.chainHint:SetText(chainKeyText())
-  Q.chainHint:SetWordWrap(false)
+  D.Q.chainHint = D.mkFs(right, "GameFontDisableSmall", 0.6, 0.6, 0.6)
+  D.Q.chainHint:SetPoint("TOPLEFT", D.Q.chainTitle, "BOTTOMLEFT", 0, -1)
+  D.Q.chainHint:SetText(D.chainKeyText())
+  D.Q.chainHint:SetWordWrap(false)
   local keyHit = CreateFrame("Frame", nil, right)
-  keyHit:SetAllPoints(Q.chainHint)
+  keyHit:SetAllPoints(D.Q.chainHint)
   keyHit:EnableMouse(true)
   keyHit:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     if GameTooltip.SetText then GameTooltip:SetText("Quest chain colors") end
     if GameTooltip.AddLine then
-      local c = ns.QUEST_CHAIN_COLORS
+      local c = D.ns.QUEST_CHAIN_COLORS
       GameTooltip:AddLine("Green: completed", c.done[1], c.done[2], c.done[3])
       GameTooltip:AddLine("Yellow: currently on (in your quest log, or the next step you can take)", c.current[1], c.current[2], c.current[3], true)
       GameTooltip:AddLine("Gray: upcoming", c.upcoming[1], c.upcoming[2], c.upcoming[3])
@@ -3596,34 +3629,34 @@ function ns.Quests_Build(win, hooks)
     GameTooltip:Show()
   end)
   keyHit:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  Q.chainKeyHit = keyHit
+  D.Q.chainKeyHit = keyHit
 
-  Q.chainMore = mkFs(right, "GameFontDisableSmall", 0.6, 0.6, 0.6)
-  Q.chainMore:SetText("")
+  D.Q.chainMore = D.mkFs(right, "GameFontDisableSmall", 0.6, 0.6, 0.6)
+  D.Q.chainMore:SetText("")
 
-  Q.chainRows = {}
-  local rowH = ns.QUEST_CHAIN_ROW_H
-  for i = 1, ns.QUEST_CHAIN_POOL or 30 do
+  D.Q.chainRows = {}
+  local rowH = D.ns.QUEST_CHAIN_ROW_H
+  for i = 1, D.ns.QUEST_CHAIN_POOL or 30 do
     local b = CreateFrame("Button", nil, right)
     b:SetHeight(rowH)
     b:SetPoint("TOPLEFT", right, "TOPLEFT", 4, -34 - (i - 1) * rowH)
-    b:SetPoint("TOPRIGHT", right, "TOPRIGHT", -(4 + (ns.LAYOUT_SCROLL_GUTTER or 22)), -34 - (i - 1) * rowH)
+    b:SetPoint("TOPRIGHT", right, "TOPRIGHT", -(4 + (D.ns.LAYOUT_SCROLL_GUTTER or 22)), -34 - (i - 1) * rowH)
     b.bg = b:CreateTexture(nil, "BACKGROUND")
     b.bg:SetAllPoints()
-    fill(b.bg, 0.06, 0.06, 0.08, 0.35)
+    D.fill(b.bg, 0.06, 0.06, 0.08, 0.35)
     -- Selected-step marker: a bar on the left edge, separate from the text color.
     b.mark = b:CreateTexture(nil, "ARTWORK")
     b.mark:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
     b.mark:SetPoint("BOTTOMLEFT", b, "BOTTOMLEFT", 0, 0)
     b.mark:SetWidth(3)
-    fill(b.mark, 1, 1, 1, 0.9)
+    D.fill(b.mark, 1, 1, 1, 0.9)
     b.mark:Hide()
-    b.txt = mkFs(b, "GameFontHighlightSmall")
+    b.txt = D.mkFs(b, "GameFontHighlightSmall")
     b.txt:SetPoint("LEFT", b, "LEFT", 6, 0)
     b.txt:SetPoint("RIGHT", b, "RIGHT", -4, 0)
     b.txt:SetWordWrap(false)
     b:SetScript("OnClick", function(self)
-      if self.qid then selectQuest(self.qid, true) end
+      if self.qid then D.selectQuest(self.qid, true) end
     end)
     b:SetScript("OnEnter", function(self)
       if not self.fpnRec or not GameTooltip then return end
@@ -3631,12 +3664,12 @@ function ns.Quests_Build(win, hooks)
       if GameTooltip.SetText then GameTooltip:SetText(self.fpnFull or "") end
       if GameTooltip.AddLine then
         local st = self.fpnRec.state or "upcoming"
-        local c = ns.QUEST_CHAIN_COLORS[st]
-        GameTooltip:AddLine(ns.QUEST_CHAIN_WORDS[st] or "", c[1], c[2], c[3])
+        local c = D.ns.QUEST_CHAIN_COLORS[st]
+        GameTooltip:AddLine(D.ns.QUEST_CHAIN_WORDS[st] or "", c[1], c[2], c[3])
         local role = self.fpnRec.role == "pre" and "Before the selected quest"
           or (self.fpnRec.role == "this" and "Selected quest" or "After the selected quest")
         GameTooltip:AddLine(role, 0.8, 0.8, 0.8)
-        if ns.Quest_IsAttuneUnconfirmed(self.fpnRec.id) then
+        if D.ns.Quest_IsAttuneUnconfirmed(self.fpnRec.id) then
           GameTooltip:AddLine("UNCONFIRMED for Forever", 0.95, 0.70, 0.25)
         end
       end
@@ -3644,41 +3677,48 @@ function ns.Quests_Build(win, hooks)
     end)
     b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
     b:Hide()
-    Q.chainRows[i] = b
+    D.Q.chainRows[i] = b
   end
   right:EnableMouseWheel(true)
   right:SetScript("OnMouseWheel", function(_, delta)
-    local data = Q.chainData
+    local data = D.Q.chainData
     local n = data and data.list and #data.list or 0
-    local vis = Q.chainVisible or #Q.chainRows
+    local vis = D.Q.chainVisible or #D.Q.chainRows
     local maxOff = math.max(0, n - vis)
-    Q.chainOffset = math.max(0, math.min(maxOff, (Q.chainOffset or 0) - (delta or 0) * 2))
-    ns.Quests_PaintChain()
+    D.Q.chainOffset = math.max(0, math.min(maxOff, (D.Q.chainOffset or 0) - (delta or 0) * 2))
+    D.ns.Quests_PaintChain()
   end)
   local cSlider = CreateFrame("Slider", "ForeverPriceNotesQuestChainSlider", right, "UIPanelScrollBarTemplate")
-  cSlider:SetWidth(ns.LAYOUT_SCROLL_TRACK_W or 16)
+  cSlider:SetWidth(D.ns.LAYOUT_SCROLL_TRACK_W or 16)
   cSlider:SetMinMaxValues(0, 0)
   cSlider:SetValueStep(1)
   if cSlider.SetObeyStepOnDrag then cSlider:SetObeyStepOnDrag(true) end
   cSlider:SetScript("OnValueChanged", function(_, value)
     local v = math.floor((tonumber(value) or 0) + 0.5)
-    if v ~= (Q.chainOffset or 0) then
-      Q.chainOffset = v
-      ns.Quests_PaintChain()
+    if v ~= (D.Q.chainOffset or 0) then
+      D.Q.chainOffset = v
+      D.ns.Quests_PaintChain()
     end
   end)
   cSlider:Hide()
-  Q.chainSlider = cSlider
+  D.Q.chainSlider = cSlider
 
-  Q.countFs = mkFs(panel, "GameFontDisableSmall", 0.6, 0.6, 0.6)
-  Q.countFs:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 8, 3)
-  Q.countFs:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 3)
-  if Q.countFs.SetWordWrap then Q.countFs:SetWordWrap(false) end -- 0.3.48: one line, cut at the box edge (fontstring_bounds)
+  D.Q.countFs = D.mkFs(panel, "GameFontDisableSmall", 0.6, 0.6, 0.6)
+  D.Q.countFs:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 8, 3)
+  D.Q.countFs:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 3)
+  if D.Q.countFs.SetWordWrap then D.Q.countFs:SetWordWrap(false) end -- 0.3.48: one line, cut at the box edge (fontstring_bounds)
 
   -- 0.3.33: the note's tracked-quests block lives in QuestTrack.lua.
 
-  paintChipState()
+  D.paintChipState()
   return panel
+end
+
+
+function ns.Quests_Build(win, hooks)
+  -- 0.14.3: the panel builder takes its file locals through QDeps so this
+  -- function stays far under Lua 5.1's 60-upvalue limit.
+  return questsBuildBody(QDeps, win, hooks)
 end
 
 -- 0.3.33: ns.Linked_Refresh / ns.Linked_Layout are in QuestTrack.lua.
@@ -3920,7 +3960,30 @@ function ns.Quests_SetShown(want)
   if want then
     if ns.Views_HideOthers then ns.Views_HideOthers("Quests") end -- 0.3.48: one place (Logic.lua)
     if not ns.Quest_EnsureLoaded() then
-      say(ns.Quest_LoadError() or "Quest data is not available.")
+      local qerr = ns.Quest_LoadError()
+      if type(qerr) == "string" and qerr:find("out of combat", 1, true) and ns.Quest_ArmCombatRetry then
+        if not Q.questRetry then
+          Q.questRetry = CreateFrame and CreateFrame("Frame") or nil
+        end
+        ns.Quest_ArmCombatRetry(function(event, handler)
+          local frame = Q.questRetry
+          if not frame or not frame.RegisterEvent then return false end
+          frame:SetScript("OnEvent", function(self)
+            self:UnregisterEvent(event)
+            handler()
+          end)
+          frame:RegisterEvent(event)
+          return true
+        end, function()
+          if not ns.Quest_EnsureLoaded() then return end
+          if not shown then return end
+          detectFaction()
+          if ns.Quest_RefreshCompletion then pcall(ns.Quest_RefreshCompletion) end
+          refreshList()
+          paintDetail()
+        end)
+      end
+      say(qerr or "Quest data is not available.")
     else
       detectFaction()
       ns.Quest_RefreshCompletion()

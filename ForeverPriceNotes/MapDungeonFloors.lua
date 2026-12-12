@@ -3,7 +3,7 @@
 -- research 2026-11-28): 69 floors in 26 instances. Every tile FileDataID was
 -- verified present in the Forever 1.60.1.71139 CASC (enUS root, BLP2 256x256).
 -- Floor, art and tile data: wago.tools DB2 UiMap / UiMapArt / UiMapArtTile /
--- UiMapGroupMember, MoP Classic 5.5.4.71089 (Classic data, labelled).
+-- UiMapGroupMember, MoP Classic 5.5.4.71089 (Classic data, labeled).
 -- Art layer 1002 x 668: 4 x 3 tiles of 256 px, right column cropped to 234 px,
 -- bottom row to 156 px. Tiles are row-major. ui = classic uiMapID (never shown).
 -- name = floor name from UiMapGroupMember; nil for single-map instances.

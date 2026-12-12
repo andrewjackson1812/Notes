@@ -1,10 +1,11 @@
-# Notes 0.14.2 (ForeverPriceNotes)
+# Notes 0.14.3 (ForeverPriceNotes)
 
-Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier tabs, Mining and Professions tabs, and a waypoint arrow. See `ForeverPriceNotes/README.md` for the full feature notes per version, and `HANDOFF.md` for the handoff notes.
+Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier tabs, Mining and Professions tabs, and a waypoint arrow. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.14.3, and `HANDOFF.md` for the handoff notes.
 
 ## Install
 
 1. Download this repository (Code > Download ZIP) and unzip it.
 2. Copy the `ForeverPriceNotes*` folders and `ForeverAHPrices` into the `Interface/AddOns` folder of your WoW Forever installation.
-3. Do not overwrite `ForeverAHPrices/Data.lua` if it is a symlink to a live AH price file.
-4. Restart the game (or type `/reload`) and enable **Notes** in the AddOns list on the character screen.
+3. `ForeverAHPrices/Data.lua` is not in this repository. On a machine that uses the AH price helper it is a symlink to the helper's live price file. Do not delete that symlink and do not replace it with a normal file. This repo ships `ForeverAHPrices/Data.lua.example` only, and git ignores `Data.lua`.
+4. If you have no helper and no symlink, copy `Data.lua.example` to `Data.lua` in that same folder. The addon can then load with empty prices. Notes shows no auction prices until real data is there.
+5. Restart the game (or type `/reload`) and enable **Notes** in the AddOns list on the character screen.

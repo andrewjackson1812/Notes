@@ -1216,9 +1216,7 @@ local function build()
 end
 
 local function bisInCombat()
-  if not InCombatLockdown then return false end
-  local ok, v = pcall(InCombatLockdown)
-  return ok and v == true
+  return ns.IsInCombat and ns.IsInCombat() or false
 end
 
 function ns.BIS_Show()

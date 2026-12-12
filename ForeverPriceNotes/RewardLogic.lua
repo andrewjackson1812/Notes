@@ -57,6 +57,10 @@ function RW.DB() return db end
 function RW.Load()
   if db then return true end
   if type(_G[RW.DB_ADDON]) == "table" then return adopt(_G[RW.DB_ADDON]) end
+  if ns.IsInCombat and ns.IsInCombat() then
+    loadErr = "Reward data loads out of combat."
+    return false
+  end
   local ok, res
   if C_AddOns and C_AddOns.LoadAddOn then
     ok, res = pcall(C_AddOns.LoadAddOn, RW.DB_ADDON)

@@ -839,27 +839,36 @@ local function placePlayerDot()
   if not M.playerDot or not M.canvas then return end
   if not M.mapID then
     M.playerDot:Hide()
+    M.dotState = nil
     return
   end
   local x, y = ns.Map_GetPlayerXY(M.mapID)
   if not x then
     M.playerDot:Hide()
+    M.dotState = nil
     return
   end
   local px, py = percentToCanvas(x, y)
   if not px then
     M.playerDot:Hide()
+    M.dotState = nil
     return
   end
+  local facing
+  if M.playerDot.fpnArrow and GetPlayerFacing then
+    facing = tonumber(safe(GetPlayerFacing()))
+  end
+  local move, state = true, { x = px, y = py, facing = facing }
+  if ns.MapDot_Move then
+    move, state = ns.MapDot_Move(M.dotState, px, py, facing)
+  end
+  if not move then return end
+  M.dotState = state
   M.playerDot:ClearAllPoints()
   M.playerDot:SetPoint("CENTER", M.canvas, "TOPLEFT", px, -py)
   M.playerDot:Show()
-  if M.playerDot.fpnArrow and GetPlayerFacing then
-    local facing = safe(GetPlayerFacing())
-    facing = tonumber(facing)
-    if facing and M.playerDot.fpnArrow.SetRotation then
-      pcall(M.playerDot.fpnArrow.SetRotation, M.playerDot.fpnArrow, facing)
-    end
+  if facing and M.playerDot.fpnArrow and M.playerDot.fpnArrow.SetRotation then
+    pcall(M.playerDot.fpnArrow.SetRotation, M.playerDot.fpnArrow, facing)
   end
 end
 
@@ -1323,25 +1332,55 @@ local function installWorldMapTicker()
     return
   end
   local f = CreateFrame("Frame")
+  f:Hide()
   local acc = 0
+  local function mapIsShown()
+    return WorldMapFrame and WorldMapFrame.IsShown and WorldMapFrame:IsShown()
+  end
   f:SetScript("OnUpdate", function(_, elapsed)
-    acc = acc + (elapsed or 0)
-    if acc < 0.15 then return end
-    acc = 0
-    if not WorldMapFrame or not WorldMapFrame.IsShown or not WorldMapFrame:IsShown() then
+    if not mapIsShown() then
+      f:Hide()
       M.lastWorldKey = nil
       return
     end
-    local mapID = WorldMapFrame.GetMapID and WorldMapFrame:GetMapID()
-    local cs = WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.GetCanvasScale
-      and WorldMapFrame.ScrollContainer:GetCanvasScale() or 1
-    local db = getDB()
-    local key = tostring(mapID) .. ":" .. tostring(cs) .. ":" .. tostring(db and #db.pins or 0)
-    if key ~= M.lastWorldKey then
-      M.lastWorldKey = key
-      pcall(ns.Map_RefreshWorldPins)
+    acc = acc + (tonumber(elapsed) or 0)
+    if acc < 0.15 then return end
+    acc = 0
+    local mapID = WorldMapFrame.GetMapID and safe(WorldMapFrame:GetMapID())
+    local cs = 1
+    if WorldMapFrame.ScrollContainer and WorldMapFrame.ScrollContainer.GetCanvasScale then
+      cs = safe(WorldMapFrame.ScrollContainer:GetCanvasScale())
     end
+    if secretVal(mapID) or secretVal(cs) then return end
+    local db = getDB()
+    local key = ns.MapWorld_Key and ns.MapWorld_Key(mapID, cs, db and #db.pins or 0, secretVal)
+    if not key or key == M.lastWorldKey then return end
+    M.lastWorldKey = key
+    pcall(ns.Map_RefreshWorldPins)
   end)
+  local function arm()
+    if not WorldMapFrame or not WorldMapFrame.HookScript or M.worldHooked then
+      return M.worldHooked and true or false
+    end
+    M.worldHooked = true
+    WorldMapFrame:HookScript("OnShow", function() f:Show() end)
+    WorldMapFrame:HookScript("OnHide", function()
+      f:Hide()
+      M.lastWorldKey = nil
+    end)
+    if mapIsShown() then f:Show() end
+    return true
+  end
+  if not arm() then
+    local waiter = CreateFrame("Frame")
+    waiter:RegisterEvent("ADDON_LOADED")
+    waiter:SetScript("OnEvent", function(self)
+      if arm() then
+        self:UnregisterEvent("ADDON_LOADED")
+        self:SetScript("OnEvent", nil)
+      end
+    end)
+  end
   M.worldTicker = f
 end
 

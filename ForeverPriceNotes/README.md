@@ -1,3 +1,19 @@
+# Notes 0.14.3
+
+## 0.14.3 (12 Dec 2026): audit fixes
+
+**Fixed:**
+- Quest, reward, spawn, and BiS data do not load while you are in combat. A failed or secret combat check counts as in combat.
+- The player dot on the notes map is moved only when you move or turn.
+- World-map pins update only while the world map is open.
+- The More tab list scrolls inside its menu and opens upward when the button is near the bottom of the screen.
+- Dragging the item level line ignores a secret cursor.
+- Whisper, Party, and Guild under a chat item link show on the next frame, and not in combat.
+- Tier lines say "The raids open Dec 9, 2026." only before that date.
+- Share says "Canceled".
+
+The version shows as "Notes 0.14.3".
+
 # Notes 0.14.2
 
 ## 0.14.2 (9 Dec 2026): the tab menu closes after Move left / Move right

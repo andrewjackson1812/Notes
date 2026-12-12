@@ -2,8 +2,8 @@
 -- a quest chain to chat. Pure logic, no frames and no sends:
 --   * Share_Clean   one line of note text -> chat-safe text: item, quest,
 --                   spell, enchant, achievement and talent links stay whole
---                   (with their colour); our own |Hfpnmap: links and any
---                   other link become the plain "[Label]"; colours outside
+--                   (with their color); our own |Hfpnmap: links and any
+--                   other link become the plain "[Label]"; colors outside
 --                   links, |T textures, |A atlases, |K strings and stray
 --                   pipes are removed ("||" typed by the player -> "/").
 --   * Share_Split   lines -> numbered parts "(1/3) ..." that each fit the
@@ -77,7 +77,7 @@ function ns.Share_Tokens(line, keepLinks)
         else
           i = i + 2
         end
-        -- A colour only survives as part of a link; keep it pending.
+        -- A color only survives as part of a link; keep it pending.
         if line:sub(i, i + 1) ~= "|H" then pendingColor = nil end
       elseif d == "H" then
         local ls, le, payload, label = line:find("^|H([^|]*)|h(.-)|h", i)

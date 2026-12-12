@@ -29,7 +29,7 @@ end
 local function fontObject(fs, name)
   if fs and fs.SetFontObject and _G[name] then pcall(fs.SetFontObject, fs, _G[name]) end
 end
-local function inCombat() return (W.pc(InCombatLockdown)) == true end
+local function inCombat() return ns.IsInCombat and ns.IsInCombat() or false end
 local function now() return tonumber((W.pc(GetTime))) or 0 end
 
 function ns.QWUI_Bump() gen = gen + 1 end

@@ -8,7 +8,7 @@
 -- Target client: WoW Forever 1.60.1 (Interface 16001). Classic-era APIs only;
 -- anything uncertain is pcall'd or existence-checked.
 local addonName, ns = ...
-local ADDON_VERSION = ns.VERSION or "0.3.9"
+local ADDON_VERSION = ns.VERSION or "0.14.3"
 local DEFAULT_HOUSE = ns.DEFAULT_HOUSE or 111
 local DEFAULT_ANGLE = 250
 -- 0.3.9: width and height are both resizable. Bounds come from LayoutPlan
@@ -1239,18 +1239,43 @@ local function showMoreMenu(fixed)
   end
   local n = #list
   if n < 1 then return end
-  local h = 8 + n * 18
+  local rowH = 18
+  local contentH = n * rowH
+  local h = 8 + contentH
   if h > 220 then h = 220 end
   menu:SetHeight(h)
   menu:SetWidth(160)
+  if menu.SetClipsChildren then menu:SetClipsChildren(true) end
+  if not menu.fpnScroll then
+    local scroll = CreateFrame("ScrollFrame", nil, menu)
+    scroll:SetPoint("TOPLEFT", menu, "TOPLEFT", 4, -4)
+    scroll:SetPoint("BOTTOMRIGHT", menu, "BOTTOMRIGHT", -4, 4)
+    local child = CreateFrame("Frame", nil, scroll)
+    child:SetWidth(152)
+    scroll:SetScrollChild(child)
+    scroll:EnableMouseWheel(true)
+    scroll:SetScript("OnMouseWheel", function(self, delta)
+      local cur = tonumber(safe(self:GetVerticalScroll())) or 0
+      local maxV = tonumber(safe(self:GetVerticalScrollRange())) or 0
+      cur = cur - (tonumber(safe(delta)) or 0) * rowH
+      if cur < 0 then cur = 0 end
+      if cur > maxV then cur = maxV end
+      self:SetVerticalScroll(cur)
+    end)
+    menu.fpnScroll = scroll
+    menu.fpnChild = child
+  end
+  menu.fpnChild:SetWidth(152)
+  menu.fpnChild:SetHeight(math.max(rowH, contentH))
+  if menu.fpnScroll.SetVerticalScroll then menu.fpnScroll:SetVerticalScroll(0) end
   for i = 1, n do
     local src = list[i]
     local row = menu.fpnRows[i]
     if not row then
-      row = CreateFrame("Button", nil, menu)
-      row:SetHeight(18)
-      row:SetPoint("TOPLEFT", menu, "TOPLEFT", 4, -4 - (i - 1) * 18)
-      row:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -4, -4 - (i - 1) * 18)
+      row = CreateFrame("Button", nil, menu.fpnChild)
+      row:SetHeight(rowH)
+      row:SetPoint("TOPLEFT", menu.fpnChild, "TOPLEFT", 0, -((i - 1) * rowH))
+      row:SetPoint("TOPRIGHT", menu.fpnChild, "TOPRIGHT", 0, -((i - 1) * rowH))
       local fs = row:CreateFontString(nil, "OVERLAY")
       fontObject(fs, "GameFontHighlightSmall")
       fs:SetPoint("LEFT", row, "LEFT", 4, 0)
@@ -1280,10 +1305,25 @@ local function showMoreMenu(fixed)
     row:Show()
   end
   if menu.ClearAllPoints then menu:ClearAllPoints() end
+  local bottom = nil
+  if anchor.GetBottom then
+    local okB, b = pcall(anchor.GetBottom, anchor)
+    b = okB and safe(b) or nil
+    if type(b) == "number" then bottom = b end
+  end
+  local openAbove = bottom ~= nil and bottom < (h + 8)
   if fixed then
-    menu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -2)
+    if openAbove then
+      menu:SetPoint("BOTTOMRIGHT", anchor, "TOPRIGHT", 0, 2)
+    else
+      menu:SetPoint("TOPRIGHT", anchor, "BOTTOMRIGHT", 0, -2)
+    end
   else
-    menu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+    if openAbove then
+      menu:SetPoint("BOTTOMLEFT", anchor, "TOPLEFT", 0, 2)
+    else
+      menu:SetPoint("TOPLEFT", anchor, "BOTTOMLEFT", 0, -2)
+    end
   end
   menu:Show()
   if ns.RaiseMenu then ns.RaiseMenu(menu) end

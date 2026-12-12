@@ -124,6 +124,10 @@ function W.AdoptSpawns(tbl) return adopt(tbl) end
 function W.EnsureSpawns()
   if D then return true end
   if type(ForeverPriceNotesSpawnData) == "table" then return adopt(ForeverPriceNotesSpawnData) end
+  if ns.IsInCombat and ns.IsInCombat() then
+    spawnErr = "Spawn data loads out of combat."
+    return false
+  end
   local load = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
   if type(load) ~= "function" then spawnErr = "no LoadAddOn"; return false end
   local ok, res = pcall(load, ns.QW_SPAWN_ADDON)

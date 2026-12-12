@@ -1,0 +1,11 @@
+-- Example only. This file is NOT loaded.
+-- ForeverAHPrices.toc loads Data.lua. On a live install that path is a symlink
+-- to the AH helper's price file. Never replace that symlink with this file.
+-- If you run without the helper and without a Data.lua symlink, copy this
+-- example to Data.lua (git ignores that name) so the addon can load with
+-- empty prices. Notes then shows no auction prices until real data is there.
+local _, ns = ...
+ns.meta = { generated = 0, houses = {} }
+ns.p = {}
+ns.n = {}
+ns.q = {}

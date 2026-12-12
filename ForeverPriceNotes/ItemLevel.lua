@@ -188,10 +188,9 @@ end
 ns.ItemLevel_HoverLines = hoverLines
 
 local function cursorUI()
-  local x, y = GetCursorPosition()
-  local sc = (UIParent and UIParent.GetEffectiveScale and UIParent:GetEffectiveScale()) or 1
-  if not sc or sc <= 0 then sc = 1 end
-  return (x or 0) / sc, (y or 0) / sc
+  return IL.CursorUI(GetCursorPosition, function()
+    if UIParent and UIParent.GetEffectiveScale then return UIParent:GetEffectiveScale() end
+  end, issecretvalue)
 end
 
 local function build(parent)
@@ -215,17 +214,28 @@ local function build(parent)
   f:SetScript("OnLeave", function(self)
     if GameTooltip:IsOwned(self) then GameTooltip:Hide() end
   end)
+  local function dragUpdate(self)
+    if not S.drag then
+      self:SetScript("OnUpdate", nil)
+      return
+    end
+    ns.ItemLevel_DragTo()
+    if not S.drag then self:SetScript("OnUpdate", nil) end
+  end
   f:SetScript("OnDragStart", function(self)
     if ns.ItemLevel_Locked() then return end
-    local st = settings()
     local cx, cy = cursorUI()
+    if not cx then
+      S.drag = nil
+      return
+    end
+    local st = settings()
     S.drag = { cx = cx, cy = cy, dx = tonumber(st.dx) or 0, dy = tonumber(st.dy) or 0 }
+    self:SetScript("OnUpdate", dragUpdate)
   end)
-  f:SetScript("OnDragStop", function()
+  f:SetScript("OnDragStop", function(self)
+    self:SetScript("OnUpdate", nil)
     if S.drag then ns.ItemLevel_DragTo(nil, nil, true) end
-  end)
-  f:SetScript("OnUpdate", function()
-    if S.drag then ns.ItemLevel_DragTo() end
   end)
   return f
 end
@@ -235,6 +245,7 @@ function ns.ItemLevel_DragTo(cx, cy, stop)
   local d = S.drag
   if not d or not S.frame then return end
   if cx == nil then cx, cy = cursorUI() end
+  if cx == nil then S.drag = nil; return end
   local st = settings()
   local pw, ph = paneSize()
   st.dx, st.dy = IL.Clamp(d.dx + (cx - d.cx), d.dy + (cy - d.cy), S.frame:GetWidth(), LINE_H, pw, ph, defaultTop())

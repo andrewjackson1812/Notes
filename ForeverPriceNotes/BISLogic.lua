@@ -77,6 +77,10 @@ function ns.BIS_Load()
   if type(ForeverPriceNotes_BISDB) == "table" then
     return adopt(ForeverPriceNotes_BISDB)
   end
+  if ns.IsInCombat and ns.IsInCombat() then
+    loadErr = "BIS data loads out of combat."
+    return false
+  end
   local ok, res
   if C_AddOns and C_AddOns.LoadAddOn then
     ok, res = pcall(C_AddOns.LoadAddOn, ns.BIS_DB_ADDON)

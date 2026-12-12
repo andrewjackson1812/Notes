@@ -191,3 +191,18 @@ function ns.AH_WrapLines(text, w, measure)
 end
 
 -- 0.3.37 Browse look: the tab layout plan is AH_B.Plan in AHBrowse.lua.
+
+-- True only when the item-ref tooltip is on screen. Reply buttons are parented
+-- to UIParent, so a deferred show must not run after the tooltip has closed.
+-- A missing tooltip, a throw, or a secret result counts as not shown.
+function ns.AH_ItemRefShown(tip)
+  if not (tip and type(tip.IsShown) == "function") then return false end
+  local ok, shown = pcall(tip.IsShown, tip)
+  if not ok then return false end
+  local sec = _G.issecretvalue
+  if type(sec) == "function" then
+    local oks, s = pcall(sec, shown)
+    if not oks or s == true then return false end
+  end
+  return shown == true
+end

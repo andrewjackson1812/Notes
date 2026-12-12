@@ -59,11 +59,7 @@ local db, loadErr = nil, nil
 local idx = nil
 
 local function inCombat()
-  if InCombatLockdown then
-    local ok, v = pcall(InCombatLockdown)
-    return ok and v and true or false
-  end
-  return false
+  return ns.IsInCombat and ns.IsInCombat() or false
 end
 
 function T.Adopt(t)
@@ -327,7 +323,7 @@ function T.RateCell(row, set)
     return { text = color(T.HEX.craft, "Crafted"), plain = "Crafted", kind = "craft", lines = { "Crafted: no drop chance." } }
   elseif row.kind == "raid" then
     return { text = color(T.HEX.unknown, "not known yet"), plain = "not known yet", kind = "unknown",
-      lines = { "Drop chance: not known yet. The raids open " .. T.RaidOpensText() .. "." } }
+      lines = { "Drop chance: not known yet. " .. T.RaidOpenClause() } }
   end
   local top = ix.drops[row.id] and ix.drops[row.id][1]
   local rdb = top and top.rate10 > 0 and top.rate10 or nil
@@ -363,6 +359,27 @@ function T.RaidOpensText()
   local MON = { "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" }
   if y and MON[tonumber(m)] then return MON[tonumber(m)] .. " " .. tonumber(d) .. ", " .. y end
   return "soon"
+end
+
+-- Epoch seconds when the stored raid date starts (00:00 UTC that day).
+function T.RaidUnlockEpoch()
+  local s = (db and db.raidOpens) or "2026-12-09"
+  local y, m, d = tostring(s):match("^(%d+)%-(%d+)%-(%d+)$")
+  if not y or not ns.RaidDayEpoch then return nil end
+  return ns.RaidDayEpoch(tonumber(y) * 10000 + tonumber(m) * 100 + tonumber(d))
+end
+
+-- Before the unlock date: "The raids open Dec 9, 2026."
+-- On or after that date: the drop is not in the data yet.
+-- now is epoch seconds; nil uses ns.RaidNow. An unreadable clock keeps the date.
+function T.RaidOpenClause(now)
+  if now == nil and ns.RaidNow then now = ns.RaidNow() end
+  now = tonumber(now) or 0
+  local day = T.RaidUnlockEpoch()
+  if day and now > 0 and now >= day then
+    return "The drop is not in the data yet."
+  end
+  return "The raids open " .. T.RaidOpensText() .. "."
 end
 
 local function questTitle(qid)
@@ -447,7 +464,7 @@ function T.SourceCell(row, set)
     local w = db and db.raidWhere or "the raid"
     return { text = w .. ", boss not known yet",
       lines = { "Raid piece of this set (member of the set per the Wowhead Forever tooltip).",
-        "Drops in " .. w .. "; the boss is not known yet. The raids open " .. T.RaidOpensText() .. "." } }
+        "Drops in " .. w .. "; the boss is not known yet. " .. T.RaidOpenClause() } }
   end
   return { text = "", lines = {} }
 end
@@ -557,7 +574,7 @@ function T.View(state, env)
   for _, b in ipairs(set.bonuses or {}) do v.bonuses[#v.bonuses + 1] = "(" .. b[1] .. ") Set: " .. b[2] end
   if tk == "t1" then
     v.note = "Crafted pieces have real IDs. The raid pieces drop in " .. tostring(db.raidWhere)
-      .. "; names, bosses and drop chances are not known yet (raids open " .. T.RaidOpensText() .. ")."
+      .. "; names, bosses and drop chances are not known yet. " .. T.RaidOpenClause()
     v.bonusTitle = "Set bonuses"
     v.bonusTag = "placeholder"
     v.bonusTagTip = "Datamined from the Wowhead Forever tooltip. Wowhead says Blizzard will likely change these."

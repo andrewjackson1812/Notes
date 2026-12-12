@@ -415,7 +415,7 @@ end
 local function questLoaded()
   if ns.Quest_IsLoaded and ns.Quest_IsLoaded() then return true end
   if not ns.Quest_EnsureLoaded then return false end
-  if InCombatLockdown and InCombatLockdown() then return false end
+  if ns.IsInCombat and ns.IsInCombat() then return false end
   local ok, v = pcall(ns.Quest_EnsureLoaded)
   return ok and v == true
 end
@@ -566,7 +566,7 @@ end
 
 
 local function tokenizeItems(s, links)
-  -- Replace each found link with a placeholder, then tokenise numbers and ops.
+  -- Replace each found link with a placeholder, then tokenize numbers and ops.
   local pieces = {}
   local last = 1
   for i = 1, #links do

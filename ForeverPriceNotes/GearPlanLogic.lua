@@ -467,7 +467,7 @@ local function fmtNum(x)
 end
 GP.FmtNum = fmtNum
 
--- "+5" green, "-3" red, "0" grey (plan minus equipped: more of a stat is better).
+-- "+5" green, "-3" red, "0" gray (plan minus equipped: more of a stat is better).
 function GP.Diff(d)
   d = tonumber(d) or 0
   if d > 0 then return "+" .. fmtNum(d), "1eff00" end

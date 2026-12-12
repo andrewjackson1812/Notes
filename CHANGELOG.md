@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.16.0
+
+Crafting materials on the Professions tab, and named sources for more recipes. The last number resets because this is a new feature.
+
+- The Professions tab can list the materials for each pattern. Click the arrow on a row to open them. Each line shows the icon, how many the pattern needs, and how many you have in your bags (green when you have enough, red when you do not). Bag counts hide while you are in combat.
+- Hover a pattern and the tooltip adds a Mats line. A pattern with no reagent data says "Mats: not known yet".
+- Settings, and `/pnotes profs mats on|off` and `/pnotes profs matstip on|off`, turn the list and the tooltip line off. Both are on by default and are saved in `ForeverPriceNotesDB`. Turning one off does not open a closed window.
+- `ForeverPriceNotes_ProfDBReagents` loads on demand, out of combat. Opening the tab during combat retries when combat ends, and only if the Professions tab is still showing and the Notes window is still open.
+- 2,058 verified recipes ship with reagent counts. The 207 recipes where sources disagree, and the 27 with no reagent row, stay out of the static list. Opening that profession window in game fills those rows from the live recipe data, and that live list wins over the static one.
+- Recipe sources: 144 more named vendors and 114 notes. A vendor list that ends with `+N` means N more vendors, shown as " (+N more)".
+- `ForeverAHPrices/Data.lua` is still not in this repository.
+
 ## 0.15.0
 
 New PvP tab. The last number resets because this is a new tab.

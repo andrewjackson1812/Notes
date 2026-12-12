@@ -54,6 +54,10 @@ function S.Parse(str)
       out[#out + 1] = { k = "w", id = tonumber(ref:sub(2)) }
     elseif ref == "D" or ref == "V" or ref == "Q" or ref == "t" or ref == "u" then
       out[#out + 1] = { k = ref }
+    elseif ref:match("^%+%d+$") then
+      -- +N = N more vendors that are not named in the list. Other unknown tokens stay ignored.
+      local n = tonumber(ref:sub(2))
+      if n and n > 0 then out[#out + 1] = { k = "+", n = n } end
     end
   end
   return out
@@ -761,6 +765,7 @@ function S.LearnText(profId, i, env)
   local h, refs, flags = e:match("^(%a)|([^|]*)|(%a*)$")
   local how = S.HOW[h or "o"] or "other"
   local parts, vend, drop = {}, {}, {}
+  local more = 0
   for _, r in ipairs(S.Parse(refs or "")) do
     if r.k == "t" then parts[#parts + 1] = "Trainer"
     elseif r.k == "u" then parts[#parts + 1] = "How to get is not listed"
@@ -796,6 +801,8 @@ function S.LearnText(profId, i, env)
     elseif r.k == "x" then
       local t = type(rw.notes) == "table" and rw.notes[r.id] or nil
       if type(t) == "string" and t ~= "" then parts[#parts + 1] = t end
+    elseif r.k == "+" then
+      more = more + (tonumber(r.n) or 0)
     end
   end
   if #vend > 0 then table.insert(parts, 1, "Vendor: " .. table.concat(vend, "; ")) end
@@ -805,6 +812,7 @@ function S.LearnText(profId, i, env)
     if FLAG_TEXT[c] then text = text .. FLAG_TEXT[c] end
   end
   if (flags or ""):find("s", 1, true) then text = text .. " Seasonal (Wowhead Forever marks this unconfirmed)." end
+  if more > 0 then text = text .. " (+" .. tostring(more) .. " more)" end
   return text, how
 end
 

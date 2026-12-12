@@ -4140,7 +4140,9 @@ local function help()
   say("/pnotes share - share this note, a section, your selection or a quest chain to chat (shift-click a quest link with no chat box open shares its chain)")
   say("/pnotes mapprobe - dungeon floor maps in Forever and whether their tile textures load (Map: Zones/Dungeons list)")
   say("/pnotes mining [fmine options] - Mining tab: ore routes, minimap lines, arrow (same as /fmine)")
-  say("/pnotes profs - Professions tab: trainers, tiers, and patterns")
+  say("/pnotes profs - Professions tab: trainers, tiers, patterns, and crafting materials")
+  say("/pnotes profs mats on|off - show crafting mats on the Professions tab")
+  say("/pnotes profs matstip on|off - show mats in the pattern tooltip")
   say("/pnotes ah [words] - AH tab: search auction prices by name (same as /ahp search; /ahp help for the rest)")
   say("/pnotes settings - Settings tab: every on/off switch below, with what it does")
   say("/pnotes help - this list")
@@ -4234,7 +4236,28 @@ local function slash(msg)
   elseif cmd == "settings" or cmd == "options" or cmd == "config" then
     ns.Settings_Open()
   elseif cmd == "profs" or cmd == "professions" or cmd == "profession" then
-    if ns.Prof_Open then ns.Prof_Open() end
+    -- 0.16.0: mats toggles save in ForeverPriceNotesDB. Turning one off does not open a closed window.
+    local rest = msg:match("^%S+%s*(.-)%s*$") or ""
+    local a1 = (rest:match("^(%S+)") or ""):lower()
+    if a1 == "mats" or a1 == "matstip" then
+      local db = ns.Prof_EnsureDB and ns.Prof_EnsureDB()
+      local which, on
+      if db and ns.ProfMats and ns.ProfMats.ApplySlash then
+        which, on = ns.ProfMats.ApplySlash(db, rest)
+      end
+      if which == "mats" then
+        say("Crafting mats on the Professions tab " .. (on and "on" or "off"))
+      elseif which == "matstip" then
+        say("Mats in pattern tooltips " .. (on and "on" or "off"))
+      else
+        say("Use /pnotes profs mats on|off or /pnotes profs matstip on|off")
+      end
+      if ns.Prof_IsShown and ns.Prof_IsShown() and ns.ProfUI and ns.ProfUI.Paint then
+        ns.ProfUI.Paint()
+      end
+    elseif ns.Prof_Open then
+      ns.Prof_Open()
+    end
   elseif cmd == "mining" or cmd == "mine" then
     local rest = msg:match("^%S+%s*(.-)%s*$") or ""
     if rest == "" then

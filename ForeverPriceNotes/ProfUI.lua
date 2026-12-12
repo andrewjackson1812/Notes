@@ -6,6 +6,7 @@ ns.ProfUI = ns.ProfUI or {}
 local UI = ns.ProfUI
 
 UI.LINE_H = 16
+UI.MAT_H = 14
 UI.HEADER_ROW_H = 22
 UI.RAIL_MIN = 88
 UI.RAIL_MAX = 140
@@ -122,11 +123,17 @@ function UI.TabPlan(w, h, opts)
     "Artisan  225–300",
     "Quest: Triage, at First Aid 225 and character level 35.",
     "Linen Bandage  Trainer  Unconfirmed",
+    "Mats: 1x Linen Cloth",
+    "    1x Linen Cloth   20",
     "Study  Unconfirmed",
   }
+  local rowY = listY
   for i, text in ipairs(sample) do
     local lw = (P.listContent and P.listContent.w) or P.listBox.w
-    P.rows[i] = { x = P.listBox.x + 2, y = listY + (i - 1) * UI.LINE_H, w = math.max(8, lw - 4), h = UI.LINE_H, label = text, text = text }
+    local rh = UI.LINE_H
+    if text:find("^Mats:", 1, false) or text:find("^    ", 1, true) then rh = UI.MAT_H end
+    P.rows[i] = { x = P.listBox.x + 2, y = rowY, w = math.max(8, lw - 4), h = rh, label = text, text = text }
+    rowY = rowY + rh
   end
   y = y + bodyH + 2
   P.status = { x = 0, y = y, w = w, h = statusH, text = opts.status or "Trainers and patterns." }
@@ -483,8 +490,34 @@ local function BuildPanel()
   widgets.listChild = CreateFrame("Frame", nil, widgets.listScroll)
   widgets.listScroll:SetScrollChild(widgets.listChild)
   -- 0.3.49: visible, draggable bar; wheel still moves the list.
-  widgets.listSlider = makeScrollBar(widgets.listScroll, "ForeverPriceNotesProfListSlider", widgets.listScroll, widgets.listChild, 24)
+  widgets.listSlider = makeScrollBar(widgets.listScroll, "ForeverPriceNotesProfListSlider", widgets.listScroll, widgets.listChild, 1)
+  if widgets.listSlider.SetValueStep then widgets.listSlider:SetValueStep(1) end
+  widgets.listOffset = 0
+  widgets.expanded = {}
+  -- Entry steps, not pixels. The range is reclamped in Paint from the real list height.
+  widgets.listSlider:SetScript("OnValueChanged", function(self, value)
+    if widgets.listBarLock then return end
+    local v = math.floor((tonumber(value) or 0) + 0.5)
+    if v < 0 then v = 0 end
+    if v ~= (widgets.listOffset or 0) then
+      widgets.listOffset = v
+      UI.Paint()
+    end
+  end)
+  widgets.listScroll:SetScript("OnMouseWheel", function(_, delta)
+    widgets.listOffset = (widgets.listOffset or 0) - (tonumber(delta) or 0)
+    UI.Paint()
+  end)
+  widgets.listScroll:SetScript("OnScrollRangeChanged", nil)
   widgets.listRows = {}
+  widgets.itemEv = CreateFrame("Frame", nil, panel)
+  widgets.itemEv:SetScript("OnEvent", function(_, event)
+    if event == "GET_ITEM_INFO_RECEIVED" then UI.QueueItemRepaint() end
+  end)
+  panel:SetScript("OnSizeChanged", function()
+    if widgets.layoutBusy or not shown then return end
+    UI.Layout()
+  end)
 
   widgets.status = panel:CreateFontString(nil, "OVERLAY")
   fontObject(widgets.status, "GameFontHighlightSmall")
@@ -516,6 +549,34 @@ local function acquireRow(i)
   local b = CreateFrame("Button", nil, widgets.listChild)
   b:SetHeight(UI.LINE_H)
   b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  local chev = CreateFrame("Button", nil, b)
+  chev:SetSize(14, UI.LINE_H)
+  chev:SetPoint("TOPLEFT", b, "TOPLEFT", 0, 0)
+  local chevFs = chev:CreateFontString(nil, "OVERLAY")
+  fontObject(chevFs, "GameFontNormalSmall")
+  chevFs:SetAllPoints(chev)
+  chevFs:SetJustifyH("CENTER")
+  if chevFs.SetWordWrap then chevFs:SetWordWrap(false) end
+  chev.fpnFs = chevFs
+  chev:SetScript("OnClick", function(self)
+    local key = self:GetParent() and self:GetParent().fpnKey
+    if not key then return end
+    widgets.expanded = widgets.expanded or {}
+    widgets.expanded[key] = not widgets.expanded[key]
+    UI.Paint()
+  end)
+  chev:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    local open = widgets.expanded and widgets.expanded[self:GetParent() and self:GetParent().fpnKey]
+    GameTooltip:SetText(open and "Hide crafting mats" or "Show crafting mats")
+    GameTooltip:Show()
+  end)
+  chev:SetScript("OnLeave", function()
+    if GameTooltip then GameTooltip:Hide() end
+  end)
+  chev:Hide()
+  b.fpnChev = chev
   -- 0.3.48 (Claude review 0.3.47 finding 1, Tim's photo t6841u: "... on the Apprentice rank spell. (u" cut at the
   -- right edge): the tag is placed first; the row text runs from the left edge to the tag's left edge, one line,
   -- and the client ends a long line with "...". The full text is in the row's tooltip (fpnTip).
@@ -540,8 +601,14 @@ local function acquireRow(i)
     if self.fpnKind == "trainer" then
       selectedTrainer = self.fpnRow
     end
-    if button == "RightButton" and self.fpnKey then
-      UI.ShowRowMenu(self, self.fpnKey)
+    if button == "RightButton" then
+      local shared = false
+      if self.fpnItem and ns.ItemShare_OnRowClick then
+        shared = ns.ItemShare_OnRowClick(self, button, self.fpnItem) and true or false
+      end
+      if self.fpnKey and not shared then
+        UI.ShowRowMenu(self, self.fpnKey)
+      end
     elseif self.fpnKind == "tier" and self.fpnTierId then
       collapsed[self.fpnTierId] = not collapsed[self.fpnTierId]
       UI.Paint()
@@ -614,6 +681,111 @@ local function rowText(kind, payload, profId)
     return payload
   end
   return ""
+end
+
+function UI.FillMats(row, mats, open)
+  if not row then return end
+  local lines = row.fpnMats
+  if not open then
+    if lines then
+      for i = 1, #lines do if lines[i].Hide then lines[i]:Hide() end end
+    end
+    return
+  end
+  local M = ns.ProfMats
+  local n = (type(mats) == "table" and #mats > 0) and #mats or 1
+  row.fpnMats = lines or {}
+  lines = row.fpnMats
+  for i = 1, n do
+    local line = lines[i]
+    if not line then
+      line = CreateFrame("Frame", nil, row)
+      line:SetHeight(UI.MAT_H)
+      local icon = line:CreateTexture(nil, "ARTWORK")
+      icon:SetSize(12, 12)
+      icon:SetPoint("LEFT", 16, 0)
+      local bag = line:CreateFontString(nil, "OVERLAY")
+      fontObject(bag, "GameFontHighlightSmall")
+      bag:SetPoint("RIGHT", -4, 0)
+      bag:SetJustifyH("RIGHT")
+      if bag.SetWordWrap then bag:SetWordWrap(false) end
+      local fs = line:CreateFontString(nil, "OVERLAY")
+      fontObject(fs, "GameFontHighlightSmall")
+      fs:SetPoint("LEFT", 16, 0)
+      fs:SetPoint("RIGHT", bag, "LEFT", -4, 0)
+      fs:SetJustifyH("LEFT")
+      if fs.SetWordWrap then fs:SetWordWrap(false) end
+      line.icon, line.text, line.bag = icon, fs, bag
+      lines[i] = line
+    end
+    line:ClearAllPoints()
+    line:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -(UI.LINE_H + (i - 1) * UI.MAT_H))
+    line:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, -(UI.LINE_H + (i - 1) * UI.MAT_H))
+    local mat = type(mats) == "table" and mats[i] or nil
+    if not mat then
+      if line.icon.Hide then line.icon:Hide() end
+      line.bag:SetText("")
+      line.text:SetText(M and M.NOT_KNOWN or "Mats: not known yet")
+    else
+      local name = mat.name
+      if (type(name) ~= "string" or name == "") and M and M.ItemName then name = M.ItemName(mat.id) end
+      line.text:SetText(M and M.MatText(mat, name) or "")
+      local iconId = M and M.ItemIcon and M.ItemIcon(mat.id) or nil
+      if iconId and line.icon.SetTexture then
+        line.icon:SetTexture(iconId)
+        line.icon:Show()
+      elseif line.icon.Hide then
+        line.icon:Hide()
+      end
+      local have = M and M.BagCount and M.BagCount(mat.id) or nil
+      local label, enough
+      if M and M.BagLabel then label, enough = M.BagLabel(mat.count or mat.qty, have) end
+      if label then
+        line.bag:SetText(label)
+        if line.bag.SetTextColor then
+          if enough then line.bag:SetTextColor(0.25, 0.95, 0.35) else line.bag:SetTextColor(1, 0.28, 0.22) end
+        end
+      else
+        line.bag:SetText("")
+      end
+    end
+    line:Show()
+  end
+  for i = n + 1, #lines do if lines[i].Hide then lines[i]:Hide() end end
+end
+
+-- One trailing repaint for a burst of GET_ITEM_INFO_RECEIVED. Paint only
+-- asks the client about rows that are on screen.
+function UI.QueueItemRepaint()
+  if not shown or not ns.ProfMats or not ns.ProfMats.ShouldRepaintItems then return end
+  local now = 0
+  if type(GetTime) == "function" then
+    local ok, t = pcall(GetTime)
+    if ok and tonumber(t) then now = tonumber(t) end
+  end
+  local allow, at, wait = ns.ProfMats.ShouldRepaintItems(now, widgets.itemAt or -100000, 0.1)
+  local function go()
+    widgets.itemTrail = false
+    if not shown then return end
+    local stamp = now
+    if type(GetTime) == "function" then
+      local ok, t = pcall(GetTime)
+      if ok and tonumber(t) then stamp = tonumber(t) end
+    end
+    widgets.itemAt = stamp
+    UI.Paint()
+  end
+  if not allow then
+    if widgets.itemTrail then return end
+    widgets.itemTrail = true
+    if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+      if pcall(C_Timer.After, wait or 0, go) then return end
+    end
+    go()
+    return
+  end
+  widgets.itemAt = at
+  UI.Paint()
 end
 
 function UI.Paint()
@@ -745,26 +917,83 @@ function UI.Paint()
     end
   end
   local recipes = ns.Prof_Recipes and ns.Prof_Recipes(selected, { onlyUnconfirmed = onlyUnc, onlyLearned = onlyLearned, role = role }) or {}
+  local showMats = ns.ProfMats and ns.ProfMats.ShowMats(db) or false
+  local showTip = ns.ProfMats and ns.ProfMats.ShowMatsTip(db) or false
   for _, rec in ipairs(recipes) do
-    entries[#entries + 1] = { kind = "recipe", payload = rec }
+    local e = { kind = "recipe", payload = rec }
+    if ns.ProfMats and (showMats or showTip) then
+      local idx = ns.Prof_RowIndex and ns.Prof_RowIndex(selected, rec) or nil
+      local mats, src = ns.ProfMats.Resolve(selected, idx, rec.n, rec.it)
+      e.mats, e.matSrc, e.conflict = mats, src, ns.ProfMats.IsConflict(selected, idx)
+    end
+    entries[#entries + 1] = e
   end
 
-  widgets.listChild:SetHeight(math.max(40, #entries * UI.LINE_H))
-  for i = 1, math.max(#entries, #widgets.listRows) do
+  if widgets.listProf ~= selected then
+    widgets.listProf = selected
+    widgets.listOffset = 0
+  end
+  widgets.expanded = widgets.expanded or {}
+  local heights = {}
+  for i = 1, #entries do
     local e = entries[i]
+    local open = false
+    if showMats and e.kind == "recipe" then
+      local key = ns.Prof_RecipeKey and ns.Prof_RecipeKey(selected, e.payload) or nil
+      e.key = key
+      open = key and widgets.expanded[key] and true or false
+    end
+    e.open = open
+    local nMats = type(e.mats) == "table" and #e.mats or 0
+    if ns.ProfMats and ns.ProfMats.RowHeight then
+      heights[i] = ns.ProfMats.RowHeight(open, nMats, showMats and e.kind == "recipe")
+    else
+      heights[i] = UI.LINE_H
+    end
+  end
+  local viewH = 120
+  if widgets.listScroll and widgets.listScroll.GetHeight then
+    local okH, h = pcall(widgets.listScroll.GetHeight, widgets.listScroll)
+    h = okH and tonumber(h) or nil
+    if h and h > 1 then viewH = h end
+  end
+  local viewW = 200
+  if widgets.listScroll and widgets.listScroll.GetWidth then
+    local okW, w = pcall(widgets.listScroll.GetWidth, widgets.listScroll)
+    w = okW and tonumber(w) or nil
+    if w and w > 40 then viewW = w end
+  end
+  local gutter = ns.LAYOUT_SCROLL_GUTTER or 22
+  local contentW = math.max(40, viewW - gutter)
+  widgets.listChild:SetWidth(contentW)
+  local offset, maxOff, visible = 0, 0, #entries
+  if ns.ProfMats and ns.ProfMats.ListWindow then
+    offset, maxOff, visible = ns.ProfMats.ListWindow(heights, viewH, widgets.listOffset or 0)
+  end
+  widgets.listOffset, widgets.listMax, widgets.listVisible = offset, maxOff, visible
+  local pool = ns.ProfMats and ns.ProfMats.PoolNeed(#widgets.listRows, visible) or visible
+  for i = #widgets.listRows + 1, pool do acquireRow(i) end
+  local usedH, y = 0, 0
+  for i = 1, visible do
+    usedH = usedH + (heights[offset + i] or UI.LINE_H)
+  end
+  widgets.listChild:SetHeight(math.max(1, usedH))
+  for i = 1, math.max(visible, #widgets.listRows) do
+    local e = (i <= visible) and entries[offset + i] or nil
     if not e then
-      if widgets.listRows[i] then
-        widgets.listRows[i]:Hide()
-      end
+      if widgets.listRows[i] then widgets.listRows[i]:Hide() end
     else
       local b = acquireRow(i)
+      local rh = heights[offset + i] or UI.LINE_H
       b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", widgets.listChild, "TOPLEFT", 0, -(i - 1) * UI.LINE_H)
-      b:SetPoint("TOPRIGHT", widgets.listChild, "TOPRIGHT", 0, -(i - 1) * UI.LINE_H)
+      b:SetPoint("TOPLEFT", widgets.listChild, "TOPLEFT", 0, -y)
+      b:SetPoint("TOPRIGHT", widgets.listChild, "TOPRIGHT", 0, -y)
+      b:SetHeight(rh)
+      y = y + rh
       b.fpnKind = e.kind
       b.fpnRow = e.payload
       b.fpnTierId = e.tierId
-      b.fpnKey = nil
+      b.fpnKey = e.key
       b.fpnItem = nil
       local text = rowText(e.kind, e.payload, selected)
       local tag = ""
@@ -802,7 +1031,14 @@ function UI.Paint()
             tag = tag .. "  Learned"
           end
         end
+        local mark = ns.ProfMats and ns.ProfMats.RowMark(e.matSrc, e.conflict) or nil
+        if mark then
+          if tag == "" then tag = mark else tag = tag .. "  " .. mark end
+        end
         tip = (e.payload.n or "") .. "\n" .. (ns.Prof_LearnText and ns.Prof_LearnText(selected, e.payload) or "")
+        if showTip and ns.ProfMats then
+          tip = tip .. "\n" .. ns.ProfMats.MatsLine(e.mats, ns.ProfMats.ItemName)
+        end
         if selected == "cooking" and type(e.payload.roles) == "string" then
           local names = ns.Prof_RoleNames(e.payload.roles)
           tip = tip .. "\nBuff: " .. ((e.payload.buff and e.payload.buff ~= "") and e.payload.buff or "none in its text")
@@ -811,7 +1047,11 @@ function UI.Paint()
         if e.payload.src then
           tip = tip .. "\nSources: " .. e.payload.src
         end
-        tip = tip .. "\nRight-click: Mark confirmed / Not here (hide) / Reset"
+        if b.fpnItem then
+          tip = tip .. "\nRight-click: share this item"
+        else
+          tip = tip .. "\nRight-click: Mark confirmed / Not here (hide) / Reset"
+        end
       elseif e.kind == "spec" then
         if e.payload.ok ~= 1 then
           tag = "Unconfirmed"
@@ -825,9 +1065,27 @@ function UI.Paint()
       if full ~= "" and not (tip or ""):find(full, 1, true) then
         tip = full .. ((tip and tip ~= "") and ("\n" .. tip) or "")
       end
+      b.fpnFs:ClearAllPoints()
+      b.fpnTag:ClearAllPoints()
+      b.fpnTag:SetPoint("TOPRIGHT", b, "TOPRIGHT", -2, -1)
+      local left = 2
+      if b.fpnChev then
+        if showMats and e.kind == "recipe" then
+          b.fpnChev:Show()
+          if b.fpnChev.fpnFs then b.fpnChev.fpnFs:SetText(e.open and "v" or ">") end
+          left = 16
+        else
+          b.fpnChev:Hide()
+        end
+      end
+      b.fpnFs:SetPoint("TOPLEFT", b, "TOPLEFT", left, -1)
+      b.fpnFs:SetPoint("RIGHT", b.fpnTag, "LEFT", -6, 0)
+      if b.fpnFs.SetWordWrap then b.fpnFs:SetWordWrap(false) end
+      if b.fpnTag.SetWordWrap then b.fpnTag:SetWordWrap(false) end
       b.fpnFs:SetText(text)
       b.fpnTag:SetText(tag)
       b.fpnTip = tip
+      if UI.FillMats then UI.FillMats(b, e.mats, showMats and e.open) end
       if e.kind == "trainer" and selectedTrainer and selectedTrainer.n == (e.payload.n or "") and selectedTrainer.id == e.payload.id then
         if b.fpnFs.SetTextColor then
           b.fpnFs:SetTextColor(1, 1, 0.6)
@@ -867,13 +1125,24 @@ function UI.Paint()
   end
   widgets.status:SetText(status)
   syncScrollBar(widgets.railScroll, widgets.railSlider, widgets.railChild)
-  syncScrollBar(widgets.listScroll, widgets.listSlider, widgets.listChild)
+  if widgets.listSlider and widgets.listSlider.SetMinMaxValues then
+    widgets.listBarLock = true
+    widgets.listSlider:SetMinMaxValues(0, widgets.listMax or 0)
+    if widgets.listSlider.SetValueStep then widgets.listSlider:SetValueStep(1) end
+    if widgets.listSlider.SetValue then widgets.listSlider:SetValue(widgets.listOffset or 0) end
+    if (widgets.listMax or 0) > 0 then widgets.listSlider:Show() else widgets.listSlider:Hide() end
+    widgets.listBarLock = false
+  end
+  if widgets.listScroll and widgets.listScroll.SetVerticalScroll then
+    pcall(widgets.listScroll.SetVerticalScroll, widgets.listScroll, 0)
+  end
 end
 
 function UI.Layout()
-  if not panel then
+  if not panel or widgets.layoutBusy then
     return
   end
+  widgets.layoutBusy = true
   local w = panel:GetWidth() or 400
   local h = panel:GetHeight() or 300
   local measure = function(t)
@@ -944,7 +1213,9 @@ function UI.Layout()
   widgets.showMap:ClearAllPoints()
   widgets.showMap:SetPoint("TOPLEFT", panel, "TOPLEFT", P.actions[1].x, -P.actions[1].y)
   widgets.showMap:SetWidth(P.actions[1].w)
+  placeScrollBar(widgets.listSlider, widgets.listScroll)
   UI.Paint()
+  widgets.layoutBusy = false
 end
 
 -- 0.3.49: read-only scroll widgets for the kit (prof_scroll).
@@ -953,6 +1224,8 @@ function UI.ScrollState()
     listSlider = widgets.listSlider, railSlider = widgets.railSlider,
     listScroll = widgets.listScroll, railScroll = widgets.railScroll,
     listChild = widgets.listChild, railChild = widgets.railChild,
+    offset = widgets.listOffset or 0, maxOffset = widgets.listMax or 0,
+    visibleRows = widgets.listVisible or 0, step = 1,
   }
 end
 
@@ -1001,14 +1274,53 @@ function ns.Prof_SetShown(want)
     if ns.Prof_Load then
       ns.Prof_Load()
     end
+    if ns.ProfMats and ns.ProfMats.Load then
+      ns.ProfMats.Load()
+    end
+    if ns.ProfMats and ns.ProfMats.ScanLive then
+      ns.ProfMats.ScanLive()
+    end
     if ns.Prof_LoadSources then
       ns.Prof_LoadSources()
+    end
+    if ns.ProfMats and ns.ProfMats.ArmCombatRetry then
+      ns.ProfMats.ArmCombatRetry(function(event, fn)
+        if type(CreateFrame) ~= "function" then return false end
+        if not widgets.retryEv then
+          widgets.retryEv = CreateFrame("Frame")
+          widgets.retryEv:SetScript("OnEvent", function(_, ev)
+            if ev ~= "PLAYER_REGEN_ENABLED" then return end
+            if widgets.retryEv.UnregisterEvent then widgets.retryEv:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+            local fire = widgets.retryFire
+            widgets.retryFire = nil
+            if fire then fire() end
+          end)
+        end
+        widgets.retryFire = fn
+        if widgets.retryEv.RegisterEvent then widgets.retryEv:RegisterEvent(event) end
+        return true
+      end, function()
+        local win = api and api.win
+        local open = win and win.IsShown and win:IsShown() and true or false
+        ns.ProfMats.RunRetry({ shown = ns.Prof_IsShown() == true, windowOpen = open }, function()
+          if ns.ProfMats.Load then ns.ProfMats.Load() end
+          if ns.Prof_Load then ns.Prof_Load() end
+        end, function()
+          if UI.Paint then UI.Paint() end
+        end)
+      end)
     end
     BuildPanel()
     if panel then
       panel:Show()
     end
+    if widgets.itemEv and widgets.itemEv.RegisterEvent then
+      widgets.itemEv:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+    end
   else
+    if widgets.itemEv and widgets.itemEv.UnregisterEvent then
+      widgets.itemEv:UnregisterEvent("GET_ITEM_INFO_RECEIVED")
+    end
     if panel then
       panel:Hide()
     end

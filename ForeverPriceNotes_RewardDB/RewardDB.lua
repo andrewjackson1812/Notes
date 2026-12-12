@@ -1,11 +1,11 @@
--- ForeverPriceNotes_RewardDB 0.4.1 (version only; data as 0.3.56. Was: 0.3.52 plus gather / qdungeon from tools/build_gather_qdungeon_0353.py, 2026-12-02).
+-- ForeverPriceNotes_RewardDB 0.4.2 (0.16.0 learn sources: RewardDB_learn.lua replaces learn rows and appends vendors and notes. Was: 0.4.1 version only; data as 0.3.56).
 -- Quest rewards: Wowhead Forever quest listviews (itemchoices/itemrewards). Item names/quality: Wowhead
 -- Forever (fallback Forever client ItemSparse). Item class/subclass/slot/required level: Forever client
 -- Item/ItemSparse, build 1.60.1.71139 (wago.tools). Dungeon/raid drops: Wowhead Forever zone and boss
 -- pages, cross-checked with ForeverDB ("seen in WoW Forever" only); 0.3.43 drop rates: Wowhead Forever NPC
 -- pages (research045/merge_rates.py; world drops: research045/world_drops.py). Vendors: Wowhead Forever lines in BISDB. Never Classic data.
 ForeverPriceNotes_RewardDB = {
-  version = "0.4.1", source = "Wowhead Forever", build = "1.60.1.71139",
+  version = "0.4.2", source = "Wowhead Forever", build = "1.60.1.71139",
   -- derived = the ONLY fields that copy another data addon at build time: q[id].t / q[id].l are copies of QuestDB q[id].n / .lv;
   -- gather[itemID] is a display copy of SpawnDB object sources (object name + zone); qdungeon[questID] is the GoldInstances
   -- (or QuestDB dungeon/raid zone) name for a quest in a dungeon or raid. So a !item reply can name a gathered source and a

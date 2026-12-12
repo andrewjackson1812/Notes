@@ -55,6 +55,14 @@ function ns.Prof_EnsureDB(db)
   if type(db.profRole) ~= "string" then
     db.profRole = "any"
   end
+  -- 0.16.0: crafting mats on the Professions tab, and in the row tooltip.
+  -- A missing key is on. A saved false stays false.
+  if db.profShowMats ~= true and db.profShowMats ~= false then
+    db.profShowMats = true
+  end
+  if db.profMatsTip ~= true and db.profMatsTip ~= false then
+    db.profMatsTip = true
+  end
   return db
 end
 
@@ -546,6 +554,12 @@ function ns.Prof_BindLearnedEvents()
   evFrame:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
   evFrame:SetScript("OnEvent", function()
     ns.Prof_ScanLearned()
+    -- 0.16.0: an open profession window fills reagent rows the static list
+    -- does not ship (held conflicts and recipes with no reagent row).
+    if ns.ProfMats and ns.ProfMats.ScanLive then ns.ProfMats.ScanLive() end
+    if ns.Prof_IsShown and ns.Prof_IsShown() and ns.ProfUI and ns.ProfUI.Paint then
+      ns.ProfUI.Paint()
+    end
   end)
 end
 

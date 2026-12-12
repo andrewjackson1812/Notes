@@ -565,11 +565,8 @@ def resolve_name(name, tips_by, lua_by, alt_by):
         return ids[0], [], "notes"
     if len(ids) > 1:
         return None, ids, "ambiguous"
-    ids = sorted(alt_by.get(name, []))
-    if len(ids) == 1:
-        return ids[0], [], "notes"
-    if len(ids) > 1:
-        return None, ids, "ambiguous"
+    # A Horde display name that only exists as another item's hordeAlt is not
+    # its own item id. Leave it unverified instead of reusing the Alliance id.
     return None, [], "missing"
 
 
@@ -614,6 +611,9 @@ def emit_bis(w, tips):
         else:
             hid, hextra, hhow = resolve_name(ah, tips_by, lua_by, alt_by)
         ev = "classic" if "Classic" in row["source"] else "fbg"
+        source = row["source"]
+        if not same and hhow == "missing" and "not verified" not in source:
+            source = source.rstrip(".") + ". Horde item id is not verified."
         if ahow == "missing" or (not same and hhow == "missing"):
             missing += 1
         if ahow == "ambiguous" or hhow == "ambiguous":
@@ -622,7 +622,7 @@ def emit_bis(w, tips):
             resolved += 1
         grouped[row["key"]][row["list"]].append({
             "slot": row["slot"], "aname": an, "hname": ah, "same": same,
-            "source": row["source"], "aid": aid, "hid": None if same else hid,
+            "source": source, "aid": aid, "hid": None if same else hid,
             "aextra": aextra, "hextra": [] if same else hextra,
             "ahow": ahow, "hhow": hhow, "ev": ev,
         })
@@ -655,7 +655,7 @@ def emit_extra(w):
     w("  extra = {")
     extras = [
         ("rep", "wsg", "A", "Legs", "Sentinel's Chain Leggings", 22748, "Silverwing Sentinels Exalted, Illiyana Moonblaze, Ashenvale. Classic data.", "classic"),
-        ("rep", "wsg", "H", "Legs", "Outrider's Chain Leggings", 22748, "Warsong Outriders Exalted, Kelm Hargunth, the Barrens. Horde name of item 22748.", "classic"),
+        ("rep", "wsg", "H", "Legs", "Outrider's Chain Leggings", None, "Warsong Outriders Exalted, Kelm Hargunth, the Barrens. Horde item id is not verified.", "classic"),
         ("rep", "ab", "A", "Back", "Cloak of the Honor Guard", 20073, "League of Arathor Exalted, Samuel Hawke, Arathi Highlands. Classic data.", "classic"),
         ("rep", "ab", "H", "Back", "Deathguard's Cloak", 20068, "Defilers Exalted, Rutherford Twing, Arathi Highlands. Classic data.", "classic"),
         ("rep", "di", "A", "Shoulder", "Theramore Pauldrons", 271955, "Theramore Expeditionary Force Exalted, Bryanna Embreeze, the Barrens.", "wh"),
@@ -675,8 +675,9 @@ def emit_extra(w):
     for kind, bg, side, slot, name, iid, note, src in extras:
         source = "rep" if kind == "rep" else ("other" if kind == "world" else "rank")
         bg_l = "nil" if not bg else '"%s"' % bg
-        w("    { kind = %s, source = %s, bg = %s, side = %s, slot = %s, name = %s, id = %d, note = %s, src = %s }," % (
-            lua_str(kind), lua_str(source), bg_l, lua_str(side), lua_str(slot), lua_str(name), iid, lua_str(note), lua_str(src)))
+        id_l = "nil" if iid is None else str(iid)
+        w("    { kind = %s, source = %s, bg = %s, side = %s, slot = %s, name = %s, id = %s, note = %s, src = %s }," % (
+            lua_str(kind), lua_str(source), bg_l, lua_str(side), lua_str(slot), lua_str(name), id_l, lua_str(note), lua_str(src)))
     w("  },")
 
 

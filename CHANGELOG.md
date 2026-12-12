@@ -12,6 +12,7 @@ New PvP tab. The last number resets because this is a new tab.
 - Every control in the toggle matrix is saved in `ForeverPriceNotesDB.pvpToggles`. Customize on the PvP tab, and Settings, can turn the tab and each view off. If every view is off, or the tab itself is off, the tab hides. `/pnotes pvp` then prints where to turn it on.
 - `ForeverPriceNotes_PvPDB` loads on demand and refuses to load in combat. Opening the tab in combat retries once combat ends.
 - `ForeverAHPrices/Data.lua` is still not in this repository.
+- The gear, BiS, rank, and talent lists scroll inside the panel. Opening PvP in combat retries when combat ends, including the first open. `/pnotes pvp` opens the Notes window if it is not open yet.
 
 ## 0.14.3
 

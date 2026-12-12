@@ -12,9 +12,17 @@ local S = {
 local api, panel
 
 local function plain(v)
-  if v == nil then return nil end
-  if issecretvalue and issecretvalue(v) then return nil end
-  return v
+  local ok, out = pcall(function()
+    if v == nil then return nil end
+    local sec = rawget(_G, "issecretvalue")
+    if type(sec) == "function" then
+      local oks, s = pcall(sec, v)
+      if not oks or s == true then return nil end
+    end
+    return v
+  end)
+  if not ok then return nil end
+  return out
 end
 
 local function say(msg)
@@ -25,7 +33,14 @@ local function say(msg)
 end
 
 local function fill(tex, r, g, b, a)
-  if tex and tex.SetColorTexture then tex:SetColorTexture(r, g, b, a or 1) end
+  if not tex then return end
+  a = a or 1
+  if tex.SetColorTexture and pcall(tex.SetColorTexture, tex, r, g, b, a) then
+    return
+  end
+  if tex.SetTexture then
+    pcall(tex.SetTexture, tex, r, g, b, a)
+  end
 end
 
 local function font(fs, name)
@@ -169,21 +184,34 @@ local function paintList(lines)
   local compact = (S.view == "bis" and t.bisCompact) or (S.view == "talents" and t.talCompact)
   local h = compact and 18 or ROW_H
   local n = #lines
-  local maxOff = math.max(0, n - ROW_N)
-  if S.offset > maxOff then S.offset = maxOff end
-  if S.offset < 0 then S.offset = 0 end
+  local maxOff
+  S.offset, maxOff = P.ClampOffset(S.offset, n, ROW_N)
+  S.lineCount = n
+  S.rowH = h
+  -- The child is only as tall as the rows on screen. Scrolling changes which
+  -- data index each pooled row reads, not where that row sits.
   if S.child then
-    S.child:SetHeight(math.max(1, n * h))
+    S.child:SetHeight(math.max(1, ROW_N * h))
+  end
+  if S.scroll and S.scroll.SetVerticalScroll then
+    pcall(S.scroll.SetVerticalScroll, S.scroll, 0)
+  end
+  if S.listBar and S.listBar.SetMinMaxValues then
+    S.barLock = true
+    pcall(S.listBar.SetMinMaxValues, S.listBar, 0, maxOff)
+    pcall(S.listBar.SetValue, S.listBar, S.offset)
+    if maxOff > 0 then S.listBar:Show() else S.listBar:Hide() end
+    S.barLock = false
   end
   for i = 1, ROW_N do
     local b = S.rows[i]
-    local line = lines[i + S.offset]
+    local line = lines[P.ListDataIndex(i, S.offset)]
     if not line then
       b:Hide()
     else
       b:Show()
       b:ClearAllPoints()
-      b:SetPoint("TOPLEFT", S.child, "TOPLEFT", 0, -((i + S.offset - 1) * h))
+      b:SetPoint("TOPLEFT", S.child, "TOPLEFT", 0, P.ListRowTop(i, h))
       b:SetPoint("RIGHT", S.child, "RIGHT", -4, 0)
       b:SetHeight(h - 2)
       b.slot:SetText(line.left or "")
@@ -256,16 +284,15 @@ local function bisLines()
   end
   for i = 1, #rows do
     local row = rows[i]
-    local showH = faction ~= "A"
-    local showA = faction ~= "H"
     local name = row.aname or ""
     local id = row.a
     if faction == "H" then
       name = row.hname or name
-      id = row.h or row.a
+      -- A shared piece stores one id on the Alliance field. A different Horde
+      -- name uses only its own id, never the Alliance item.
+      if row.same then id = row.a else id = row.h end
     end
-    local sub = ""
-    if t.bisSource then sub = row.source or "" end
+    local sub = P.BisLineText(row.source, t.bisSource == true, t.bisCost == true)
     if (t.bisAlt or faction == "B") and not row.same and row.hname and row.hname ~= row.aname and faction ~= "H" then
       sub = "Horde: " .. row.hname .. (sub ~= "" and "  " or "") .. sub
     end
@@ -275,16 +302,12 @@ local function bisLines()
     if not id then
       sub = (sub ~= "" and (sub .. "  ") or "") .. "Item id not verified."
     end
-    if row.aIds or row.hIds then
+    if (faction ~= "H" and row.aIds) or (faction == "H" and row.hIds) then
       sub = (sub ~= "" and (sub .. "  ") or "") .. "More than one item id shares this name."
     end
     local r, g, b
     if t.bisQuality then r, g, b = itemColor(id, true) end
-    if not showA and not showH then
-      -- both off is not a faction value
-    else
-      lines[#lines + 1] = { left = row.slot or "", mid = name, sub = sub, id = id, tip = sub, r = r, g = g, b = b }
-    end
+    lines[#lines + 1] = { left = row.slot or "", mid = name, sub = sub, id = id, tip = sub, r = r, g = g, b = b }
   end
   return lines
 end
@@ -370,6 +393,7 @@ local function talentLines()
   if build.warn then
     lines[#lines + 1] = { left = "Note", mid = build.warn, sub = "" }
   end
+  S.buildWarn = build.warn
   if t.talKeys and type(build.keys) == "table" and #build.keys > 0 then
     local bits = {}
     for i = 1, #build.keys do bits[i] = build.keys[i] end
@@ -399,7 +423,13 @@ local function talentLines()
   end
   if t.talNodes then
     local order = P.Order(S.cls, spec or "")
-    if not order then
+    if order and #order > 0 then
+      local bits = {}
+      for i = 1, #order do
+        bits[i] = string.format("%s %d", order[i][1] or "", order[i][2] or 0)
+      end
+      lines[#lines + 1] = { left = "Learn order", mid = table.concat(bits, "; "), sub = "Wowhead talent order, 51 points." }
+    else
       lines[#lines + 1] = { left = "Learn order", mid = "No clean 51-point learn order was stored for this spec.", sub = "" }
     end
   end
@@ -416,6 +446,15 @@ local function paintGrid()
   if not S.grid then return end
   local t = toggles()
   local build = currentBuild()
+  S.buildWarn = build and build.warn or nil
+  if S.gridHead then
+    local head = ""
+    if build and build.label then head = build.label end
+    if S.buildWarn and S.buildWarn ~= "" then
+      head = (head ~= "" and (head .. "  ") or "") .. S.buildWarn
+    end
+    S.gridHead:SetText(head)
+  end
   local exp = build and P.Expand(S.cls, build) or nil
   if t.talCompare and exp and S.cls == P.PlayerClass() then
     local mine, why = P.ReadTalents()
@@ -489,6 +528,22 @@ local function setDetail(n, treeName)
     n.name, n.pts, n.max, treeName or "", (n.row or 0) + 1, req, n.desc or "", ch and ("  " .. ch) or ""))
 end
 
+function ns.PvP_SyncSearch()
+  if not S.search or not S.search.SetText then return end
+  local want = toggles().gearSearch or ""
+  if type(want) ~= "string" then want = "" end
+  local cur = ""
+  if S.search.GetText then
+    local ok, text = pcall(S.search.GetText, S.search)
+    text = ok and plain(text) or nil
+    if type(text) == "string" then cur = text end
+  end
+  if cur == want then return end
+  S.searchSync = true
+  pcall(S.search.SetText, S.search, want)
+  S.searchSync = false
+end
+
 -- ---------------------------------------------------------------- paint
 local function paintChrome()
   local t = toggles()
@@ -505,10 +560,9 @@ local function paintChrome()
   end
   ensureClass()
   if S.clsLabel then S.clsLabel:SetText(P.ClassLabel(S.cls)) end
-  local spec, _, nspec = P.SpecKey(S.cls, S.spec)
   local specs = P.Specs(S.cls)
   local label = specs[S.spec] and specs[S.spec].label or ""
-  if S.specLabel then S.specLabel:SetText(label .. (nspec > 1 and "" or "")) end
+  if S.specLabel then S.specLabel:SetText(label) end
   local build, _, list = currentBuild()
   if S.varLabel then
     if list and #list > 1 and build then
@@ -534,7 +588,10 @@ local function paintChrome()
     S.useBtn:SetText(t.gearUsable and "My class: on" or "My class: off")
     S.useBtn:SetShown(S.view == "gear")
   end
-  if S.search then S.search:SetShown(S.view == "gear") end
+  if S.search then
+    S.search:SetShown(S.view == "gear")
+    ns.PvP_SyncSearch()
+  end
   if S.gridToggle then
     S.gridToggle:SetText(t.talView == "list" and "Compact List" or "Tree Grid")
     S.gridToggle:SetShown(S.view == "talents")
@@ -557,9 +614,16 @@ local function paint()
   local t = toggles()
   if S.view == "talents" and t.talView ~= "list" then
     if S.scroll then S.scroll:Hide() end
+    if S.listBar then S.listBar:Hide() end
+    if S.gridScroll then S.gridScroll:Show() end
+    if S.gridHead then S.gridHead:Show() end
+    if S.gridBar then S.gridBar:Show() end
     if S.grid then S.grid:Show() end
     paintGrid()
   else
+    if S.gridScroll then S.gridScroll:Hide() end
+    if S.gridHead then S.gridHead:Hide() end
+    if S.gridBar then S.gridBar:Hide() end
     if S.grid then S.grid:Hide() end
     if S.scroll then S.scroll:Show() end
     local lines
@@ -780,12 +844,14 @@ local function buildPanel(win)
   sbg:SetAllPoints()
   fill(sbg, 0.02, 0.02, 0.03, 1)
   S.search:SetScript("OnTextChanged", function(self)
+    if S.searchSync then return end
     local text = plain(self:GetText()) or ""
     if toggles().gearSearch ~= text then
       P.Set(root(), "gearSearch", text)
       if S.view == "gear" then paint() end
     end
   end)
+  ns.PvP_SyncSearch()
   S.search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
 
   S.gridToggle = button(panel, "Tree Grid", 90, function()
@@ -822,36 +888,79 @@ local function buildPanel(win)
 
   local scroll = CreateFrame("ScrollFrame", nil, panel)
   scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -74)
-  scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36)
+  scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -24, 36)
   local child = CreateFrame("Frame", nil, scroll)
-  child:SetSize(400, 400)
+  child:SetSize(400, ROW_N * ROW_H)
   scroll:SetScrollChild(child)
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(_, delta)
-    S.offset = S.offset - delta
-    paint()
+    ns.PvP_WheelList(delta)
   end)
   S.scroll, S.child = scroll, child
+  local listBar = CreateFrame("Slider", nil, panel)
+  listBar:SetOrientation("VERTICAL")
+  listBar:SetWidth(12)
+  listBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -74)
+  listBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36)
+  listBar:SetMinMaxValues(0, 0)
+  listBar:SetValue(0)
+  listBar:SetValueStep(1)
+  listBar:SetScript("OnValueChanged", function(_, value)
+    if S.barLock then return end
+    S.offset = P.ClampOffset(value, S.lineCount or 0, ROW_N)
+    paint()
+  end)
+  S.listBar = listBar
   for i = 1, ROW_N do
     S.rows[i] = makeRow(child, i)
   end
 
-  S.grid = CreateFrame("Frame", nil, panel)
-  S.grid:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -74)
-  S.grid:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36)
+  local gridScroll = CreateFrame("ScrollFrame", nil, panel)
+  gridScroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -92)
+  gridScroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -24, 36)
+  local grid = CreateFrame("Frame", nil, gridScroll)
+  grid:SetSize(760, P.GRID_H)
+  gridScroll:SetScrollChild(grid)
+  gridScroll:EnableMouseWheel(true)
+  gridScroll:SetScript("OnMouseWheel", function(_, delta)
+    ns.PvP_WheelGrid(delta)
+  end)
+  S.gridScroll, S.grid = gridScroll, grid
+  S.gridHead = panel:CreateFontString(nil, "OVERLAY")
+  font(S.gridHead, "GameFontHighlightSmall")
+  S.gridHead:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -74)
+  S.gridHead:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -74)
+  S.gridHead:SetJustifyH("LEFT")
+  S.gridHead:SetHeight(16)
+  local gridBar = CreateFrame("Slider", nil, panel)
+  gridBar:SetOrientation("VERTICAL")
+  gridBar:SetWidth(12)
+  gridBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -92)
+  gridBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36)
+  gridBar:SetMinMaxValues(0, math.max(0, P.GRID_H - 230))
+  gridBar:SetValue(0)
+  gridBar:SetValueStep(1)
+  gridBar:SetScript("OnValueChanged", function(_, value)
+    if S.barLock then return end
+    S.gridOffset = P.ClampScroll(value, P.GRID_H, 230)
+    if S.gridScroll.SetVerticalScroll then
+      pcall(S.gridScroll.SetVerticalScroll, S.gridScroll, S.gridOffset)
+    end
+  end)
+  S.gridBar = gridBar
   S.gridTitles = {}
   S.cells = { {}, {}, {} }
   for ti = 1, 3 do
-    local title = S.grid:CreateFontString(nil, "OVERLAY")
+    local title = grid:CreateFontString(nil, "OVERLAY")
     font(title, "GameFontNormalSmall")
-    title:SetPoint("TOPLEFT", S.grid, "TOPLEFT", (ti - 1) * 250, 0)
+    title:SetPoint("TOPLEFT", grid, "TOPLEFT", (ti - 1) * 250, 0)
     S.gridTitles[ti] = title
     for n = 1, 28 do
       local row = math.floor((n - 1) / 4)
       local col = (n - 1) % 4
-      local cell = CreateFrame("Button", nil, S.grid)
+      local cell = CreateFrame("Button", nil, grid)
       cell:SetSize(58, 46)
-      cell:SetPoint("TOPLEFT", S.grid, "TOPLEFT", (ti - 1) * 250 + col * 60, -16 - row * 48)
+      cell:SetPoint("TOPLEFT", grid, "TOPLEFT", (ti - 1) * 250 + col * 60, -16 - row * 48)
       local border = cell:CreateTexture(nil, "BACKGROUND")
       border:SetAllPoints()
       cell.border = border
@@ -884,9 +993,6 @@ local function buildPanel(win)
       S.cells[ti][n] = cell
     end
   end
-  S.grid:EnableMouseWheel(true)
-  S.grid:SetScript("OnMouseWheel", function() end)
-
   S.detailBar = panel:CreateFontString(nil, "OVERLAY")
   font(S.detailBar, "GameFontHighlightSmall")
   S.detailBar:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 8, 16)
@@ -899,7 +1005,7 @@ local function buildPanel(win)
   S.readLine:SetJustifyH("LEFT")
 
   S.popFrame = CreateFrame("Frame", "ForeverPriceNotesPvPToggles", panel)
-  S.popFrame:SetSize(300, 580)
+  S.popFrame:SetSize(300, 320)
   S.popFrame:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -28)
   S.popFrame:SetFrameStrata("FULLSCREEN_DIALOG")
   local pbg = S.popFrame:CreateTexture(nil, "BACKGROUND")
@@ -909,12 +1015,35 @@ local function buildPanel(win)
   font(ptitle, "GameFontNormal")
   ptitle:SetPoint("TOPLEFT", 8, -6)
   ptitle:SetText("Customize / Toggles")
+  local popScroll = CreateFrame("ScrollFrame", nil, S.popFrame)
+  popScroll:SetPoint("TOPLEFT", 4, -24)
+  popScroll:SetPoint("BOTTOMRIGHT", -4, 4)
+  local popChild = CreateFrame("Frame", nil, popScroll)
+  popChild:SetSize(280, #POP_ROWS * 16)
+  popScroll:SetScrollChild(popChild)
+  popScroll:EnableMouseWheel(true)
+  popScroll:SetScript("OnMouseWheel", function(self, delta)
+    local viewH = 280
+    if self.GetHeight then
+      local ok, h = pcall(self.GetHeight, self)
+      if ok and tonumber(h) and tonumber(h) > 0 then viewH = tonumber(h) end
+    end
+    local cur = S.popOffset or 0
+    if self.GetVerticalScroll then
+      local ok, v = pcall(self.GetVerticalScroll, self)
+      if ok and tonumber(v) then cur = tonumber(v) end
+    end
+    local nextOff = P.ClampScroll(cur - (tonumber(delta) or 0) * 16, #POP_ROWS * 16, viewH)
+    S.popOffset = nextOff
+    if self.SetVerticalScroll then pcall(self.SetVerticalScroll, self, nextOff) end
+  end)
+  S.popScroll = popScroll
   S.popRows = {}
   for i = 1, #POP_ROWS do
     local key, label = POP_ROWS[i][1], POP_ROWS[i][2]
-    local b = CreateFrame("Button", nil, S.popFrame)
+    local b = CreateFrame("Button", nil, popChild)
     b:SetSize(264, 16)
-    b:SetPoint("TOPLEFT", 8, -24 - (i - 1) * 16)
+    b:SetPoint("TOPLEFT", 4, -((i - 1) * 16))
     local fs = b:CreateFontString(nil, "OVERLAY")
     font(fs, "GameFontHighlightSmall")
     fs:SetPoint("LEFT", 36, 0)
@@ -929,24 +1058,85 @@ local function buildPanel(win)
     S.popRows[i] = b
   end
   S.popFrame:Hide()
-
-  S.ev = CreateFrame("Frame")
-  S.ev:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_ENABLED" and S.retryFn then
-      local fn = S.retryFn
-      S.retryFn = nil
-      S.ev:UnregisterEvent("PLAYER_REGEN_ENABLED")
-      fn()
-    end
-  end)
   S.built = true
 end
 
+local function onRegen(_, event)
+  if event == "PLAYER_REGEN_ENABLED" and S.retryFn then
+    local fn = S.retryFn
+    S.retryFn = nil
+    if S.ev and S.ev.UnregisterEvent then S.ev:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+    fn()
+  end
+end
+
+-- The combat retry frame exists before the panel is built, including the
+-- first time the tab is opened while in combat.
+local function ensureEventFrame()
+  if S.ev then return S.ev end
+  if type(CreateFrame) == "function" then
+    S.ev = CreateFrame("Frame")
+    S.ev:SetScript("OnEvent", onRegen)
+  else
+    S.ev = {
+      RegisterEvent = function(self, event)
+        self.registered = event
+        return true
+      end,
+      UnregisterEvent = function(self)
+        self.registered = nil
+      end,
+      SetScript = function(self, _, fn)
+        self.handler = fn
+      end,
+    }
+    S.ev:SetScript("OnEvent", onRegen)
+  end
+  return S.ev
+end
+
+function ns.PvP_WheelList(delta)
+  S.offset = P.ClampOffset((S.offset or 0) - (tonumber(delta) or 0), S.lineCount or 0, ROW_N)
+  if S.scroll and S.scroll.SetVerticalScroll then
+    pcall(S.scroll.SetVerticalScroll, S.scroll, 0)
+  end
+  paint()
+  return S.offset
+end
+
+function ns.PvP_WheelGrid(delta)
+  local viewH = 230
+  if S.gridScroll and S.gridScroll.GetHeight then
+    local ok, h = pcall(S.gridScroll.GetHeight, S.gridScroll)
+    if ok and tonumber(h) and tonumber(h) > 0 then viewH = tonumber(h) end
+  end
+  local cur = S.gridOffset or 0
+  if S.gridScroll and S.gridScroll.GetVerticalScroll then
+    local ok, v = pcall(S.gridScroll.GetVerticalScroll, S.gridScroll)
+    if ok and tonumber(v) then cur = tonumber(v) end
+  end
+  local nextOff = P.ClampScroll(cur - (tonumber(delta) or 0) * 48, P.GRID_H, viewH)
+  S.gridOffset = nextOff
+  if S.gridScroll and S.gridScroll.SetVerticalScroll then
+    pcall(S.gridScroll.SetVerticalScroll, S.gridScroll, nextOff)
+  end
+  if S.gridBar and S.gridBar.SetValue then
+    S.barLock = true
+    local _, maxOff = P.ClampScroll(0, P.GRID_H, viewH)
+    pcall(S.gridBar.SetMinMaxValues, S.gridBar, 0, maxOff)
+    pcall(S.gridBar.SetValue, S.gridBar, nextOff)
+    S.barLock = false
+  end
+  return nextOff
+end
+
 local function tryLoad()
+  ensureEventFrame()
   if P.Load() then return true end
   say(P.LoadError() or "PvP data could not load.")
   P.ArmCombatRetry(function(event, fn)
-    if not S.ev then return false end
+    ensureEventFrame()
+    if not S.ev or not S.ev.RegisterEvent then return false end
     S.retryFn = fn
     S.ev:RegisterEvent(event)
     return true
@@ -974,19 +1164,27 @@ function ns.PvP_SetShown(want)
     say(P.HiddenReason(root()) or "The PvP tab is hidden.")
     want = false
   end
-  if want == S.shown then
+  if want == S.shown and (not want or panel) then
     if want and api and api.layout then api.layout() end
     return
   end
   if want and not tryLoad() then return end
-  S.shown = want
   if want then
+    if not (api and api.win) then
+      if ns.Notes_ShowWindow then ns.Notes_ShowWindow("pvp") end
+    end
+    if not (api and api.win) then
+      return
+    end
     if ns.Views_HideOthers then ns.Views_HideOthers("PvP") end
-    if api and api.win and not S.built then buildPanel(api.win) end
+    if not S.built then buildPanel(api.win) end
+    if not panel then return end
     ensureClass()
     if not viewOn(S.view) then S.view = firstView() or "gear" end
-    if panel then panel:Show() end
+    panel:Show()
+    S.shown = true
   else
+    S.shown = false
     if panel then panel:Hide() end
     if S.popFrame then S.popFrame:Hide() end
     S.pop = false
@@ -1017,6 +1215,9 @@ function ns.PvP_Open()
     say(P.HiddenReason(root()) or "The PvP tab is hidden.")
     return
   end
+  if not (api and api.win) and ns.Notes_ShowWindow then
+    ns.Notes_ShowWindow("pvp")
+  end
   if api and api.open then api.open() end
   ns.PvP_SetShown(true)
 end
@@ -1034,7 +1235,11 @@ function ns.PvP_Slash(rest)
   end
   if a == "on" or a == "off" then
     P.Set(root(), "tab", a == "on")
-    say(a == "on" and "PvP tab on." or (P.HiddenReason(root()) or "PvP tab off."))
+    if not P.TabVisible(root()) then
+      say(P.HiddenReason(root()) or "The PvP tab is hidden.")
+    else
+      say(a == "on" and "PvP tab on." or "PvP tab off.")
+    end
     if api and api.layout then api.layout() end
     if a == "off" and S.shown then ns.PvP_SetShown(false) end
     return
@@ -1105,6 +1310,22 @@ function ns.PvP_CreateTab(win, helpers)
     host.paintPvpTab(false)
   end
   return tab
+end
+
+ns.PvP_State = S
+function ns.PvP_ResetUI()
+  S.shown = false
+  S.built = false
+  S.ev = nil
+  S.offset = 0
+  S.gridOffset = 0
+  S.lineCount = 0
+  S.search = nil
+  S.scroll = nil
+  S.gridScroll = nil
+  S.rows = {}
+  api = nil
+  panel = nil
 end
 
 -- Kit hooks.

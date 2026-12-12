@@ -3475,6 +3475,10 @@ showWindow = function(sessionsView)
   -- out of. Focus only from a click in the box (OnMouseDown / OnMouseUp).
 end
 
+ns.Notes_ShowWindow = function(which)
+  showWindow(which)
+end
+
 hideWindow = function()
   if ns.Calc_ClearFocus then ns.Calc_ClearFocus() end
   if S.win then S.win:Hide() end
@@ -4307,7 +4311,9 @@ local function slash(msg)
     -- 0.7.0: Tier tab (Tier.lua)
     if ns.Tier_Open then ns.Tier_Open() end
   elseif cmd == "pvp" then
-    -- 0.15.0: PvP tab. A hidden tab prints where to turn it on and does not open.
+    -- 0.15.0: PvP tab. Build the Notes window first so the tab has a panel.
+    -- A hidden tab prints where to turn it on and does not open.
+    if not S.win then showWindow("pvp") end
     if ns.PvP_Slash then ns.PvP_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
   elseif cmd == "split" then
     -- 0.5.0: map / notes divider (MapSplit.lua). reset = default split; keep = save the split shown now.

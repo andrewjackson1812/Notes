@@ -205,6 +205,12 @@ end
 
 function P.RetryArmed() return retryArmed == true end
 
+-- Test hook: drop a loaded table so a later Load has to call LoadAddOn again.
+function P.Reset()
+  db, loadErr = nil, nil
+  retryArmed = false
+end
+
 -- SavedVariables. Missing keys become defaults. A saved false stays false.
 -- Older saves with no pvpToggles table gain the defaults and nothing else moves.
 function P.Normalize(root)
@@ -440,6 +446,22 @@ function P.PlayerClass()
   return nil
 end
 
+-- A nil API value is "empty". A secret, or a comparison that throws, is "secret".
+-- The check itself stays inside pcall so a secret is never touched outside it.
+local function valueKind(v)
+  local ok, kind, out = pcall(function()
+    if v == nil then return "empty", nil end
+    local sec = rawget(_G, "issecretvalue")
+    if type(sec) == "function" then
+      local oks, s = pcall(sec, v)
+      if not oks or s == true then return "secret", nil end
+    end
+    return "ok", v
+  end)
+  if not ok then return "secret", nil end
+  return kind, out
+end
+
 -- Live talents for Compare. GetTalentInfo is not verified on Forever 16001.
 -- A throw, a secret, or a non-string name stops the read. Returns name -> rank.
 function P.ReadTalents()
@@ -450,15 +472,14 @@ function P.ReadTalents()
     for index = 1, 40 do
       local ok, name, _, _, _, rank = pcall(fn, tab, index)
       if not ok then return nil, "Talent read failed." end
-      local rawName, rawRank = name, rank
-      name = plain(name)
-      rank = tonumber(plain(rank))
-      -- A secret value is not "no more talents". Fail closed.
-      if rawName ~= nil and name == nil then return nil, "Talent name was not readable." end
-      if type(name) ~= "string" or name == "" then break end
-      if rawRank ~= nil and rank == nil then return nil, "Talent rank was not a number." end
-      if not rank then return nil, "Talent rank was not a number." end
-      mine[name] = rank
+      local nameKind, plainName = valueKind(name)
+      if nameKind == "secret" then return nil, "Talent name was not readable." end
+      if nameKind == "empty" or type(plainName) ~= "string" or plainName == "" then break end
+      local rankKind, plainRank = valueKind(rank)
+      if rankKind == "secret" then return nil, "Talent rank was not a number." end
+      plainRank = tonumber(plainRank)
+      if not plainRank then return nil, "Talent rank was not a number." end
+      mine[plainName] = plainRank
     end
   end
   return mine
@@ -560,6 +581,96 @@ function P.Item(id)
   return db.items[tonumber(id)]
 end
 
+-- List and grid scroll. The pooled list keeps visible row i at the top of the
+-- viewport; the data row is i + offset. The talent grid scrolls by pixels.
+P.LIST_VISIBLE = 18
+P.GRID_H = 352
+
+function P.ClampOffset(offset, total, visible)
+  offset = tonumber(offset) or 0
+  total = tonumber(total) or 0
+  visible = tonumber(visible) or 0
+  if visible < 0 then visible = 0 end
+  local maxOff = total - visible
+  if maxOff < 0 then maxOff = 0 end
+  if offset < 0 then offset = 0 end
+  if offset > maxOff then offset = maxOff end
+  return offset, maxOff
+end
+
+function P.ListRowTop(index, rowH)
+  index = tonumber(index) or 1
+  rowH = tonumber(rowH) or 0
+  return -((index - 1) * rowH)
+end
+
+function P.ListDataIndex(index, offset)
+  return (tonumber(index) or 1) + (tonumber(offset) or 0)
+end
+
+function P.ClampScroll(offset, contentH, viewH)
+  offset = tonumber(offset) or 0
+  contentH = tonumber(contentH) or 0
+  viewH = tonumber(viewH) or 0
+  local maxOff = contentH - viewH
+  if maxOff < 0 then maxOff = 0 end
+  if offset < 0 then offset = 0 end
+  if offset > maxOff then offset = maxOff end
+  return offset, maxOff
+end
+
+-- Split a BiS source line into where it comes from and what it costs.
+-- Rank, Honor, marks, and tickets are the cost. The rest is the source.
+function P.BisLineText(source, showSource, showCost)
+  source = type(source) == "string" and source or ""
+  local cost, kept = {}, {}
+  local function take(sentence)
+    if sentence == nil or sentence == "" then return end
+    local isCost = sentence:find("[Hh]onor") or sentence:find("[Mm]ark")
+      or sentence:find("[Rr]ank") or sentence:find("[Tt]icket")
+    if isCost then cost[#cost + 1] = sentence
+    else kept[#kept + 1] = sentence end
+  end
+  local body = source:gsub("%s*%(([^)]*)%)", function(inner)
+    take(inner)
+    return ""
+  end)
+  for sentence in (body .. ". "):gmatch("(.-)%.%s+") do
+    take(sentence)
+  end
+  local parts = {}
+  if showSource then
+    for i = 1, #kept do parts[#parts + 1] = kept[i] end
+  end
+  if showCost then
+    for i = 1, #cost do parts[#parts + 1] = cost[i] end
+  end
+  return table.concat(parts, ". ")
+end
+
+local GEAR_KIND_ORDER = {
+  blue = 1, seal = 2, epic = 3, r14cost = 4, r14 = 5,
+  reward = 6, consumable = 7, rep = 8, world = 9,
+}
+
+function P.GearSort(rows)
+  table.sort(rows, function(a, b)
+    local ka = GEAR_KIND_ORDER[a.kind] or 50
+    local kb = GEAR_KIND_ORDER[b.kind] or 50
+    if ka ~= kb then return ka < kb end
+    local ra, rb = tonumber(a.rank) or 0, tonumber(b.rank) or 0
+    if ra ~= rb then return ra < rb end
+    local ha, hb = tonumber(a.honor) or 0, tonumber(b.honor) or 0
+    if ha ~= hb then return ha < hb end
+    local ia, ib = tonumber(a.id) or 0, tonumber(b.id) or 0
+    if ia ~= ib then return ia < ib end
+    local na, nb = a.name or "", b.name or ""
+    if na ~= nb then return na < nb end
+    return (a.slot or "") < (b.slot or "")
+  end)
+  return rows
+end
+
 -- Built-in cost and vendor rows, plus every verified item in db.items.
 function P.GearRows(root, playerSide, playerCls)
   if not db then return {} end
@@ -641,7 +752,7 @@ function P.GearRows(root, playerSide, playerCls)
   for i = 1, #(db.extra or {}) do
     add(db.extra[i])
   end
-  return rows
+  return P.GearSort(rows)
 end
 
 function P.BisRows(cls, spec, which)

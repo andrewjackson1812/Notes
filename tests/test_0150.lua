@@ -262,6 +262,165 @@ for i = 1, #files do
   end
 end
 
+-- Scroll math: pooled rows stay at the top of the viewport. The grid clamps.
+local off, maxOff = P.ClampOffset(5, 40, P.LIST_VISIBLE)
+check("list offset kept", off == 5 and maxOff == 40 - P.LIST_VISIBLE)
+check("list row 1 at top", P.ListRowTop(1, 34) == 0)
+check("list row 2 under row 1", P.ListRowTop(2, 34) == -34)
+check("list data index", P.ListDataIndex(1, off) == 6)
+local clamped = P.ClampOffset(100, 40, P.LIST_VISIBLE)
+check("list offset clamps high", clamped == 40 - P.LIST_VISIBLE)
+check("list offset clamps low", P.ClampOffset(-3, 40, 18) == 0)
+check("list offset empty", P.ClampOffset(4, 3, 18) == 0)
+local gOff, gMax = P.ClampScroll(500, P.GRID_H, 230)
+check("grid scroll clamps", gOff == P.GRID_H - 230 and gMax == P.GRID_H - 230)
+check("grid scroll low", P.ClampScroll(-10, P.GRID_H, 230) == 0)
+check("grid fits", P.ClampScroll(20, 100, 230) == 0)
+
+-- BiS cost is separate from the source line.
+local sample = "Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)"
+local srcOnly = P.BisLineText(sample, true, false)
+local costOnly = P.BisLineText(sample, false, true)
+check("bis source hides rank", srcOnly:find("rank", 1, true) == nil and srcOnly:find("Premier", 1, true) ~= nil)
+check("bis cost keeps rank", costOnly:find("rank", 1, true) ~= nil and costOnly:find("Premier", 1, true) == nil)
+
+-- Gear rows stay in kind order across two reads.
+local orderRoot = {}
+P.Normalize(orderRoot)
+local gearA = P.GearRows(orderRoot, "A", nil)
+local gearB = P.GearRows(orderRoot, "A", nil)
+local gearSame = #gearA == #gearB
+local kindRank = { blue = 1, seal = 2, epic = 3, r14cost = 4, r14 = 5, reward = 6, consumable = 7, rep = 8, world = 9 }
+local prevKind = 0
+local kindOk = true
+for i = 1, #gearA do
+  if gearA[i].id ~= gearB[i].id or gearA[i].name ~= gearB[i].name or gearA[i].kind ~= gearB[i].kind then
+    gearSame = false
+  end
+  local kr = kindRank[gearA[i].kind] or 50
+  if kr < prevKind then kindOk = false end
+  prevKind = kr
+end
+check("gear order stable", gearSame and #gearA > 0)
+check("gear kinds grouped", kindOk)
+
+-- Horde chain legs and leather boots do not reuse an Alliance id.
+local function scanBis(pred)
+  local hits = 0
+  for i = 1, #db.specs do
+    local s = db.specs[i]
+    for _, which in ipairs({ "endgame", "prebis" }) do
+      local rows = P.BisRows(s.cls, s.key, which)
+      for r = 1, #rows do
+        if pred(rows[r]) then hits = hits + 1 end
+      end
+    end
+  end
+  return hits
+end
+check("outrider legs unverified", scanBis(function(row)
+  return row.hname == "Outrider's Chain Leggings" and row.h ~= nil
+end) == 0)
+check("sentinel legs kept", scanBis(function(row)
+  return row.aname == "Sentinel's Chain Leggings" and row.a == 22748
+end) > 0)
+check("defiler boots unverified", scanBis(function(row)
+  return row.hname == "Defiler's Leather Boots" and row.hIds ~= nil
+end) == 0)
+check("highlander boot ids stay alliance", scanBis(function(row)
+  return row.aname == "Highlander's Leather Boots" and type(row.aIds) == "table" and row.aIds[1] == 20112
+end) > 0)
+
+here("ForeverPriceNotes/PvP.lua")("ForeverPriceNotes", ns)
+
+-- First open in combat, before the panel exists, still arms the retry.
+P.Reset()
+_G.ForeverPriceNotes_PvPDB = nil
+if ns.PvP_ResetUI then ns.PvP_ResetUI() end
+combat("on")
+local made = {}
+local function fakeFrame()
+  local f = { events = {}, scripts = {}, text = "", vscroll = 0 }
+  function f:RegisterEvent(event) self.events[event] = true return true end
+  function f:UnregisterEvent(event) self.events[event] = nil end
+  function f:SetScript(name, fn) self.scripts[name] = fn end
+  function f:GetScript(name) return self.scripts[name] end
+  function f:SetText(text) self.text = text end
+  function f:GetText() return self.text or "" end
+  function f:SetVerticalScroll(v) self.vscroll = v end
+  function f:GetVerticalScroll() return self.vscroll or 0 end
+  function f:GetHeight() return 230 end
+  function f:IsShown() return true end
+  function f:CreateTexture() return fakeFrame() end
+  function f:CreateFontString() return fakeFrame() end
+  return setmetatable(f, {
+    __index = function(self, key)
+      return function() return self end
+    end,
+  })
+end
+_G.CreateFrame = function()
+  local f = fakeFrame()
+  made[#made + 1] = f
+  return f
+end
+local beforeCombatLoad = loads
+check("first combat open returns", ns.PvP_SetShown(true) == nil)
+check("first combat open stays hidden", ns.PvP_IsShown() == false)
+check("first combat open skips panel", ns.PvP_State.built ~= true)
+check("first combat open arms regen", ns.PvP_State.ev and ns.PvP_State.ev.events and ns.PvP_State.ev.events.PLAYER_REGEN_ENABLED == true)
+check("first combat open does not load", loads == beforeCombatLoad)
+combat("off")
+_G.ForeverPriceNotes_PvPDB = data
+local handler = ns.PvP_State.ev.scripts.OnEvent
+handler(ns.PvP_State.ev, "PLAYER_REGEN_ENABLED")
+check("regen retry loaded", P.IsLoaded() == true)
+check("regen retry still needs a window", ns.PvP_IsShown() == false)
+
+-- /pnotes pvp before the Notes window exists builds it, then works again.
+ns.PvP_ResetUI()
+_G.ForeverPriceNotesDB = {}
+P.Normalize(_G.ForeverPriceNotesDB)
+local opens = 0
+local said = {}
+ns.Notes_ShowWindow = function()
+  opens = opens + 1
+  local win = _G.CreateFrame()
+  function win:IsShown() return true end
+  ns.PvP_Build(win, {
+    getDB = function() return _G.ForeverPriceNotesDB end,
+    layout = function() end,
+    say = function(msg) said[#said + 1] = msg end,
+    open = function() opens = opens + 1 end,
+  })
+end
+ns.PvP_Open()
+check("first slash builds the window", opens >= 1 and ns.PvP_IsShown() == true and ns.PvP_State.built == true)
+ns.PvP_Open()
+check("second slash stays open", ns.PvP_IsShown() == true and ns.PvP_State.built == true)
+
+P.Set(_G.ForeverPriceNotesDB, "gearSearch", "magus")
+ns.PvP_SyncSearch()
+check("search box matches save", ns.PvP_State.search and ns.PvP_State.search:GetText() == "magus")
+
+P.Set(_G.ForeverPriceNotesDB, "viewGear", false)
+P.Set(_G.ForeverPriceNotesDB, "viewBis", false)
+P.Set(_G.ForeverPriceNotesDB, "viewTalents", false)
+P.Set(_G.ForeverPriceNotesDB, "viewRanks", false)
+P.Set(_G.ForeverPriceNotesDB, "tab", false)
+said = {}
+ns.PvP_Slash("on")
+local joined = table.concat(said, " ")
+check("pvp on with views off", joined:find("Gear", 1, true) ~= nil and P.TabVisible(_G.ForeverPriceNotesDB) == false)
+
+-- Grid wheel uses the same clamp and SetVerticalScroll.
+ns.PvP_State.gridScroll = _G.CreateFrame()
+ns.PvP_State.gridOffset = 0
+local scrolled = ns.PvP_WheelGrid(-4)
+check("grid wheel scrolls", scrolled == P.ClampScroll(4 * 48, P.GRID_H, 230) and ns.PvP_State.gridScroll.vscroll == scrolled)
+local topped = ns.PvP_WheelGrid(100)
+check("grid wheel stops at top", topped == 0)
+
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))
   os.exit(1)

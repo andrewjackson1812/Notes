@@ -1,0 +1,9 @@
+## Interface: 16001
+## Title: Notes - PvP DB
+## Notes: Load-on-demand PvP gear, best in slot, talent grids, and ranks for Notes. Read 2026-12-12 from Wowhead Forever.
+## Author: Tim
+## Version: 0.15.0
+## Dependencies: ForeverPriceNotes
+## LoadOnDemand: 1
+
+PvPDB.lua

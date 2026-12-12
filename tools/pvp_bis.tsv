@@ -1,0 +1,493 @@
+# spec, list, slot, alliance, horde, source. Horde '-' means the same item. Read 2026-12-12 from foreverbattlegrounds.com via the 0.15.0 spec. Ids are resolved at build time and never guessed.
+DRUID:balance	endgame	Head Leather	Premier Field Marshal's Lunarhide Helmet	Premier Warlord's Wyrmhide Helmet	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+DRUID:balance	endgame	Neck	Orb of the Darkmoon	-	Quest: 1200 Tickets - Orb of the Darkmoon. Classic data.
+DRUID:balance	endgame	Shoulder Leather	Premier Marshal's Lunarhide Spaulders	Premier General's Wyrmhide Epaulets	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+DRUID:balance	endgame	Back	Cloak of Earth and Sky	-	Tailoring, or the Auction House
+DRUID:balance	endgame	Chest Leather	Premier Field Marshal's Lunarhide Breastplate	Premier Warlord's Wyrmhide Hauberk	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+DRUID:balance	endgame	Wrist Cloth	Rockfury Bracers	-	Quest: Stalwart's Battlegear, Silithus. Classic data.
+DRUID:balance	endgame	Hands Leather	Premier Lieutenant Commander's Lunarhide Gauntlets	Premier Champion's Wyrmhide Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+DRUID:balance	endgame	Waist Cloth	Belt of the Archmage	-	Tailoring, or the Auction House
+DRUID:balance	endgame	Legs Leather	Premier Marshal's Lunarhide Legguards	Premier General's Wyrmhide Leggings	Blue Premier piece plus the Emboldened Seal for this slot (legs, rank 12)
+DRUID:balance	endgame	Feet Cloth	Highlander's Cloth Boots	Defiler's Cloth Boots	League of Arathor Revered / Defilers Revered. Classic data.
+DRUID:balance	endgame	Finger	Don Julio's Band	Don Mauricio's Band of Domination	Stormpike Guard Exalted. Horde: Darkmaster Gandling, Scholomance. Classic data.
+DRUID:balance	endgame	Finger	Don Mauricio's Band of Domination	Darkmoon Ring	Darkmaster Gandling, Scholomance. Horde: Lhara. Classic data. Darkmoon Ring id was not verified.
+DRUID:balance	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+DRUID:balance	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+DRUID:balance	endgame	Main Hand Dagger	Blade of Eternal Darkness	-	Princess Theradras, Maraudon. Classic data.
+DRUID:balance	endgame	Off Hand	Premier Grand Marshal's Tome of Power	Premier High Warlord's Tome of Destruction	PvP rank 14, 10,500 Honor and 10 Darkspear Islands marks
+DRUID:feral-tank	endgame	Head Leather	Premier Field Marshal's Beasthide Helmet	Premier Warlord's Dragonhide Helmet	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+DRUID:feral-tank	endgame	Neck	Amulet of the Darkmoon	-	Quest: 1200 Tickets - Amulet of the Darkmoon. Classic data.
+DRUID:feral-tank	endgame	Shoulder Leather	Premier Marshal's Beasthide Spaulders	Premier General's Dragonhide Epaulets	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+DRUID:feral-tank	endgame	Back	Shifting Cloak	-	Leatherworking, or the Auction House
+DRUID:feral-tank	endgame	Chest Leather	Breastplate of Bloodthirst	-	Quest: Breastplate of Bloodthirst, Winterspring. Classic data. Item id was not verified.
+DRUID:feral-tank	endgame	Wrist Leather	Premier Knight-Captain's Beasthide Bracers	Premier Legionnaire's Dragonhide Bracers	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+DRUID:feral-tank	endgame	Hands Leather	Premier Lieutenant Commander's Beasthide Gauntlets	Premier Champion's Dragonhide Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+DRUID:feral-tank	endgame	Waist Leather	Premier Knight-Captain's Beasthide Waistguard	Premier Legionnaire's Dragonhide Belt	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+DRUID:feral-tank	endgame	Legs Leather	Premier Marshal's Beasthide Legguards	Premier General's Dragonhide Leggings	Blue Premier piece plus the Emboldened Seal for this slot (legs, rank 12)
+DRUID:feral-tank	endgame	Feet Leather	Highlander's Leather Boots	Defiler's Leather Boots	League of Arathor Revered / Defilers Revered. Classic data.
+DRUID:feral-tank	endgame	Finger	Darkmoon Ring	-	Sold by Lhara. Classic data. Item id was not verified.
+DRUID:feral-tank	endgame	Finger	Ring of Saviors	-	Drops in Sunken Temple. Classic data. Item id was not verified.
+DRUID:feral-tank	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+DRUID:feral-tank	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+DRUID:feral-tank	endgame	Two-Hand Mace	Premier Grand Marshal's Battle Hammer	Premier High Warlord's Pulverizer	PvP rank 14, 22,500 Honor and 20 Alterac Valley marks
+DRUID:feral	endgame	Head Leather	Outlaw's Collar	-	Leatherworking, or the Auction House
+DRUID:feral	endgame	Neck	Amulet of the Darkmoon	-	Quest: 1200 Tickets - Amulet of the Darkmoon. Classic data.
+DRUID:feral	endgame	Shoulder Leather	Theramore Pauldrons	Darkspear Pauldrons	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+DRUID:feral	endgame	Back	Cloak of the Honor Guard	Deathguard's Cloak	League of Arathor Exalted / Defilers Exalted. Classic data.
+DRUID:feral	endgame	Chest Leather	Breastplate of Bloodthirst	-	Quest: Breastplate of Bloodthirst, Winterspring. Classic data. Item id was not verified.
+DRUID:feral	endgame	Wrist Leather	Forest Stalker's Bracers	Premier Legionnaire's Dragonhide Bracers	Silverwing Sentinels Exalted. Horde: Emboldened Wrist Seal, rank 8. Classic data on the Alliance piece.
+DRUID:feral	endgame	Hands Leather	Theramore Gloves	Raider Gloves	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+DRUID:feral	endgame	Waist Leather	Premier Knight-Captain's Beasthide Waistguard	Premier Legionnaire's Dragonhide Belt	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+DRUID:feral	endgame	Legs Leather	Sentinel's Leather Pants	Outrider's Leather Pants	Silverwing Sentinels Exalted / Warsong Outriders Exalted. Classic data.
+DRUID:feral	endgame	Feet Leather	Highlander's Leather Boots	Defiler's Leather Boots	League of Arathor Revered / Defilers Revered. Classic data.
+DRUID:feral	endgame	Finger	Don Julio's Band	Band of Earthen Might	Stormpike Guard Exalted. Horde: Quest Veteran's Battlegear. Classic data.
+DRUID:feral	endgame	Finger	Band of Earthen Might	Myrmidon's Signet	Quest: Veteran's Battlegear. Horde: Blackrock Spire. Classic data.
+DRUID:feral	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+DRUID:feral	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+DRUID:feral	endgame	Two-Hand Mace	Premier Grand Marshal's Battle Hammer	Premier High Warlord's Pulverizer	PvP rank 14, 22,500 Honor and 20 Alterac Valley marks
+DRUID:restoration	endgame	Head Leather	Living Crown	-	Leatherworking, or the Auction House
+DRUID:restoration	endgame	Neck	Animated Chain Necklace	-	Ramstein the Gorger, Stratholme. Classic data.
+DRUID:restoration	endgame	Shoulder Leather	Premier Marshal's Dreamhide Spaulders	Premier General's Kodohide Epaulets	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+DRUID:restoration	endgame	Back	Hide of the Wild	-	Leatherworking, or the Auction House
+DRUID:restoration	endgame	Chest Leather	Premier Field Marshal's Dreamhide Breastplate	Premier Warlord's Kodohide Hauberk	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+DRUID:restoration	endgame	Wrist Leather	Premier Knight-Captain's Dreamhide Bracers	Premier Legionnaire's Kodohide Bracers	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+DRUID:restoration	endgame	Hands Leather	Premier Lieutenant Commander's Dreamhide Gauntlets	Premier Champion's Kodohide Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+DRUID:restoration	endgame	Waist Leather	Sash of Mercy	-	Drops in Scholomance. Classic data.
+DRUID:restoration	endgame	Legs Leather	Premier Marshal's Dreamhide Legguards	Premier General's Kodohide Leggings	Blue Premier piece plus the Emboldened Seal for this slot (legs, rank 12)
+DRUID:restoration	endgame	Feet Leather	Premier Knight-Champion's Dreamhide Boots	Premier Centurion's Kodohide Boots	Blue Premier piece plus the Emboldened Seal for this slot (feet, rank 9)
+DRUID:restoration	endgame	Finger	Band of Piety	-	Quest: Superior Armaments of Battle - Friend of the Dawn. Classic data.
+DRUID:restoration	endgame	Finger	Band of Mending	-	Jarien or Sothos. Classic data.
+DRUID:restoration	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+DRUID:restoration	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+DRUID:restoration	endgame	Main Hand Mace	Death Speaker Scepter	-	Death Speaker Jargba, Razorfen Kraul. Classic data.
+DRUID:restoration	endgame	Off Hand	Lei of the Lifegiver	Premier High Warlord's Tome of Mending	Stormpike Guard Exalted. Horde: rank 14, 10,500 Honor and 10 Darkspear Islands marks.
+HUNTER:beast-mastery	endgame	Head Leather	Outlaw's Collar	-	Leatherworking, or the Auction House
+HUNTER:beast-mastery	endgame	Neck	Medallion of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+HUNTER:beast-mastery	endgame	Shoulder Mail	Theramore Epaulets	Darkspear Epaulets	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+HUNTER:beast-mastery	endgame	Back	Cloak of the Honor Guard	Deathguard's Cloak	League of Arathor Exalted / Defilers Exalted. Classic data.
+HUNTER:beast-mastery	endgame	Chest Leather	Dawn Armor	-	Leatherworking, or the Auction House
+HUNTER:beast-mastery	endgame	Wrist Mail	Marksman Bands	-	Drops in Dire Maul. Classic data.
+HUNTER:beast-mastery	endgame	Hands Mail	Premier Lieutenant Commander's Chainmail Grips	Premier Champion's Chain Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+HUNTER:beast-mastery	endgame	Waist Mail	Premier Knight-Captain's Chainmail Girdle	Premier Legionnaire's Chain Girdle	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+HUNTER:beast-mastery	endgame	Legs Mail	Sentinel's Chain Leggings	Outrider's Chain Leggings	Silverwing Sentinels Exalted / Warsong Outriders Exalted. Classic data.
+HUNTER:beast-mastery	endgame	Feet Leather	Highlander's Leather Boots	Defiler's Leather Boots	League of Arathor Revered / Defilers Revered. Classic data.
+HUNTER:beast-mastery	endgame	Finger	Don Julio's Band	Innervating Band	Stormpike Guard Exalted. Horde: Scholomance. Classic data.
+HUNTER:beast-mastery	endgame	Finger	Innervating Band	Darkmoon Ring	Scholomance. Horde: Lhara. Classic data. Darkmoon Ring id was not verified.
+HUNTER:beast-mastery	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+HUNTER:beast-mastery	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+HUNTER:beast-mastery	endgame	Main Hand Sword	Sageblade	-	Blacksmithing, or the Auction House
+HUNTER:beast-mastery	endgame	Off Hand Dagger	Shadowsong's Sorrow	-	Quest: Treasure of the Timeless One, Silithus. Classic data.
+HUNTER:beast-mastery	endgame	Ranged Bow	Premier Grand Marshal's Bullseye	Premier High Warlord's Recurve	PvP rank 14, 12,000 Honor and 10 Darkspear Islands marks
+HUNTER:marksmanship	endgame	Head Leather	Outlaw's Collar	-	Leatherworking, or the Auction House
+HUNTER:marksmanship	endgame	Neck	Medallion of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+HUNTER:marksmanship	endgame	Shoulder Mail	Theramore Epaulets	Darkspear Epaulets	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+HUNTER:marksmanship	endgame	Back	Cloak of the Honor Guard	Deathguard's Cloak	League of Arathor Exalted / Defilers Exalted. Classic data.
+HUNTER:marksmanship	endgame	Chest Leather	Dawn Armor	-	Leatherworking, or the Auction House
+HUNTER:marksmanship	endgame	Wrist Mail	Marksman Bands	-	Drops in Dire Maul. Classic data.
+HUNTER:marksmanship	endgame	Hands Mail	Premier Lieutenant Commander's Chainmail Grips	Premier Champion's Chain Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+HUNTER:marksmanship	endgame	Waist Mail	Premier Knight-Captain's Chainmail Girdle	Premier Legionnaire's Chain Girdle	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+HUNTER:marksmanship	endgame	Legs Mail	Sentinel's Chain Leggings	Outrider's Chain Leggings	Silverwing Sentinels Exalted / Warsong Outriders Exalted. Classic data.
+HUNTER:marksmanship	endgame	Feet Leather	Highlander's Leather Boots	Defiler's Leather Boots	League of Arathor Revered / Defilers Revered. Classic data.
+HUNTER:marksmanship	endgame	Finger	Don Julio's Band	Darkmoon Ring	Stormpike Guard Exalted. Horde: Lhara. Classic data. Darkmoon Ring id was not verified.
+HUNTER:marksmanship	endgame	Finger	Darkmoon Ring	Innervating Band	Lhara. Horde: Scholomance. Classic data. Darkmoon Ring id was not verified.
+HUNTER:marksmanship	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+HUNTER:marksmanship	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+HUNTER:marksmanship	endgame	Two-Hand Polearm	Legionite Glaive	-	Blacksmithing
+HUNTER:marksmanship	endgame	Ranged Bow	Premier Grand Marshal's Bullseye	Premier High Warlord's Recurve	PvP rank 14, 12,000 Honor and 10 Darkspear Islands marks
+HUNTER:survival	endgame	Head Leather	Outlaw's Collar	-	Leatherworking, or the Auction House
+HUNTER:survival	endgame	Neck	Medallion of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+HUNTER:survival	endgame	Shoulder Mail	Theramore Epaulets	Darkspear Epaulets	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+HUNTER:survival	endgame	Back	Cloak of the Honor Guard	Deathguard's Cloak	League of Arathor Exalted / Defilers Exalted. Classic data.
+HUNTER:survival	endgame	Chest Mail	Premier Field Marshal's Chainmail Breastplate	Premier Warlord's Chain Chestpiece	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+HUNTER:survival	endgame	Wrist Leather	Forest Stalker's Bracers	Marksman Bands	Silverwing Sentinels Exalted. Horde: Dire Maul. Classic data.
+HUNTER:survival	endgame	Hands Mail	Premier Lieutenant Commander's Chainmail Grips	Premier Champion's Chain Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+HUNTER:survival	endgame	Waist Mail	Premier Knight-Captain's Chainmail Girdle	Premier Legionnaire's Chain Girdle	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+HUNTER:survival	endgame	Legs Mail	Sentinel's Chain Leggings	Outrider's Chain Leggings	Silverwing Sentinels Exalted / Warsong Outriders Exalted. Classic data.
+HUNTER:survival	endgame	Feet Leather	Highlander's Leather Boots	Defiler's Leather Boots	League of Arathor Revered / Defilers Revered. Classic data.
+HUNTER:survival	endgame	Finger	Don Julio's Band	Innervating Band	Stormpike Guard Exalted. Horde: Scholomance. Classic data.
+HUNTER:survival	endgame	Finger	Innervating Band	Darkmoon Ring	Scholomance. Horde: Lhara. Classic data. Darkmoon Ring id was not verified.
+HUNTER:survival	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+HUNTER:survival	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+HUNTER:survival	endgame	Two-Hand Axe	Premier Grand Marshal's Sunderer	Premier High Warlord's Battle Axe	PvP rank 14, 22,500 Honor and 20 Alterac Valley marks
+HUNTER:survival	endgame	Ranged Bow	Premier Grand Marshal's Bullseye	Premier High Warlord's Recurve	PvP rank 14, 12,000 Honor and 10 Darkspear Islands marks
+MAGE:arcane	endgame	Head Cloth	Premier Field Marshal's Silk Coronet	Premier Warlord's Magus Cowl	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+MAGE:arcane	endgame	Neck	Amulet of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+MAGE:arcane	endgame	Shoulder Cloth	Premier Marshal's Silk Spaulders	Premier General's Magus Amice	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+MAGE:arcane	endgame	Back	Fel Cape	-	Tailoring, or the Auction House
+MAGE:arcane	endgame	Chest Cloth	Premier Field Marshal's Silk Vestments	Premier Warlord's Magus Raiment	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+MAGE:arcane	endgame	Wrist Cloth	Rockfury Bracers	-	Quest: Stalwart's Battlegear, Silithus. Classic data.
+MAGE:arcane	endgame	Hands Cloth	Premier Lieutenant Commander's Silk Gloves	Premier Champion's Magus Handguards	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+MAGE:arcane	endgame	Waist Cloth	Belt of the Archmage	-	Tailoring, or the Auction House
+MAGE:arcane	endgame	Legs Cloth	Premier Marshal's Silk Leggings	Premier General's Magus Trousers	Blue Premier piece plus the Emboldened Seal for this slot (legs, rank 12)
+MAGE:arcane	endgame	Feet Cloth	Highlander's Cloth Boots	Defiler's Cloth Boots	League of Arathor Revered / Defilers Revered. Classic data. Item id was not verified.
+MAGE:arcane	endgame	Finger	Don Julio's Band	Don Mauricio's Band of Domination	Classic data. Darkmoon Ring id was not verified when that name is used.
+MAGE:arcane	endgame	Finger	Don Mauricio's Band of Domination	Darkmoon Ring	Classic data. Darkmoon Ring id was not verified when that name is used.
+MAGE:arcane	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+MAGE:arcane	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+MAGE:arcane	endgame	Two-Hand Staff	Elemental Mage Staff	-	Drops in Scholomance. Classic data.
+MAGE:arcane	endgame	Ranged Wand	Ritssyn's Wand of Bad Mojo	-	Baron Rivendare, Stratholme. Classic data.
+MAGE:fire	endgame	Head Cloth	Premier Field Marshal's Silk Coronet	Premier Warlord's Magus Cowl	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+MAGE:fire	endgame	Neck	Amulet of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+MAGE:fire	endgame	Shoulder Cloth	Premier Marshal's Silk Spaulders	Premier General's Magus Amice	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+MAGE:fire	endgame	Back	Fel Cape	-	Tailoring, or the Auction House
+MAGE:fire	endgame	Chest Cloth	Premier Field Marshal's Silk Vestments	Premier Warlord's Magus Raiment	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+MAGE:fire	endgame	Wrist Cloth	Rockfury Bracers	-	Quest: Stalwart's Battlegear, Silithus. Classic data.
+MAGE:fire	endgame	Hands Cloth	Premier Lieutenant Commander's Silk Gloves	Premier Champion's Magus Handguards	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+MAGE:fire	endgame	Waist Cloth	Belt of the Archmage	-	Tailoring, or the Auction House
+MAGE:fire	endgame	Legs Cloth	Premier Marshal's Silk Leggings	Premier General's Magus Trousers	Blue Premier piece plus the Emboldened Seal for this slot (legs, rank 12)
+MAGE:fire	endgame	Feet Cloth	Highlander's Cloth Boots	Defiler's Cloth Boots	League of Arathor Revered / Defilers Revered. Classic data. Item id was not verified.
+MAGE:fire	endgame	Finger	Don Julio's Band	Don Mauricio's Band of Domination	Classic data. Darkmoon Ring id was not verified when that name is used.
+MAGE:fire	endgame	Finger	Don Mauricio's Band of Domination	Darkmoon Ring	Classic data. Darkmoon Ring id was not verified when that name is used.
+MAGE:fire	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+MAGE:fire	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+MAGE:fire	endgame	Two-Hand Staff	Elemental Mage Staff	-	Drops in Scholomance. Classic data.
+MAGE:fire	endgame	Ranged Wand	Ritssyn's Wand of Bad Mojo	-	Baron Rivendare, Stratholme. Classic data.
+MAGE:frost	endgame	Head Cloth	Premier Field Marshal's Silk Coronet	Premier Warlord's Magus Cowl	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+MAGE:frost	endgame	Neck	Amulet of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+MAGE:frost	endgame	Shoulder Cloth	Premier Marshal's Silk Spaulders	Premier General's Magus Amice	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+MAGE:frost	endgame	Back	Fel Cape	-	Tailoring, or the Auction House
+MAGE:frost	endgame	Chest Cloth	Premier Field Marshal's Silk Vestments	Premier Warlord's Magus Raiment	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+MAGE:frost	endgame	Wrist Cloth	Rockfury Bracers	-	Quest: Stalwart's Battlegear, Silithus. Classic data.
+MAGE:frost	endgame	Hands Cloth	Premier Lieutenant Commander's Silk Gloves	Premier Champion's Magus Handguards	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+MAGE:frost	endgame	Waist Cloth	Belt of the Archmage	-	Tailoring, or the Auction House
+MAGE:frost	endgame	Legs Cloth	Premier Marshal's Silk Leggings	Premier General's Magus Trousers	Blue Premier piece plus the Emboldened Seal for this slot (legs, rank 12)
+MAGE:frost	endgame	Feet Cloth	Highlander's Cloth Boots	Defiler's Cloth Boots	League of Arathor Revered / Defilers Revered. Classic data. Item id was not verified.
+MAGE:frost	endgame	Finger	Don Julio's Band	Darkmoon Ring	Classic data. Darkmoon Ring id was not verified when that name is used.
+MAGE:frost	endgame	Finger	Darkmoon Ring	Don Mauricio's Band of Domination	Classic data. Darkmoon Ring id was not verified when that name is used.
+MAGE:frost	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+MAGE:frost	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+MAGE:frost	endgame	Two-Hand Staff	Elemental Mage Staff	-	Drops in Scholomance. Classic data.
+MAGE:frost	endgame	Ranged Wand	Ritssyn's Wand of Bad Mojo	-	Baron Rivendare, Stratholme. Classic data.
+PALADIN:holy	endgame	Head Plate	Premier Field Marshal's Luminous Faceguard	Premier Warlord's Lamellar Faceguard	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+PALADIN:holy	endgame	Neck	Drake Tooth Necklace	-	Quest: The Nightmare Manifests, Moonglade. Classic data.
+PALADIN:holy	endgame	Shoulder Plate	Theramore Mantle	Darkspear Mantle	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+PALADIN:holy	endgame	Back	Hide of the Wild	-	Leatherworking, or the Auction House
+PALADIN:holy	endgame	Chest Plate	Premier Field Marshal's Luminous Chestplate	Premier Warlord's Lamellar Chestplate	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+PALADIN:holy	endgame	Wrist Plate	Premier Knight-Captain's Luminous Armguards	Premier Legionnaire's Lamellar Armguards	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+PALADIN:holy	endgame	Hands Plate	Premier Lieutenant Commander's Luminous Gloves	Premier Champion's Lamellar Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+PALADIN:holy	endgame	Waist Plate	Premier Knight-Captain's Luminous Belt	Premier Legionnaire's Lamellar Belt	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+PALADIN:holy	endgame	Legs Plate	Premier Marshal's Luminous Legplates	Premier General's Lamellar Legplates	Blue Premier piece plus the Emboldened Seal for this slot (legs, rank 12)
+PALADIN:holy	endgame	Feet Plate	Premier Knight-Champion's Luminous Boots	Premier Centurion's Lamellar Boots	Blue Premier piece plus the Emboldened Seal for this slot (feet, rank 9)
+PALADIN:holy	endgame	Finger	Band of Piety	-	Quest: Superior Armaments of Battle - Friend of the Dawn. Classic data.
+PALADIN:holy	endgame	Finger	Fordring's Seal	-	Quest: In Dreams, Western Plaguelands. Classic data.
+PALADIN:holy	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+PALADIN:holy	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+PALADIN:holy	endgame	Main Hand Mace	Death Speaker Scepter	-	Death Speaker Jargba, Razorfen Kraul. Classic data.
+PALADIN:holy	endgame	Shield	Evergreen Shield	-	Blacksmithing, or the Auction House
+PALADIN:protection	endgame	Head Plate	Premier Field Marshal's Chevalier Faceguard	Premier Warlord's Scaled Faceguard	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+PALADIN:protection	endgame	Neck	Lifeblood Amulet	-	Antu'sul, Zul'Farrak. Classic data.
+PALADIN:protection	endgame	Shoulder Plate	Premier Marshal's Chevalier Pauldrons	Premier General's Scaled Pauldrons	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+PALADIN:protection	endgame	Back	Stoneskin Gargoyle Cape	-	Stonespine, Stratholme. Classic data.
+PALADIN:protection	endgame	Chest Plate	Premier Field Marshal's Chevalier Chestplate	Premier Warlord's Scaled Chestplate	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+PALADIN:protection	endgame	Wrist Plate	Premier Knight-Captain's Chevalier Armguards	Premier Legionnaire's Scaled Armguards	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+PALADIN:protection	endgame	Hands Plate	Premier Lieutenant Commander's Chevalier Gloves	Premier Champion's Scaled Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+PALADIN:protection	endgame	Waist Plate	Premier Knight-Captain's Chevalier Belt	Premier Legionnaire's Scaled Belt	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+PALADIN:protection	endgame	Legs Plate	Premier Marshal's Chevalier Legplates	Outrider's Plate Legguards	Emboldened Legs Seal, rank 12. Horde: Warsong Outriders Exalted. Classic data on the Horde legs.
+PALADIN:protection	endgame	Feet Plate	Premier Knight-Champion's Chevalier Boots	Premier Centurion's Scaled Boots	Blue Premier piece plus the Emboldened Seal for this slot (feet, rank 9)
+PALADIN:protection	endgame	Finger	Darkmoon Ring	-	Sold by Lhara. Classic data. Item id was not verified.
+PALADIN:protection	endgame	Finger	Ring of Demonic Potency	-	Alzzin the Wildshaper, Dire Maul. Classic data.
+PALADIN:protection	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+PALADIN:protection	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+PALADIN:protection	endgame	Main Hand Sword	Ravencrest's Legacy	-	Quest: Treasure of the Timeless One, Silithus. Classic data.
+PALADIN:protection	endgame	Shield	Premier Grand Marshal's Barricade	Premier High Warlord's Barricade	PvP rank 14, 10,500 Honor and 10 Darkspear Islands marks
+PALADIN:retribution	endgame	Head Plate	Premier Field Marshal's Chevalier Faceguard	Premier Warlord's Scaled Faceguard	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+PALADIN:retribution	endgame	Neck	Medallion of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+PALADIN:retribution	endgame	Shoulder Plate	Theramore Spaulders	Darkspear Spaulders	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+PALADIN:retribution	endgame	Back	Fel Cape	-	Tailoring, or the Auction House
+PALADIN:retribution	endgame	Chest Plate	Premier Field Marshal's Chevalier Chestplate	Premier Warlord's Scaled Chestplate	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+PALADIN:retribution	endgame	Wrist Plate	Premier Knight-Captain's Chevalier Armguards	Premier Legionnaire's Scaled Armguards	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+PALADIN:retribution	endgame	Hands Plate	Premier Lieutenant Commander's Chevalier Gloves	Premier Champion's Scaled Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+PALADIN:retribution	endgame	Waist Plate	Premier Knight-Captain's Chevalier Belt	Premier Legionnaire's Scaled Belt	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+PALADIN:retribution	endgame	Legs Plate	Premier Marshal's Chevalier Legplates	Outrider's Plate Legguards	Emboldened Legs Seal, rank 12. Horde: Warsong Outriders Exalted. Classic data on the Horde legs.
+PALADIN:retribution	endgame	Feet Plate	Highlander's Plate Greaves	Defiler's Plate Greaves	League of Arathor Revered / Defilers Revered. Classic data. Item id was not verified.
+PALADIN:retribution	endgame	Finger	Don Julio's Band	Band of Earthen Might	Stormpike Guard Exalted. Horde: Quest Veteran's Battlegear. Classic data.
+PALADIN:retribution	endgame	Finger	Band of Earthen Might	Darkmoon Ring	Quest: Veteran's Battlegear. Horde: Lhara. Classic data. Darkmoon Ring id was not verified.
+PALADIN:retribution	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+PALADIN:retribution	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+PALADIN:retribution	endgame	Two-Hand Axe	Premier Grand Marshal's Sunderer	Premier High Warlord's Battle Axe	PvP rank 14, 22,500 Honor and 20 Alterac Valley marks
+PRIEST:discipline	endgame	Head Cloth	Premier Field Marshal's Mooncloth Headdress	Premier Warlord's Silken Cowl	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+PRIEST:discipline	endgame	Neck	Drake Tooth Necklace	-	Classic data.
+PRIEST:discipline	endgame	Shoulder Cloth	Premier Marshal's Mooncloth Mantle	Premier General's Silken Mantle	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+PRIEST:discipline	endgame	Back	Hide of the Wild	-	Leatherworking, or the Auction House
+PRIEST:discipline	endgame	Chest Cloth	Truefaith Vestments	-	Tailoring
+PRIEST:discipline	endgame	Wrist Cloth	Premier Knight-Captain's Mooncloth Bracers	Premier Legionnaire's Silken Bracers	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+PRIEST:discipline	endgame	Hands Cloth	Premier Lieutenant Commander's Mooncloth Gloves	Premier Champion's Silken Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+PRIEST:discipline	endgame	Waist Cloth	Premier Knight-Captain's Mooncloth Sash	Premier Legionnaire's Silken Cinch	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+PRIEST:discipline	endgame	Legs Cloth	Premier Marshal's Mooncloth Pants	Premier General's Silken Leggings	Blue Premier piece plus the Emboldened Seal for this slot (legs, rank 12)
+PRIEST:discipline	endgame	Feet Cloth	Premier Knight-Champion's Mooncloth Sandals	Premier Centurion's Silken Boots	Blue Premier piece plus the Emboldened Seal for this slot (feet, rank 9)
+PRIEST:discipline	endgame	Finger	Band of Piety	-	Quest: Superior Armaments of Battle - Friend of the Dawn. Classic data.
+PRIEST:discipline	endgame	Finger	Fordring's Seal	-	Quest: In Dreams, Western Plaguelands. Classic data.
+PRIEST:discipline	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+PRIEST:discipline	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+PRIEST:discipline	endgame	Main Hand Mace	Death Speaker Scepter	-	Death Speaker Jargba, Razorfen Kraul. Classic data.
+PRIEST:discipline	endgame	Off Hand	Lei of the Lifegiver	Premier High Warlord's Tome of Mending	Stormpike Guard Exalted. Horde: rank 14 tome.
+PRIEST:discipline	endgame	Ranged Wand	Torch of Light	-	Enchanting, or the Auction House
+PRIEST:holy	endgame	Head Cloth	Premier Field Marshal's Mooncloth Headdress	Premier Warlord's Silken Cowl	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+PRIEST:holy	endgame	Neck	Animated Chain Necklace	-	Classic data.
+PRIEST:holy	endgame	Shoulder Cloth	Premier Marshal's Mooncloth Mantle	Premier General's Silken Mantle	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+PRIEST:holy	endgame	Back	Hide of the Wild	-	Leatherworking, or the Auction House
+PRIEST:holy	endgame	Chest Cloth	Truefaith Vestments	-	Tailoring
+PRIEST:holy	endgame	Wrist Cloth	Premier Knight-Captain's Mooncloth Bracers	Premier Legionnaire's Silken Bracers	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+PRIEST:holy	endgame	Hands Cloth	Premier Lieutenant Commander's Mooncloth Gloves	Premier Champion's Silken Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+PRIEST:holy	endgame	Waist Cloth	Premier Knight-Captain's Mooncloth Sash	Premier Legionnaire's Silken Cinch	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+PRIEST:holy	endgame	Legs Cloth	Premier Marshal's Mooncloth Pants	Premier General's Silken Leggings	Blue Premier piece plus the Emboldened Seal for this slot (legs, rank 12)
+PRIEST:holy	endgame	Feet Cloth	Premier Knight-Champion's Mooncloth Sandals	Premier Centurion's Silken Boots	Blue Premier piece plus the Emboldened Seal for this slot (feet, rank 9)
+PRIEST:holy	endgame	Finger	Band of Piety	-	Quest: Superior Armaments of Battle - Friend of the Dawn. Classic data.
+PRIEST:holy	endgame	Finger	Fordring's Seal	-	Quest: In Dreams, Western Plaguelands. Classic data.
+PRIEST:holy	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+PRIEST:holy	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+PRIEST:holy	endgame	Main Hand Mace	Death Speaker Scepter	-	Death Speaker Jargba, Razorfen Kraul. Classic data.
+PRIEST:holy	endgame	Off Hand	Lei of the Lifegiver	Premier High Warlord's Tome of Mending	Stormpike Guard Exalted. Horde: rank 14 tome.
+PRIEST:holy	endgame	Ranged Wand	Torch of Light	-	Enchanting, or the Auction House
+PRIEST:shadow	endgame	Head Cloth	Premier Field Marshal's Voidcloth Headdress	Premier Warlord's Satin Cowl	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+PRIEST:shadow	endgame	Neck	Orb of the Darkmoon	-	Quest: 1200 Tickets - Orb of the Darkmoon. Classic data.
+PRIEST:shadow	endgame	Shoulder Cloth	Premier Marshal's Voidcloth Mantle	Premier General's Satin Mantle	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+PRIEST:shadow	endgame	Back	Fel Cape	-	Tailoring, or the Auction House
+PRIEST:shadow	endgame	Chest Cloth	Premier Field Marshal's Voidcloth Vestments	Premier Warlord's Satin Robes	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+PRIEST:shadow	endgame	Wrist Cloth	Rockfury Bracers	-	Quest: Stalwart's Battlegear, Silithus. Classic data.
+PRIEST:shadow	endgame	Hands Cloth	Premier Lieutenant Commander's Voidcloth Gloves	Premier Champion's Satin Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+PRIEST:shadow	endgame	Waist Cloth	Belt of the Archmage	-	Tailoring, or the Auction House
+PRIEST:shadow	endgame	Legs Cloth	Premier Marshal's Voidcloth Pants	Premier General's Satin Leggings	Blue Premier piece plus the Emboldened Seal for this slot (legs, rank 12)
+PRIEST:shadow	endgame	Feet Cloth	Highlander's Cloth Boots	Defiler's Cloth Boots	League of Arathor Revered / Defilers Revered. Classic data. Item id was not verified.
+PRIEST:shadow	endgame	Finger	Darkmoon Ring	-	Sold by Lhara. Classic data. Item id was not verified.
+PRIEST:shadow	endgame	Finger	Ring of Saviors	-	Drops in Sunken Temple. Classic data. Item id was not verified.
+PRIEST:shadow	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+PRIEST:shadow	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+PRIEST:shadow	endgame	Main Hand Dagger	Blade of the New Moon	-	Immol'thar, Dire Maul. Classic data.
+PRIEST:shadow	endgame	Off Hand	Tome of Shadow Force	Premier High Warlord's Tome of Destruction	Stormpike Guard Exalted. Horde: rank 14 tome.
+PRIEST:shadow	endgame	Ranged Wand	Ritssyn's Wand of Bad Mojo	-	Baron Rivendare, Stratholme. Classic data.
+WARLOCK:affliction	endgame	Head Cloth	Premier Field Marshal's Dreadweave Coronal	Premier Warlord's Felweave Hood	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+WARLOCK:affliction	endgame	Neck	Orb of the Darkmoon	-	Quest: 1200 Tickets - Orb of the Darkmoon. Classic data.
+WARLOCK:affliction	endgame	Shoulder Cloth	Premier Marshal's Dreadweave Shoulders	Premier General's Felweave Mantle	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+WARLOCK:affliction	endgame	Back	Fel Cape	-	Tailoring, or the Auction House
+WARLOCK:affliction	endgame	Chest Cloth	Premier Field Marshal's Dreadweave Robe	Premier Warlord's Felweave Robe	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+WARLOCK:affliction	endgame	Wrist Cloth	Rockfury Bracers	-	Quest: Stalwart's Battlegear, Silithus. Classic data.
+WARLOCK:affliction	endgame	Hands Cloth	Premier Lieutenant Commander's Dreadweave Gloves	Premier Champion's Felweave Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+WARLOCK:affliction	endgame	Waist Cloth	Premier Knight-Captain's Dreadweave Sash	Premier Legionnaire's Felweave Belt	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+WARLOCK:affliction	endgame	Legs Cloth	Premier Marshal's Dreadweave Leggings	Outrider's Silk Leggings	Emboldened Legs Seal, rank 12. Horde: Warsong Outriders Exalted. Classic data on the Horde legs.
+WARLOCK:affliction	endgame	Feet Cloth	Highlander's Cloth Boots	Defiler's Cloth Boots	League of Arathor Revered / Defilers Revered. Classic data. Item id was not verified.
+WARLOCK:affliction	endgame	Finger	Darkmoon Ring	-	Classic data. Darkmoon Ring id was not verified when that name is used.
+WARLOCK:affliction	endgame	Finger	Ring of Saviors	-	Classic data. Darkmoon Ring id was not verified when that name is used.
+WARLOCK:affliction	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+WARLOCK:affliction	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+WARLOCK:affliction	endgame	Main Hand Dagger	Blade of the New Moon	-	Immol'thar, Dire Maul. Classic data.
+WARLOCK:affliction	endgame	Off Hand	Tome of Sacrifice	-	Quest: Suppression. Classic data.
+WARLOCK:affliction	endgame	Ranged Wand	Ritssyn's Wand of Bad Mojo	-	Baron Rivendare, Stratholme. Classic data.
+WARLOCK:demonology	endgame	Head Cloth	Premier Field Marshal's Dreadweave Coronal	Premier Warlord's Felweave Hood	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+WARLOCK:demonology	endgame	Neck	Orb of the Darkmoon	-	Quest: 1200 Tickets - Orb of the Darkmoon. Classic data.
+WARLOCK:demonology	endgame	Shoulder Cloth	Premier Marshal's Dreadweave Shoulders	Premier General's Felweave Mantle	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+WARLOCK:demonology	endgame	Back	Fel Cape	-	Tailoring, or the Auction House
+WARLOCK:demonology	endgame	Chest Cloth	Premier Field Marshal's Dreadweave Robe	Premier Warlord's Felweave Robe	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+WARLOCK:demonology	endgame	Wrist Cloth	Rockfury Bracers	-	Quest: Stalwart's Battlegear, Silithus. Classic data.
+WARLOCK:demonology	endgame	Hands Cloth	Premier Lieutenant Commander's Dreadweave Gloves	Premier Champion's Felweave Gloves	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+WARLOCK:demonology	endgame	Waist Cloth	Premier Knight-Captain's Dreadweave Sash	Premier Legionnaire's Felweave Belt	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+WARLOCK:demonology	endgame	Legs Cloth	Premier Marshal's Dreadweave Leggings	Outrider's Silk Leggings	Emboldened Legs Seal, rank 12. Horde: Warsong Outriders Exalted. Classic data on the Horde legs.
+WARLOCK:demonology	endgame	Feet Cloth	Highlander's Cloth Boots	Defiler's Cloth Boots	League of Arathor Revered / Defilers Revered. Classic data. Item id was not verified.
+WARLOCK:demonology	endgame	Finger	Darkmoon Ring	-	Classic data. Darkmoon Ring id was not verified when that name is used.
+WARLOCK:demonology	endgame	Finger	Ring of Saviors	-	Classic data. Darkmoon Ring id was not verified when that name is used.
+WARLOCK:demonology	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+WARLOCK:demonology	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+WARLOCK:demonology	endgame	Main Hand Dagger	Blade of the New Moon	-	Immol'thar, Dire Maul. Classic data.
+WARLOCK:demonology	endgame	Off Hand	Tome of Sacrifice	-	Quest: Suppression. Classic data.
+WARLOCK:demonology	endgame	Ranged Wand	Ritssyn's Wand of Bad Mojo	-	Baron Rivendare, Stratholme. Classic data.
+WARLOCK:destruction	endgame	Head Cloth	Premier Field Marshal's Dreadweave Coronal	Premier Warlord's Felweave Hood	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+WARLOCK:destruction	endgame	Neck	Orb of the Darkmoon	-	Quest: 1200 Tickets - Orb of the Darkmoon. Classic data.
+WARLOCK:destruction	endgame	Shoulder Cloth	Premier Marshal's Dreadweave Shoulders	Premier General's Felweave Mantle	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+WARLOCK:destruction	endgame	Back	Fel Cape	-	Tailoring, or the Auction House
+WARLOCK:destruction	endgame	Chest Cloth	Premier Field Marshal's Dreadweave Robe	Premier Warlord's Felweave Robe	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+WARLOCK:destruction	endgame	Wrist Cloth	Rockfury Bracers	-	Quest: Stalwart's Battlegear, Silithus. Classic data.
+WARLOCK:destruction	endgame	Hands Cloth	Deathmist Wraps	Premier Champion's Felweave Gloves	Quest: Just Compensation. Horde: Emboldened Hands Seal, rank 10. Classic data on the Alliance gloves.
+WARLOCK:destruction	endgame	Waist Cloth	Belt of the Archmage	-	Tailoring, or the Auction House
+WARLOCK:destruction	endgame	Legs Cloth	Premier Marshal's Dreadweave Leggings	Outrider's Silk Leggings	Emboldened Legs Seal, rank 12. Horde: Warsong Outriders Exalted. Classic data on the Horde legs.
+WARLOCK:destruction	endgame	Feet Cloth	Highlander's Cloth Boots	Defiler's Cloth Boots	League of Arathor Revered / Defilers Revered. Classic data. Item id was not verified.
+WARLOCK:destruction	endgame	Finger	Don Julio's Band	Darkmoon Ring	Classic data. Darkmoon Ring id was not verified when that name is used.
+WARLOCK:destruction	endgame	Finger	Darkmoon Ring	Don Mauricio's Band of Domination	Classic data. Darkmoon Ring id was not verified when that name is used.
+WARLOCK:destruction	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+WARLOCK:destruction	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+WARLOCK:destruction	endgame	Main Hand Dagger	Blade of the New Moon	-	Immol'thar, Dire Maul. Classic data.
+WARLOCK:destruction	endgame	Off Hand	Tome of Sacrifice	-	Quest: Suppression. Classic data.
+WARLOCK:destruction	endgame	Ranged Wand	Ritssyn's Wand of Bad Mojo	-	Baron Rivendare, Stratholme. Classic data.
+WARRIOR:arms	endgame	Head Plate	Premier Field Marshal's Plate Helm	Lionheart Helm	Emboldened Head Seal, rank 13. Horde: Blacksmithing, or the Auction House.
+WARRIOR:arms	endgame	Neck	Medallion of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+WARRIOR:arms	endgame	Shoulder Plate	Premier Marshal's Plate Shoulderguards	Premier General's Mortarplate Shoulders	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+WARRIOR:arms	endgame	Back	Fel Cape	-	Tailoring, or the Auction House
+WARRIOR:arms	endgame	Chest Plate	Premier Field Marshal's Plate Armor	Premier Warlord's Mortarplate Armor	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+WARRIOR:arms	endgame	Wrist Plate	Berserker Bracers	Premier Legionnaire's Mortarplate Armguards	Silverwing Sentinels Exalted. Horde: Emboldened Wrist Seal, rank 8. Classic data on the Alliance bracers.
+WARRIOR:arms	endgame	Hands Plate	Theramore Gauntlets	Raider Gauntlets	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+WARRIOR:arms	endgame	Waist Plate	Premier Knight-Captain's Plate Girdle	Premier Legionnaire's Mortarplate Girdle	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+WARRIOR:arms	endgame	Legs Plate	Sentinel's Plate Legguards	Outrider's Plate Legguards	Silverwing Sentinels Exalted / Warsong Outriders Exalted. Classic data.
+WARRIOR:arms	endgame	Feet Plate	Boots of Heroism	Defiler's Plate Greaves	Quest: Anthion's Parting Words. Horde: Defilers Revered. Classic data. Horde boots id was not verified.
+WARRIOR:arms	endgame	Finger	Don Julio's Band	Band of Earthen Might	Stormpike Guard Exalted. Horde: Veteran's Battlegear. Classic data.
+WARRIOR:arms	endgame	Finger	Band of Earthen Might	Darkmoon Ring	Veteran's Battlegear. Horde: Lhara. Classic data. Darkmoon Ring id was not verified.
+WARRIOR:arms	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+WARRIOR:arms	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+WARRIOR:arms	endgame	Two-Hand Axe	Premier Grand Marshal's Sunderer	Premier High Warlord's Battle Axe	PvP rank 14, 22,500 Honor and 20 Alterac Valley marks
+WARRIOR:arms	endgame	Ranged Bow	Premier Grand Marshal's Bullseye	Premier High Warlord's Recurve	PvP rank 14, 12,000 Honor and 10 Darkspear Islands marks
+WARRIOR:fury	endgame	Head Plate	Lionheart Helm	-	Blacksmithing, or the Auction House
+WARRIOR:fury	endgame	Neck	Medallion of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+WARRIOR:fury	endgame	Shoulder Plate	Premier Marshal's Plate Shoulderguards	Premier General's Mortarplate Shoulders	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+WARRIOR:fury	endgame	Back	Fel Cape	-	Tailoring, or the Auction House
+WARRIOR:fury	endgame	Chest Plate	Premier Field Marshal's Plate Armor	Premier Warlord's Mortarplate Armor	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+WARRIOR:fury	endgame	Wrist Plate	Berserker Bracers	Premier Legionnaire's Mortarplate Armguards	Silverwing Sentinels Exalted. Horde: Emboldened Wrist Seal, rank 8. Classic data on the Alliance bracers.
+WARRIOR:fury	endgame	Hands Plate	Theramore Gauntlets	Raider Gauntlets	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+WARRIOR:fury	endgame	Waist Plate	Premier Knight-Captain's Plate Girdle	Premier Legionnaire's Mortarplate Girdle	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+WARRIOR:fury	endgame	Legs Plate	Sentinel's Plate Legguards	Outrider's Plate Legguards	Silverwing Sentinels Exalted / Warsong Outriders Exalted. Classic data.
+WARRIOR:fury	endgame	Feet Plate	Boots of Heroism	Defiler's Plate Greaves	Quest: Anthion's Parting Words. Horde: Defilers Revered. Classic data. Horde boots id was not verified.
+WARRIOR:fury	endgame	Finger	Don Julio's Band	Band of Earthen Might	Stormpike Guard Exalted. Horde: Veteran's Battlegear. Classic data.
+WARRIOR:fury	endgame	Finger	Band of Earthen Might	Darkmoon Ring	Veteran's Battlegear. Horde: Lhara. Classic data. Darkmoon Ring id was not verified.
+WARRIOR:fury	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+WARRIOR:fury	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+WARRIOR:fury	endgame	Main Hand Sword	Ravencrest's Legacy	-	Quest: Treasure of the Timeless One. Classic data.
+WARRIOR:fury	endgame	Off Hand Dagger	Shadowsong's Sorrow	-	Quest: Treasure of the Timeless One. Classic data.
+WARRIOR:fury	endgame	Ranged Bow	Premier Grand Marshal's Bullseye	Premier High Warlord's Recurve	PvP rank 14, 12,000 Honor and 10 Darkspear Islands marks
+WARRIOR:protection	endgame	Head Plate	Premier Field Marshal's Plate Helm	Premier Warlord's Mortarplate Headpiece	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+WARRIOR:protection	endgame	Neck	Amulet of the Darkmoon	-	Quest: 1200 Tickets - Amulet of the Darkmoon. Classic data.
+WARRIOR:protection	endgame	Shoulder Plate	Premier Marshal's Plate Shoulderguards	Darkspear Spaulders	Emboldened Shoulder Seal, rank 12. Horde: Darkspear Raiders Exalted.
+WARRIOR:protection	endgame	Back	Shifting Cloak	-	Leatherworking, or the Auction House
+WARRIOR:protection	endgame	Chest Plate	Premier Field Marshal's Plate Armor	Premier Warlord's Mortarplate Armor	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+WARRIOR:protection	endgame	Wrist Plate	Premier Knight-Captain's Plate Bracers	Premier Legionnaire's Mortarplate Armguards	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+WARRIOR:protection	endgame	Hands Plate	Premier Lieutenant Commander's Plate Gauntlets	Premier Champion's Mortarplate Gauntlets	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+WARRIOR:protection	endgame	Waist Plate	Premier Knight-Captain's Plate Girdle	Premier Legionnaire's Mortarplate Girdle	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+WARRIOR:protection	endgame	Legs Plate	Premier Marshal's Plate Legguards	Outrider's Plate Legguards	Emboldened Legs Seal, rank 12. Horde: Warsong Outriders Exalted. Classic data on the Horde legs.
+WARRIOR:protection	endgame	Feet Plate	Highlander's Plate Greaves	Premier Centurion's Mortarplate Boots	League of Arathor Revered. Horde: Emboldened Feet Seal, rank 9. Alliance boots id was not verified.
+WARRIOR:protection	endgame	Finger	Darkmoon Ring	-	Sold by Lhara. Classic data. Item id was not verified.
+WARRIOR:protection	endgame	Finger	Ring of Demonic Potency	-	Alzzin the Wildshaper, Dire Maul. Classic data.
+WARRIOR:protection	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+WARRIOR:protection	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+WARRIOR:protection	endgame	Main Hand Sword	Ravencrest's Legacy	-	Quest: Treasure of the Timeless One. Classic data.
+WARRIOR:protection	endgame	Shield	Premier Grand Marshal's Aegis	Premier High Warlord's Shield Wall	PvP rank 14, 10,500 Honor and 10 Darkspear Islands marks
+WARRIOR:protection	endgame	Ranged Bow	Premier Grand Marshal's Bullseye	Premier High Warlord's Recurve	PvP rank 14, 12,000 Honor and 10 Darkspear Islands marks
+ROGUE:assassination	endgame	Head Leather	Outlaw's Collar	-	Leatherworking, or the Auction House
+ROGUE:assassination	endgame	Neck	Medallion of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+ROGUE:assassination	endgame	Shoulder Leather	Theramore Pauldrons	Darkspear Pauldrons	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+ROGUE:assassination	endgame	Back	Cloak of the Honor Guard	Deathguard's Cloak	League of Arathor Exalted / Defilers Exalted. Classic data.
+ROGUE:assassination	endgame	Chest Leather	Darkmantle Tunic	Breastplate of Bloodthirst	Quest: Saving the Best for Last. Horde: Breastplate of Bloodthirst. Classic data. Horde chest id was not verified.
+ROGUE:assassination	endgame	Wrist Leather	Premier Knight-Captain's Leather Armsplints	Premier Legionnaire's Shadowhide Armsplints	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+ROGUE:assassination	endgame	Hands Leather	Premier Lieutenant Commander's Leather Handgrips	Premier Champion's Shadowhide Mitts	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+ROGUE:assassination	endgame	Waist Leather	Premier Knight-Captain's Leather Cinch	Premier Legionnaire's Shadowhide Girdle	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+ROGUE:assassination	endgame	Legs Leather	Sentinel's Leather Pants	Outrider's Leather Pants	Silverwing Sentinels Exalted / Warsong Outriders Exalted. Classic data.
+ROGUE:assassination	endgame	Feet Leather	Highlander's Leather Boots	Defiler's Leather Boots	League of Arathor Revered / Defilers Revered. Classic data.
+ROGUE:assassination	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+ROGUE:assassination	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+ROGUE:assassination	endgame	Main Hand	Shadowsong's Sorrow	-	Quest: Treasure of the Timeless One. Classic data.
+ROGUE:assassination	endgame	Off Hand	Premier Grand Marshal's Dirk	Premier High Warlord's Razor	PvP rank 14, 12,000 Honor and 10 Darkspear Islands marks
+ROGUE:assassination	endgame	Ranged Bow	Premier Grand Marshal's Bullseye	Premier High Warlord's Recurve	PvP rank 14, 12,000 Honor and 10 Darkspear Islands marks
+ROGUE:assassination	endgame	Finger	Don Julio's Band	Band of Earthen Might	Stormpike Guard Exalted. Horde: Veteran's Battlegear. Classic data.
+ROGUE:assassination	endgame	Finger	Band of Earthen Might	Darkmoon Ring	Veteran's Battlegear. Horde: Lhara. Classic data. Darkmoon Ring id was not verified.
+ROGUE:combat	endgame	Head Leather	Outlaw's Collar	-	Leatherworking, or the Auction House
+ROGUE:combat	endgame	Neck	Medallion of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+ROGUE:combat	endgame	Shoulder Leather	Theramore Pauldrons	Darkspear Pauldrons	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+ROGUE:combat	endgame	Back	Earthweave Cloak	-	Quest: Volunteer's Battlegear, Silithus. Classic data.
+ROGUE:combat	endgame	Chest Leather	Darkmantle Tunic	Breastplate of Bloodthirst	Quest: Saving the Best for Last. Horde: Breastplate of Bloodthirst. Classic data. Horde chest id was not verified.
+ROGUE:combat	endgame	Wrist Leather	Premier Knight-Captain's Leather Armsplints	Premier Legionnaire's Shadowhide Armsplints	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+ROGUE:combat	endgame	Hands Leather	Premier Lieutenant Commander's Leather Handgrips	Premier Champion's Shadowhide Mitts	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+ROGUE:combat	endgame	Waist Leather	Premier Knight-Captain's Leather Cinch	Premier Legionnaire's Shadowhide Girdle	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+ROGUE:combat	endgame	Legs Leather	Grimstitch Pants	Grimstitch Pants	Leatherworking, or the Auction House
+ROGUE:combat	endgame	Feet Leather	Highlander's Leather Boots	Defiler's Leather Boots	League of Arathor Revered / Defilers Revered. Classic data.
+ROGUE:combat	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+ROGUE:combat	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+ROGUE:combat	endgame	Main Hand	Ravencrest's Legacy	-	Quest: Treasure of the Timeless One. Classic data.
+ROGUE:combat	endgame	Off Hand	Shadowsong's Sorrow	-	Quest: Treasure of the Timeless One. Classic data.
+ROGUE:combat	endgame	Ranged Bow	Premier Grand Marshal's Bullseye	Premier High Warlord's Recurve	PvP rank 14, 12,000 Honor and 10 Darkspear Islands marks
+ROGUE:combat	endgame	Finger	Don Julio's Band	Band of Earthen Might	Stormpike Guard Exalted. Horde: Veteran's Battlegear. Classic data.
+ROGUE:combat	endgame	Finger	Band of Earthen Might	Darkmoon Ring	Veteran's Battlegear. Horde: Lhara. Classic data. Darkmoon Ring id was not verified.
+ROGUE:subtlety	endgame	Head Leather	Outlaw's Collar	-	Leatherworking, or the Auction House
+ROGUE:subtlety	endgame	Neck	Medallion of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+ROGUE:subtlety	endgame	Shoulder Leather	Theramore Pauldrons	Darkspear Pauldrons	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+ROGUE:subtlety	endgame	Back	Cloak of the Honor Guard	Deathguard's Cloak	League of Arathor Exalted / Defilers Exalted. Classic data.
+ROGUE:subtlety	endgame	Chest Leather	Darkmantle Tunic	Breastplate of Bloodthirst	Quest: Saving the Best for Last. Horde: Breastplate of Bloodthirst. Classic data. Horde chest id was not verified.
+ROGUE:subtlety	endgame	Wrist Leather	Premier Knight-Captain's Leather Armsplints	Premier Legionnaire's Shadowhide Armsplints	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+ROGUE:subtlety	endgame	Hands Leather	Premier Lieutenant Commander's Leather Handgrips	Premier Champion's Shadowhide Mitts	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+ROGUE:subtlety	endgame	Waist Leather	Premier Knight-Captain's Leather Cinch	Premier Legionnaire's Shadowhide Girdle	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+ROGUE:subtlety	endgame	Legs Leather	Sentinel's Leather Pants	Outrider's Leather Pants	Silverwing Sentinels Exalted / Warsong Outriders Exalted. Classic data.
+ROGUE:subtlety	endgame	Feet Leather	Highlander's Leather Boots	Defiler's Leather Boots	League of Arathor Revered / Defilers Revered. Classic data.
+ROGUE:subtlety	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+ROGUE:subtlety	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+ROGUE:subtlety	endgame	Main Hand	Shadowsong's Sorrow	-	Quest: Treasure of the Timeless One. Classic data.
+ROGUE:subtlety	endgame	Off Hand	Ravencrest's Legacy	-	Quest: Treasure of the Timeless One. Classic data.
+ROGUE:subtlety	endgame	Ranged Bow	Premier Grand Marshal's Bullseye	Premier High Warlord's Recurve	PvP rank 14, 12,000 Honor and 10 Darkspear Islands marks
+ROGUE:subtlety	endgame	Finger	Don Julio's Band	Darkmoon Ring	Stormpike Guard Exalted. Horde: Lhara. Classic data. Darkmoon Ring id was not verified.
+ROGUE:subtlety	endgame	Finger	Darkmoon Ring	Band of Earthen Might	Lhara. Horde: Veteran's Battlegear. Classic data. Darkmoon Ring id was not verified.
+SHAMAN:elemental	endgame	Head Mail	Premier Field Marshal's Scalemail Helm	Premier Warlord's Mail Helm	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+SHAMAN:elemental	endgame	Neck	Amulet of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+SHAMAN:elemental	endgame	Shoulder Mail	Premier Marshal's Scalemail Spaulders	Premier General's Mail Spaulders	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+SHAMAN:elemental	endgame	Back	Cloak of Earth and Sky	-	Tailoring, or the Auction House
+SHAMAN:elemental	endgame	Chest Mail	Premier Field Marshal's Scalemail Armor	Premier Warlord's Mail Armor	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+SHAMAN:elemental	endgame	Wrist Cloth	Rockfury Bracers	-	Quest: Stalwart's Battlegear, Silithus. Classic data.
+SHAMAN:elemental	endgame	Hands Mail	Premier Lieutenant Commander's Scalemail Gauntlets	Premier Champion's Mail Gauntlets	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+SHAMAN:elemental	endgame	Waist Mail	Premier Knight-Captain's Scalemail Waistband	Premier Legionnaire's Mail Waistband	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+SHAMAN:elemental	endgame	Legs Mail	Premier Marshal's Scalemail Leggings	Premier General's Mail Leggings	Blue Premier piece plus the Emboldened Seal for this slot (legs, rank 12)
+SHAMAN:elemental	endgame	Feet Cloth	Highlander's Cloth Boots	Premier Centurion's Mail Boots	League of Arathor Revered. Horde: Emboldened Feet Seal, rank 9. Alliance boots id was not verified.
+SHAMAN:elemental	endgame	Finger	Don Julio's Band	Don Mauricio's Band of Domination	Stormpike Guard Exalted. Horde: Scholomance. Classic data.
+SHAMAN:elemental	endgame	Finger	Don Mauricio's Band of Domination	Darkmoon Ring	Scholomance. Horde: Lhara. Classic data. Darkmoon Ring id was not verified.
+SHAMAN:elemental	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+SHAMAN:elemental	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+SHAMAN:elemental	endgame	Main Hand Dagger	Blade of Eternal Darkness	-	Princess Theradras, Maraudon. Classic data.
+SHAMAN:elemental	endgame	Shield	Evergreen Shield	-	Blacksmithing, or the Auction House
+SHAMAN:enhancement	endgame	Head Mail	Premier Field Marshal's Flatmail Helm	Premier Warlord's Linked Helm	Blue Premier piece plus the Emboldened Seal for this slot (head, rank 13)
+SHAMAN:enhancement	endgame	Neck	Medallion of the Dawn	-	Quest: Epic Armaments of Battle - Friend of the Dawn. Classic data.
+SHAMAN:enhancement	endgame	Shoulder Mail	Theramore Epaulets	Darkspear Epaulets	Theramore Expeditionary Force Exalted / Darkspear Raiders Exalted
+SHAMAN:enhancement	endgame	Back	Fel Cape	-	Tailoring, or the Auction House
+SHAMAN:enhancement	endgame	Chest Mail	Premier Field Marshal's Flatmail Armor	Premier Warlord's Linked Armor	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+SHAMAN:enhancement	endgame	Wrist Mail	Premier Knight-Captain's Flatmail Bracers	Premier Legionnaire's Linked Bracers	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+SHAMAN:enhancement	endgame	Hands Mail	Premier Lieutenant Commander's Flatmail Gauntlets	Trueaim Gauntlets	Emboldened Hands Seal, rank 10. Horde: Shadow Hunter Vosh'gajin. Classic data on the Horde gloves.
+SHAMAN:enhancement	endgame	Waist Mail	Premier Knight-Captain's Flatmail Waistband	Premier Legionnaire's Linked Waistband	Blue Premier piece plus the Emboldened Seal for this slot (belt, rank 8)
+SHAMAN:enhancement	endgame	Legs Mail	Sentinel's Chain Leggings	Outrider's Chain Leggings	Silverwing Sentinels Exalted / Warsong Outriders Exalted. Classic data.
+SHAMAN:enhancement	endgame	Feet Leather	Highlander's Leather Boots	Defiler's Lizardhide Boots	League of Arathor Revered. Horde: Defilers Revered. Classic data. Horde boots id was not verified.
+SHAMAN:enhancement	endgame	Finger	Don Julio's Band	Band of Earthen Might	Stormpike Guard Exalted. Horde: Veteran's Battlegear. Classic data.
+SHAMAN:enhancement	endgame	Finger	Band of Earthen Might	Darkmoon Ring	Veteran's Battlegear. Horde: Lhara. Classic data. Darkmoon Ring id was not verified.
+SHAMAN:enhancement	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+SHAMAN:enhancement	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+SHAMAN:enhancement	endgame	Two-Hand Axe	Premier Grand Marshal's Sunderer	Premier High Warlord's Battle Axe	PvP rank 14, 22,500 Honor and 20 Alterac Valley marks
+SHAMAN:restoration	endgame	Head Leather	Living Crown	-	Leatherworking, or the Auction House
+SHAMAN:restoration	endgame	Neck	Drake Tooth Necklace	-	Quest: The Nightmare Manifests, Moonglade. Classic data.
+SHAMAN:restoration	endgame	Shoulder Mail	Premier Marshal's Linkmail Spaulders	Premier General's Ringmail Spaulders	Blue Premier piece plus the Emboldened Seal for this slot (shoulder, rank 12)
+SHAMAN:restoration	endgame	Back	Hide of the Wild	-	Leatherworking, or the Auction House
+SHAMAN:restoration	endgame	Chest Mail	Premier Field Marshal's Linkmail Armor	Premier Warlord's Ringmail Armor	Blue Premier piece plus the Emboldened Seal for this slot (chest, rank 13)
+SHAMAN:restoration	endgame	Wrist Mail	Premier Knight-Captain's Linkmail Bracers	Premier Legionnaire's Ringmail Bracers	Blue Premier piece plus the Emboldened Seal for this slot (wrist, rank 8)
+SHAMAN:restoration	endgame	Hands Mail	Premier Lieutenant Commander's Linkmail Gauntlets	Premier Champion's Ringmail Gauntlets	Blue Premier piece plus the Emboldened Seal for this slot (hands, rank 10)
+SHAMAN:restoration	endgame	Waist Leather	Sash of Mercy	-	Drops in Scholomance. Classic data.
+SHAMAN:restoration	endgame	Legs Mail	Premier Marshal's Linkmail Leggings	Premier General's Ringmail Leggings	Blue Premier piece plus the Emboldened Seal for this slot (legs, rank 12)
+SHAMAN:restoration	endgame	Feet Mail	Premier Knight-Champion's Linkmail Boots	Premier Centurion's Ringmail Boots	Blue Premier piece plus the Emboldened Seal for this slot (feet, rank 9)
+SHAMAN:restoration	endgame	Finger	Band of Piety	-	Quest: Superior Armaments of Battle - Friend of the Dawn. Classic data.
+SHAMAN:restoration	endgame	Finger	Fordring's Seal	-	Quest: In Dreams, Western Plaguelands. Classic data.
+SHAMAN:restoration	endgame	Trinket	Greater Insignia of the Alliance	Greater Insignia of the Horde	PvP rank 2, 5,250 Honor
+SHAMAN:restoration	endgame	Trinket	Stormpike Insignia	-	Quest: The Eye of Command, Alterac Valley. Classic data. Item id was not verified.
+SHAMAN:restoration	endgame	Main Hand Mace	Death Speaker Scepter	-	Death Speaker Jargba, Razorfen Kraul. Classic data.
+SHAMAN:restoration	endgame	Shield	Evergreen Shield	-	Blacksmithing, or the Auction House
+PALADIN:holy	prebis	Head Leather	Living Crown	-	Leatherworking, or the Auction House
+PALADIN:holy	prebis	Neck	Animated Chain Necklace	-	Ramstein the Gorger, Stratholme. Classic data.
+PALADIN:holy	prebis	Back	Hide of the Wild	-	Leatherworking, or the Auction House
+PALADIN:holy	prebis	Chest Cloth	Stormcloth Vest	-	Tailoring, or the Auction House
+PALADIN:holy	prebis	Hands Plate	Justice Gloves	-	Blacksmithing, or the Auction House
+PALADIN:holy	prebis	Waist Leather	Sash of Mercy	-	Drops in Scholomance. Classic data.
+PALADIN:holy	prebis	Legs Plate	Martyr's Legplates	-	Blacksmithing, or the Auction House
+PALADIN:holy	prebis	Finger	Fordring's Seal	-	Quest: In Dreams, Western Plaguelands. Classic data.
+PALADIN:holy	prebis	Main Hand Mace	Death Speaker Scepter	-	Death Speaker Jargba, Razorfen Kraul. Classic data.
+PALADIN:holy	prebis	Shield	Evergreen Shield	-	Blacksmithing, or the Auction House
+PALADIN:retribution	prebis	Head Plate	Helm of Valor	Skyfury Helm	Darkmaster Gandling, Scholomance. Horde: Quest The Darkreaver Menace. Classic data.
+PALADIN:retribution	prebis	Neck	Mark of Fordring	-	Quest: In Dreams, Western Plaguelands. Classic data.
+PALADIN:retribution	prebis	Shoulder Plate	Big Bad Pauldrons	-	Chief Ukorz Sandscalp, Zul'Farrak. Classic data.
+PALADIN:retribution	prebis	Back	Fel Cape	-	Tailoring, or the Auction House
+PALADIN:retribution	prebis	Chest Plate	Breastplate of the Chromatic Flight	-	Quest: Breastplate of the Chromatic Flight. Classic data.
+PALADIN:retribution	prebis	Hands Plate	Reiver Claws	-	Overlord Wyrmthalak, Blackrock Spire. Classic data.
+PALADIN:retribution	prebis	Legs Plate	Titanic Leggings	-	Blacksmithing, or the Auction House
+PALADIN:retribution	prebis	Two-Hand Axe	Forest Defender's Axe	-	Blacksmithing, or the Auction House
+SHAMAN:elemental	prebis	Neck	Nacreous Shell Necklace	-	Cannon Master Willey, Stratholme. Classic data.
+SHAMAN:elemental	prebis	Back	Cloak of Earth and Sky	-	Tailoring, or the Auction House
+SHAMAN:elemental	prebis	Chest Cloth	Alanna's Embrace	-	Ras Frostwhisper, Scholomance. Classic data.
+SHAMAN:elemental	prebis	Waist Cloth	Belt of the Archmage	-	Tailoring, or the Auction House
+SHAMAN:elemental	prebis	Main Hand Dagger	Blade of Eternal Darkness	-	Princess Theradras, Maraudon. Classic data.
+SHAMAN:elemental	prebis	Shield	Evergreen Shield	-	Blacksmithing, or the Auction House
+SHAMAN:enhancement	prebis	Head Leather	Outlaw's Collar	-	Leatherworking, or the Auction House
+SHAMAN:enhancement	prebis	Neck	Beads of Ogre Might	-	Quest: Falrin's Vendetta, Dire Maul. Classic data.
+SHAMAN:enhancement	prebis	Back	Fel Cape	-	Tailoring, or the Auction House
+SHAMAN:enhancement	prebis	Hands Mail	Bloodmail Gauntlets	-	Drops in Scholomance. Classic data.
+SHAMAN:enhancement	prebis	Waist Mail	Sash of the Grand Hunt	-	Emperor Dagran Thaurissan, Blackrock Depths. Classic data.
+SHAMAN:enhancement	prebis	Two-Hand Axe	Forest Defender's Axe	-	Blacksmithing, or the Auction House
+SHAMAN:restoration	prebis	Head Leather	Living Crown	-	Leatherworking, or the Auction House
+SHAMAN:restoration	prebis	Neck	Animated Chain Necklace	-	Ramstein the Gorger, Stratholme. Classic data.
+SHAMAN:restoration	prebis	Back	Hide of the Wild	-	Leatherworking, or the Auction House
+SHAMAN:restoration	prebis	Finger	Fordring's Seal	-	Quest: In Dreams, Western Plaguelands. Classic data.
+SHAMAN:restoration	prebis	Main Hand Mace	Death Speaker Scepter	-	Death Speaker Jargba, Razorfen Kraul. Classic data.
+SHAMAN:restoration	prebis	Shield	Evergreen Shield	-	Blacksmithing, or the Auction House

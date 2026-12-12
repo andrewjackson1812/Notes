@@ -3,7 +3,7 @@
 
 local _, ns = ...
 
-ns.VERSION = "0.14.3"
+ns.VERSION = "0.15.0"
 
 -- True when a protected LoadAddOn must not run.
 -- A missing InCombatLockdown (unit tests, or a client without that API) is
@@ -72,7 +72,7 @@ end
 -- 0.3.39 (Profs) and 0.3.44 (Settings) added views but not to the copies of this list, so the note text
 -- showed through the Profs panel (background alpha 0.4). The kit check view_exclusive fails on any
 -- other copy of this list in the code.
-ns.NOTES_COVERING_VIEWS = { "Quests", "Sessions", "Mining", "AH", "Prof", "Settings", "GearPlan", "Tier" }
+ns.NOTES_COVERING_VIEWS = { "Quests", "Sessions", "Mining", "AH", "Prof", "Settings", "GearPlan", "Tier", "PvP" }
 function ns.Views_NotesCovered()
   local names = ns.NOTES_COVERING_VIEWS
   for i = 1, #names do
@@ -539,6 +539,8 @@ function ns.normalizeDB(db)
   end
   -- 0.6.0: Gear Plan saved plans per character (GearPlanLogic.lua GP.Normalize).
   if ns.GP and ns.GP.Normalize then ns.GP.Normalize(db) end
+  -- 0.15.0: PvP tab toggles. Missing keys pick up defaults. A saved false stays false.
+  if ns.PvP and ns.PvP.Normalize then ns.PvP.Normalize(db) end
   -- 0.5.0: map / notes divider share (map width / window width). nil = default split.
   local ms = tonumber(db.mapSplit)
   if ms and ms == ms and ms >= 0.05 and ms <= 0.95 then

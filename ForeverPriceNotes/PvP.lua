@@ -1,0 +1,1112 @@
+-- ForeverPriceNotes 0.15.0: the PvP tab.
+-- Built the first time the tab is shown. ForeverPriceNotes_PvPDB loads then, and
+-- never during combat. Opening the tab in combat arms one PLAYER_REGEN_ENABLED
+-- retry. Rows use the item id for the game tooltip, chat link, and dressing room.
+local _, ns = ...
+local P = ns.PvP
+
+local S = {
+  shown = false, built = false, view = "gear", cls = nil, spec = 1, variant = 1,
+  offset = 0, rows = {}, cells = {}, picks = {}, pop = false, detail = nil,
+}
+local api, panel
+
+local function plain(v)
+  if v == nil then return nil end
+  if issecretvalue and issecretvalue(v) then return nil end
+  return v
+end
+
+local function say(msg)
+  if api and api.say then api.say(msg) return end
+  if DEFAULT_CHAT_FRAME and DEFAULT_CHAT_FRAME.AddMessage then
+    DEFAULT_CHAT_FRAME:AddMessage("|cff88ccffNotes:|r " .. tostring(msg))
+  end
+end
+
+local function fill(tex, r, g, b, a)
+  if tex and tex.SetColorTexture then tex:SetColorTexture(r, g, b, a or 1) end
+end
+
+local function font(fs, name)
+  local f = _G[name]
+  if fs and fs.SetFontObject and f then fs:SetFontObject(f) end
+end
+
+local function root()
+  local db = api and api.getDB and api.getDB() or _G.ForeverPriceNotesDB
+  if type(db) ~= "table" then
+    _G.ForeverPriceNotesDB = {}
+    db = _G.ForeverPriceNotesDB
+  end
+  return db
+end
+
+local function toggles()
+  return P.Toggles(root())
+end
+
+local VIEWS = {
+  { key = "gear", toggle = "viewGear", label = "Gear" },
+  { key = "bis", toggle = "viewBis", label = "BiS" },
+  { key = "talents", toggle = "viewTalents", label = "Talents" },
+  { key = "ranks", toggle = "viewRanks", label = "Ranks" },
+}
+
+local function viewOn(key)
+  local t = toggles()
+  for i = 1, #VIEWS do
+    if VIEWS[i].key == key then return t[VIEWS[i].toggle] == true end
+  end
+  return false
+end
+
+local function firstView()
+  for i = 1, #VIEWS do
+    if viewOn(VIEWS[i].key) then return VIEWS[i].key end
+  end
+  return nil
+end
+
+local function ensureClass()
+  if S.cls and P.ClassIndex(S.cls) then return end
+  S.cls = P.PlayerClass() or "PALADIN"
+  S.spec = 1
+  S.variant = 1
+end
+
+-- ---------------------------------------------------------------- item link behavior
+local function itemInfo(id)
+  local fn = (C_Item and C_Item.GetItemInfo) or GetItemInfo
+  if type(fn) ~= "function" or not id then return nil end
+  local ok, name, link, quality = pcall(fn, id)
+  if not ok then return nil end
+  name, link, quality = plain(name), plain(link), tonumber(plain(quality))
+  if type(name) ~= "string" then return nil end
+  return name, link, quality
+end
+
+local function showTip(owner, id, text)
+  if not GameTooltip or not owner then return end
+  GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
+  if id then
+    local ok = pcall(GameTooltip.SetHyperlink, GameTooltip, "item:" .. id)
+    if ok then
+      if text and GameTooltip.AddLine then GameTooltip:AddLine(text, 0.8, 0.8, 0.8, true) end
+      GameTooltip:Show()
+      return
+    end
+  end
+  if GameTooltip.SetText then GameTooltip:SetText(text or "") end
+  GameTooltip:Show()
+end
+
+local function onItemClick(id, button)
+  if not id then
+    say("This row has no verified item id.")
+    return
+  end
+  local name, link = itemInfo(id)
+  button = button or "LeftButton"
+  if button == "RightButton" then
+    if ns.ItemShare_OnRowClick then ns.ItemShare_OnRowClick(id, link, name) end
+    return
+  end
+  if IsModifiedClick and IsModifiedClick("CHATLINK") then
+    if ns.BIS_InsertLink and link then ns.BIS_InsertLink(link) end
+    return
+  end
+  if IsModifiedClick and IsModifiedClick("DRESSUP") then
+    if DressUpItemLink and link then pcall(DressUpItemLink, link) end
+    return
+  end
+  if ItemRefTooltip and ItemRefTooltip.SetHyperlink then
+    pcall(ItemRefTooltip.SetHyperlink, ItemRefTooltip, "item:" .. id)
+    if ItemRefTooltip.Show then ItemRefTooltip:Show() end
+  end
+end
+
+-- ---------------------------------------------------------------- rows
+local ROW_H = 34
+local ROW_N = 18
+
+local function makeRow(parent, i)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetHeight(ROW_H - 2)
+  local bg = b:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  fill(bg, 0.08, 0.08, 0.1, i % 2 == 0 and 0.35 or 0.15)
+  b.bg = bg
+  local slot = b:CreateFontString(nil, "OVERLAY")
+  font(slot, "GameFontNormalSmall")
+  slot:SetPoint("TOPLEFT", 6, -2)
+  slot:SetWidth(120)
+  slot:SetJustifyH("LEFT")
+  b.slot = slot
+  local name = b:CreateFontString(nil, "OVERLAY")
+  font(name, "GameFontHighlightSmall")
+  name:SetPoint("TOPLEFT", 128, -2)
+  name:SetPoint("RIGHT", -8, 0)
+  name:SetJustifyH("LEFT")
+  b.name = name
+  local sub = b:CreateFontString(nil, "OVERLAY")
+  font(sub, "GameFontDisableSmall")
+  sub:SetPoint("BOTTOMLEFT", 6, 2)
+  sub:SetPoint("RIGHT", -8, 0)
+  sub:SetJustifyH("LEFT")
+  b.sub = sub
+  b:SetScript("OnEnter", function(self)
+    if self.tipId or self.tip then showTip(self, self.tipId, self.tip) end
+  end)
+  b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  b:SetScript("OnClick", function(self, button) onItemClick(self.tipId, button) end)
+  b:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+  return b
+end
+
+local function paintList(lines)
+  local t = toggles()
+  local compact = (S.view == "bis" and t.bisCompact) or (S.view == "talents" and t.talCompact)
+  local h = compact and 18 or ROW_H
+  local n = #lines
+  local maxOff = math.max(0, n - ROW_N)
+  if S.offset > maxOff then S.offset = maxOff end
+  if S.offset < 0 then S.offset = 0 end
+  if S.child then
+    S.child:SetHeight(math.max(1, n * h))
+  end
+  for i = 1, ROW_N do
+    local b = S.rows[i]
+    local line = lines[i + S.offset]
+    if not line then
+      b:Hide()
+    else
+      b:Show()
+      b:ClearAllPoints()
+      b:SetPoint("TOPLEFT", S.child, "TOPLEFT", 0, -((i + S.offset - 1) * h))
+      b:SetPoint("RIGHT", S.child, "RIGHT", -4, 0)
+      b:SetHeight(h - 2)
+      b.slot:SetText(line.left or "")
+      b.name:SetText(line.mid or "")
+      b.sub:SetText(compact and "" or (line.sub or ""))
+      b.tipId = line.id
+      b.tip = line.tip
+      if line.r then b.name:SetTextColor(line.r, line.g, line.b) else b.name:SetTextColor(1, 1, 1) end
+    end
+  end
+end
+
+local function hexColor(q)
+  local map = ns.BIS_QUALITY_HEX or P.HEX
+  local hex = map[q]
+  if type(hex) ~= "string" or #hex ~= 6 then return 1, 1, 1 end
+  return tonumber(hex:sub(1, 2), 16) / 255, tonumber(hex:sub(3, 4), 16) / 255, tonumber(hex:sub(5, 6), 16) / 255
+end
+
+local function itemColor(id, on)
+  if not on or not id then return nil end
+  local _, _, q = itemInfo(id)
+  if not q then
+    local rec = P.Item(id)
+    q = rec and rec.quality
+  end
+  if not q or q < 0 then return nil end
+  return hexColor(q)
+end
+
+-- ---------------------------------------------------------------- gear / bis / ranks lines
+local function gearLines()
+  local lines = {}
+  local rows = P.GearRows(root(), P.PlayerSide(), P.PlayerClass())
+  local last
+  for i = 1, #rows do
+    local row = rows[i]
+    local g = P.GearGroup(row.kind)
+    if g ~= last then
+      lines[#lines + 1] = { left = g, mid = "", sub = "" }
+      last = g
+    end
+    local id = row.id
+    local label = row.name or ""
+    if row.side == "A" then label = label .. "  (Alliance)"
+    elseif row.side == "H" then label = label .. "  (Horde)" end
+    local r, gC, b = itemColor(id, true)
+    lines[#lines + 1] = {
+      left = row.slot or "", mid = label, sub = row.note or "",
+      id = id, tip = row.note, r = r, g = gC, b = b,
+    }
+  end
+  if #lines == 0 then
+    lines[1] = { left = "", mid = "Nothing matches these filters.", sub = "Turn a group back on in Customize." }
+  end
+  return lines
+end
+
+local function bisLines()
+  ensureClass()
+  local t = toggles()
+  local which = t.list == "prebis" and "prebis" or "endgame"
+  local spec = select(1, P.SpecKey(S.cls, S.spec))
+  local rows = P.BisRows(S.cls, spec or "", which)
+  local faction = P.Faction(root(), P.PlayerSide())
+  local lines = {}
+  if #rows == 0 then
+    lines[1] = { left = "", mid = "No " .. (which == "prebis" and "just-dinged" or "end-game") .. " list is stored for this spec.", sub = "The other list may still have rows." }
+    return lines
+  end
+  for i = 1, #rows do
+    local row = rows[i]
+    local showH = faction ~= "A"
+    local showA = faction ~= "H"
+    local name = row.aname or ""
+    local id = row.a
+    if faction == "H" then
+      name = row.hname or name
+      id = row.h or row.a
+    end
+    local sub = ""
+    if t.bisSource then sub = row.source or "" end
+    if (t.bisAlt or faction == "B") and not row.same and row.hname and row.hname ~= row.aname and faction ~= "H" then
+      sub = "Horde: " .. row.hname .. (sub ~= "" and "  " or "") .. sub
+    end
+    if t.bisAlt and faction == "H" and not row.same and row.aname and row.aname ~= row.hname then
+      sub = "Alliance: " .. row.aname .. (sub ~= "" and "  " or "") .. sub
+    end
+    if not id then
+      sub = (sub ~= "" and (sub .. "  ") or "") .. "Item id not verified."
+    end
+    if row.aIds or row.hIds then
+      sub = (sub ~= "" and (sub .. "  ") or "") .. "More than one item id shares this name."
+    end
+    local r, g, b
+    if t.bisQuality then r, g, b = itemColor(id, true) end
+    if not showA and not showH then
+      -- both off is not a faction value
+    else
+      lines[#lines + 1] = { left = row.slot or "", mid = name, sub = sub, id = id, tip = sub, r = r, g = g, b = b }
+    end
+  end
+  return lines
+end
+
+local function rankLines()
+  local t = toggles()
+  local faction = P.Faction(root(), P.PlayerSide())
+  local lines = {}
+  local rows = P.RankRows()
+  for i = 1, #rows do
+    local r = rows[i]
+    local title = ""
+    if t.rankTitles then
+      if t.rankBoth or faction == "B" then title = r.a .. " / " .. r.h
+      elseif faction == "H" then title = r.h
+      else title = r.a end
+    end
+    local sub = string.format("%d Rank Points, %d total. %s", r.rp, r.cum, r.reward)
+    lines[#lines + 1] = { left = "Rank " .. r.rank, mid = title, sub = sub, tip = sub }
+  end
+  if t.rankSeals and P.DB() and P.DB().seals then
+    lines[#lines + 1] = { left = "Seals", mid = "Emboldened Seals", sub = "" }
+    for i = 1, #P.DB().seals do
+      local s = P.DB().seals[i]
+      lines[#lines + 1] = {
+        left = s.slot, mid = "Premier Emboldened " .. s.slot .. " Seal",
+        sub = string.format("Rank %d, %d Honor", s.rank, s.honor),
+        id = s.id, tip = "Verified Wowhead Forever tooltip.",
+      }
+    end
+  end
+  if t.rankR14 and P.DB() and P.DB().rank14 then
+    lines[#lines + 1] = { left = "Weapons", mid = "Rank 14 costs", sub = "" }
+    for i = 1, #P.DB().rank14 do
+      local r = P.DB().rank14[i]
+      lines[#lines + 1] = {
+        left = r.kind, mid = string.format("%d Honor", r.honor),
+        sub = string.format("%d %s marks", r.marks, P.BG_NAME[r.bg] or ""),
+      }
+    end
+  end
+  if t.rankVendors and P.DB() and P.DB().armorVendors then
+    lines[#lines + 1] = { left = "Vendors", mid = "Armor", sub = "" }
+    for i = 1, #P.DB().armorVendors do
+      local v = P.DB().armorVendors[i]
+      local side = v.side == "A" and "Alliance" or (v.side == "H" and "Horde" or "Both")
+      lines[#lines + 1] = { left = side, mid = v.name, sub = v.city }
+    end
+  end
+  return lines
+end
+
+-- ---------------------------------------------------------------- talents
+local function currentBuild()
+  ensureClass()
+  local spec = select(1, P.SpecKey(S.cls, S.spec))
+  local list = P.Builds(S.cls, spec or "")
+  if S.variant > #list then S.variant = 1 end
+  if S.variant < 1 then S.variant = 1 end
+  return list[S.variant], spec, list
+end
+
+local function talentLines()
+  local t = toggles()
+  local build, spec = currentBuild()
+  local lines = {}
+  if not build then
+    lines[1] = { left = "", mid = "No PvP build is stored for this spec.", sub = "" }
+    return lines
+  end
+  local exp = P.Expand(S.cls, build)
+  if not exp then
+    lines[1] = { left = "", mid = "This build could not be expanded.", sub = "" }
+    return lines
+  end
+  lines[#lines + 1] = {
+    left = build.label or "PvP",
+    mid = string.format("%s %d | %s %d | %s %d  (%d points)",
+      exp.trees[1].name, exp.totals[1], exp.trees[2].name, exp.totals[2],
+      exp.trees[3].name, exp.totals[3], exp.sum),
+    sub = P.DB().disclaimer or "",
+  }
+  if build.warn then
+    lines[#lines + 1] = { left = "Note", mid = build.warn, sub = "" }
+  end
+  if t.talKeys and type(build.keys) == "table" and #build.keys > 0 then
+    local bits = {}
+    for i = 1, #build.keys do bits[i] = build.keys[i] end
+    lines[#lines + 1] = { left = "Key talents", mid = table.concat(bits, ", "), sub = "" }
+  end
+  if t.talNotes and build.note then
+    lines[#lines + 1] = { left = "Notes", mid = build.note, sub = "Wowhead Forever, PvP Build, read 2026-12-12" }
+  end
+  if t.talView == "list" or t.talNodes then
+    for ti = 1, 3 do
+      local tree = exp.trees[ti]
+      for i = 1, #tree.nodes do
+        local n = tree.nodes[i]
+        if t.talUnpicked or n.pts > 0 then
+          local ch = P.Change(n.name)
+          local sub = n.desc or ""
+          if t.talChanges and ch then sub = ch end
+          lines[#lines + 1] = {
+            left = tree.name,
+            mid = string.format("%s  %d/%d", n.name, n.pts, n.max),
+            sub = sub,
+            tip = sub,
+          }
+        end
+      end
+    end
+  end
+  if t.talNodes then
+    local order = P.Order(S.cls, spec or "")
+    if not order then
+      lines[#lines + 1] = { left = "Learn order", mid = "No clean 51-point learn order was stored for this spec.", sub = "" }
+    end
+  end
+  return lines
+end
+
+local function borderColor(state)
+  if state == "gold" then return 1, 0.82, 0 end
+  if state == "green" then return 0.2, 0.9, 0.3 end
+  return 0.35, 0.35, 0.35
+end
+
+local function paintGrid()
+  if not S.grid then return end
+  local t = toggles()
+  local build = currentBuild()
+  local exp = build and P.Expand(S.cls, build) or nil
+  if t.talCompare and exp and S.cls == P.PlayerClass() then
+    local mine, why = P.ReadTalents()
+    if mine then
+      P.Compare(exp, mine)
+      if S.detailBar then S.detailBar:SetText("Compared with your talents.") end
+    elseif S.detailBar then
+      S.detailBar:SetText(why or "Only for your own class.")
+    end
+  elseif t.talCompare and S.cls ~= P.PlayerClass() and S.detailBar then
+    S.detailBar:SetText("Compare My Talents is only for your own class.")
+  end
+  for ti = 1, 3 do
+    local tree = exp and exp.trees[ti]
+    local title = S.gridTitles[ti]
+    if title then
+      title:SetText(tree and string.format("%s (%d)", tree.name, tree.total) or "")
+    end
+    local byPos = {}
+    if tree then
+      for i = 1, #tree.nodes do
+        local n = tree.nodes[i]
+        byPos[n.row .. ":" .. n.col] = n
+      end
+    end
+    for row = 0, 6 do
+      for col = 0, 3 do
+        local cell = S.cells[ti][row * 4 + col + 1]
+        local n = byPos[row .. ":" .. col]
+        if not n or (n.pts == 0 and not t.talUnpicked) then
+          cell:Hide()
+        else
+          cell:Show()
+          local r, g, b = borderColor(n.state)
+          fill(cell.border, r, g, b, n.pts == 0 and 0.45 or 1)
+          cell.badge:SetText(string.format("%d/%d", n.pts, n.max))
+          cell.badge:SetTextColor(r, g, b)
+          cell.label:SetText(n.name)
+          cell.label:SetTextColor(n.pts == 0 and 0.55 or 1, n.pts == 0 and 0.55 or 1, n.pts == 0 and 0.55 or 1)
+          if cell.icon.SetTexture and n.icon and n.icon ~= "" then
+            pcall(cell.icon.SetTexture, cell.icon, "Interface\\Icons\\" .. n.icon)
+          end
+          cell.node = n
+          cell.treeName = tree.name
+          if cell.arrow then
+            if n.req then
+              local req = tree.nodes[n.req]
+              cell.arrow:Show()
+              local ar, ag, ab = n.reqMet and 1 or 0.45, n.reqMet and 0.82 or 0.45, n.reqMet and 0 or 0.45
+              cell.arrow:SetTextColor(ar, ag, ab)
+              cell.arrow:SetText(req and ("^ " .. req.name) or "^")
+            else
+              cell.arrow:Hide()
+            end
+          end
+        end
+      end
+    end
+  end
+  local showGrid = t.talView ~= "list"
+  if S.grid then S.grid:SetShown(showGrid) end
+  if S.scroll then S.scroll:SetShown(not showGrid) end
+end
+
+local function setDetail(n, treeName)
+  if not S.detailBar or not n then return end
+  local ch = toggles().talChanges and P.Change(n.name) or nil
+  local req = ""
+  if n.req then req = " Requires another talent." end
+  S.detailBar:SetText(string.format("%s  %d/%d  %s row %d.%s %s%s",
+    n.name, n.pts, n.max, treeName or "", (n.row or 0) + 1, req, n.desc or "", ch and ("  " .. ch) or ""))
+end
+
+-- ---------------------------------------------------------------- paint
+local function paintChrome()
+  local t = toggles()
+  for i = 1, #S.viewBtns do
+    local b = S.viewBtns[i]
+    local on = S.view == b.key and viewOn(b.key)
+    fill(b.bg, on and 0.28 or 0.12, on and 0.22 or 0.12, on and 0.08 or 0.14, 1)
+    b:SetShown(viewOn(b.key))
+  end
+  local fac = P.Faction(root(), P.PlayerSide())
+  if S.facLabel then
+    local word = fac == "H" and "Horde" or (fac == "B" and "Both" or "Alliance")
+    S.facLabel:SetText(word)
+  end
+  ensureClass()
+  if S.clsLabel then S.clsLabel:SetText(P.ClassLabel(S.cls)) end
+  local spec, _, nspec = P.SpecKey(S.cls, S.spec)
+  local specs = P.Specs(S.cls)
+  local label = specs[S.spec] and specs[S.spec].label or ""
+  if S.specLabel then S.specLabel:SetText(label .. (nspec > 1 and "" or "")) end
+  local build, _, list = currentBuild()
+  if S.varLabel then
+    if list and #list > 1 and build then
+      S.varLabel:SetText(string.format("%s (%d/%d)", build.label or "PvP", S.variant, #list))
+      S.varPrev:Show(); S.varNext:Show(); S.varLabel:Show()
+    else
+      if S.varPrev then S.varPrev:Hide(); S.varNext:Hide(); S.varLabel:Hide() end
+    end
+  end
+  if S.listBtn then
+    S.listBtn:SetText(t.list == "prebis" and "Just dinged 60" or "End-game")
+    S.listBtn:SetShown(S.view == "bis")
+  end
+  if S.slotBtn then
+    S.slotBtn:SetText("Slot: " .. (t.gearSlot or "all"))
+    S.slotBtn:SetShown(S.view == "gear")
+  end
+  if S.srcBtn then
+    S.srcBtn:SetText("Source: " .. (t.gearSource or "all"))
+    S.srcBtn:SetShown(S.view == "gear")
+  end
+  if S.useBtn then
+    S.useBtn:SetText(t.gearUsable and "My class: on" or "My class: off")
+    S.useBtn:SetShown(S.view == "gear")
+  end
+  if S.search then S.search:SetShown(S.view == "gear") end
+  if S.gridToggle then
+    S.gridToggle:SetText(t.talView == "list" and "Compact List" or "Tree Grid")
+    S.gridToggle:SetShown(S.view == "talents")
+  end
+  if S.unpickedBtn then
+    S.unpickedBtn:SetText(t.talUnpicked and "Unpicked: on" or "Unpicked: off")
+    S.unpickedBtn:SetShown(S.view == "talents" and t.talView ~= "list")
+  end
+  if S.compareBtn then
+    local own = S.cls == P.PlayerClass()
+    S.compareBtn:SetText(t.talCompare and "Compare: on" or "Compare: off")
+    S.compareBtn:SetShown(S.view == "talents")
+    S.compareBtn:SetAlpha(own and 1 or 0.45)
+  end
+end
+
+local function paint()
+  if not S.built or not S.shown then return end
+  paintChrome()
+  local t = toggles()
+  if S.view == "talents" and t.talView ~= "list" then
+    if S.scroll then S.scroll:Hide() end
+    if S.grid then S.grid:Show() end
+    paintGrid()
+  else
+    if S.grid then S.grid:Hide() end
+    if S.scroll then S.scroll:Show() end
+    local lines
+    if S.view == "bis" then lines = bisLines()
+    elseif S.view == "ranks" then lines = rankLines()
+    elseif S.view == "talents" then lines = talentLines()
+    else lines = gearLines() end
+    paintList(lines)
+  end
+  if S.readLine then
+    S.readLine:SetText("Data read 2026-12-12. Build 1.60.1.71346. " .. (P.DB() and P.DB().disclaimer or ""))
+  end
+end
+
+local function setView(key)
+  if not viewOn(key) then key = firstView() end
+  if not key then
+    ns.PvP_SetShown(false)
+    say(P.HiddenReason(root()) or "The PvP tab is hidden.")
+    return
+  end
+  S.view = key
+  S.offset = 0
+  paint()
+end
+
+local function stepClass(dir)
+  ensureClass()
+  local order = P.ClassOrder(P.PlayerClass())
+  local idx = 1
+  for i = 1, #order do if order[i] == S.cls then idx = i end end
+  idx = idx + dir
+  if idx < 1 then idx = #order end
+  if idx > #order then idx = 1 end
+  S.cls = order[idx]
+  S.spec = 1
+  S.variant = 1
+  paint()
+end
+
+local function stepSpec(dir)
+  ensureClass()
+  local _, idx, n = P.SpecKey(S.cls, S.spec + dir)
+  if S.spec + dir < 1 then idx = n end
+  if S.spec + dir > n then idx = 1 end
+  S.spec = idx
+  S.variant = 1
+  paint()
+end
+
+local function cycleFaction()
+  local cur = P.Faction(root(), P.PlayerSide())
+  local nxt = cur == "A" and "H" or (cur == "H" and "B" or "A")
+  P.Set(root(), "faction", nxt)
+  paint()
+end
+
+-- ---------------------------------------------------------------- customize
+local POP_ROWS = {
+  { "tab", "PvP tab" },
+  { "viewGear", "Gear view" },
+  { "viewBis", "BiS view" },
+  { "viewTalents", "Talents view" },
+  { "viewRanks", "Ranks view" },
+  { "tierRare", "Rare Premier" },
+  { "tierEpic", "Epic Emboldened" },
+  { "tierR14", "Rank 14 weapons" },
+  { "bgWsg", "Warsong Gulch" },
+  { "bgAb", "Arathi Basin" },
+  { "bgAv", "Alterac Valley" },
+  { "bgDi", "Darkspear Islands" },
+  { "catWorld", "World PvP" },
+  { "catRankRewards", "Rank rewards" },
+  { "catConsumables", "Consumables and engineering" },
+  { "gearUsable", "Usable by my class" },
+  { "bisSource", "BiS source" },
+  { "bisCost", "BiS costs" },
+  { "bisAlt", "BiS alternatives" },
+  { "bisQuality", "BiS quality colors" },
+  { "bisCompact", "BiS compact rows" },
+  { "talUnpicked", "Show unpicked (0/X)" },
+  { "talCompare", "Compare my talents" },
+  { "talKeys", "Key talents" },
+  { "talNodes", "Full node list" },
+  { "talChanges", "Forever changes" },
+  { "talNotes", "Talent notes" },
+  { "talCompact", "Compact talent rows" },
+  { "rankTitles", "Rank titles" },
+  { "rankSeals", "Emboldened Seals" },
+  { "rankR14", "Rank 14 weapon costs" },
+  { "rankVendors", "Vendors" },
+  { "rankBoth", "Both faction titles" },
+}
+
+local function paintPop()
+  if not S.popRows then return end
+  local t = toggles()
+  for i = 1, #S.popRows do
+    local b = S.popRows[i]
+    local on = t[b.key] == true
+    b.check:SetText(on and "On" or "Off")
+    b.check:SetTextColor(on and 0.4 or 0.7, on and 1 or 0.7, on and 0.5 or 0.7)
+  end
+end
+
+local function toggleKey(key)
+  local t = toggles()
+  P.Set(root(), key, not (t[key] == true))
+  if not P.TabVisible(root()) then
+    ns.PvP_SetShown(false)
+    say(P.HiddenReason(root()))
+    if api and api.layout then api.layout() end
+    return
+  end
+  if not viewOn(S.view) then S.view = firstView() or S.view end
+  paintPop()
+  paint()
+  if api and api.layout then api.layout() end
+end
+
+-- ---------------------------------------------------------------- build
+local function button(parent, text, w, fn)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetSize(w, 18)
+  local bg = b:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  fill(bg, 0.14, 0.13, 0.1, 1)
+  b.bg = bg
+  local fs = b:CreateFontString(nil, "OVERLAY")
+  font(fs, "GameFontNormalSmall")
+  fs:SetPoint("CENTER")
+  fs:SetText(text)
+  b.label = fs
+  b:SetScript("OnClick", fn)
+  b.SetText = function(_, t) fs:SetText(t) end
+  return b
+end
+
+local function buildPanel(win)
+  panel = CreateFrame("Frame", "ForeverPriceNotesPvPPanel", win)
+  panel:Hide()
+  local bg = panel:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  fill(bg, 0.05, 0.05, 0.07, 0.92)
+  S.viewBtns = {}
+  local x = 8
+  for i = 1, #VIEWS do
+    local v = VIEWS[i]
+    local b = button(panel, v.label, 64, function() setView(v.key) end)
+    b.key = v.key
+    b:SetPoint("TOPLEFT", panel, "TOPLEFT", x, -6)
+    x = x + 68
+    S.viewBtns[i] = b
+  end
+  S.customBtn = button(panel, "Customize", 78, function()
+    S.pop = not S.pop
+    if S.popFrame then S.popFrame:SetShown(S.pop) end
+    if S.pop and ns.RaiseMenu then ns.RaiseMenu(S.popFrame) end
+    paintPop()
+  end)
+  S.customBtn:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -6)
+
+  S.facBtn = button(panel, "Alliance", 72, cycleFaction)
+  S.facBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -28)
+  S.facLabel = S.facBtn.label
+  S.clsPrev = button(panel, "<", 18, function() stepClass(-1) end)
+  S.clsPrev:SetPoint("LEFT", S.facBtn, "RIGHT", 8, 0)
+  S.clsLabel = panel:CreateFontString(nil, "OVERLAY")
+  font(S.clsLabel, "GameFontNormalSmall")
+  S.clsLabel:SetPoint("LEFT", S.clsPrev, "RIGHT", 4, 0)
+  S.clsLabel:SetWidth(70)
+  S.clsNext = button(panel, ">", 18, function() stepClass(1) end)
+  S.clsNext:SetPoint("LEFT", S.clsLabel, "RIGHT", 2, 0)
+  S.specPrev = button(panel, "<", 18, function() stepSpec(-1) end)
+  S.specPrev:SetPoint("LEFT", S.clsNext, "RIGHT", 8, 0)
+  S.specLabel = panel:CreateFontString(nil, "OVERLAY")
+  font(S.specLabel, "GameFontHighlightSmall")
+  S.specLabel:SetPoint("LEFT", S.specPrev, "RIGHT", 4, 0)
+  S.specLabel:SetWidth(110)
+  S.specNext = button(panel, ">", 18, function() stepSpec(1) end)
+  S.specNext:SetPoint("LEFT", S.specLabel, "RIGHT", 2, 0)
+
+  S.listBtn = button(panel, "End-game", 110, function()
+    local t = toggles()
+    P.Set(root(), "list", t.list == "prebis" and "endgame" or "prebis")
+    paint()
+  end)
+  S.listBtn:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -50)
+  S.slotBtn = button(panel, "Slot: all", 90, function()
+    local t = toggles()
+    local slots = P.SLOTS
+    local idx = 1
+    for i = 1, #slots do if slots[i] == t.gearSlot then idx = i end end
+    idx = idx % #slots + 1
+    P.Set(root(), "gearSlot", slots[idx])
+    paint()
+  end)
+  S.slotBtn:SetPoint("LEFT", S.listBtn, "RIGHT", 4, 0)
+  S.srcBtn = button(panel, "Source: all", 90, function()
+    local t = toggles()
+    local srcs = P.SOURCES
+    local idx = 1
+    for i = 1, #srcs do if srcs[i] == t.gearSource then idx = i end end
+    idx = idx % #srcs + 1
+    P.Set(root(), "gearSource", srcs[idx])
+    paint()
+  end)
+  S.srcBtn:SetPoint("LEFT", S.slotBtn, "RIGHT", 4, 0)
+  S.useBtn = button(panel, "My class: off", 100, function() toggleKey("gearUsable") end)
+  S.useBtn:SetPoint("LEFT", S.srcBtn, "RIGHT", 4, 0)
+
+  S.search = CreateFrame("EditBox", nil, panel)
+  S.search:SetSize(140, 18)
+  S.search:SetPoint("LEFT", S.useBtn, "RIGHT", 6, 0)
+  S.search:SetAutoFocus(false)
+  S.search:SetFontObject(GameFontHighlightSmall)
+  local sbg = S.search:CreateTexture(nil, "BACKGROUND")
+  sbg:SetAllPoints()
+  fill(sbg, 0.02, 0.02, 0.03, 1)
+  S.search:SetScript("OnTextChanged", function(self)
+    local text = plain(self:GetText()) or ""
+    if toggles().gearSearch ~= text then
+      P.Set(root(), "gearSearch", text)
+      if S.view == "gear" then paint() end
+    end
+  end)
+  S.search:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
+
+  S.gridToggle = button(panel, "Tree Grid", 90, function()
+    local t = toggles()
+    P.Set(root(), "talView", t.talView == "list" and "grid" or "list")
+    paint()
+  end)
+  S.gridToggle:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -50)
+  S.unpickedBtn = button(panel, "Unpicked: on", 100, function() toggleKey("talUnpicked") end)
+  S.unpickedBtn:SetPoint("LEFT", S.gridToggle, "RIGHT", 4, 0)
+  S.compareBtn = button(panel, "Compare: off", 100, function()
+    if S.cls ~= P.PlayerClass() then
+      say("Compare My Talents is only for your own class.")
+      return
+    end
+    toggleKey("talCompare")
+  end)
+  S.compareBtn:SetPoint("LEFT", S.unpickedBtn, "RIGHT", 4, 0)
+  S.varPrev = button(panel, "<", 18, function()
+    S.variant = S.variant - 1
+    paint()
+  end)
+  S.varPrev:SetPoint("LEFT", S.compareBtn, "RIGHT", 6, 0)
+  S.varLabel = panel:CreateFontString(nil, "OVERLAY")
+  font(S.varLabel, "GameFontHighlightSmall")
+  S.varLabel:SetPoint("LEFT", S.varPrev, "RIGHT", 2, 0)
+  S.varLabel:SetWidth(140)
+  S.varLabel:SetJustifyH("LEFT")
+  S.varNext = button(panel, ">", 18, function()
+    S.variant = S.variant + 1
+    paint()
+  end)
+  S.varNext:SetPoint("LEFT", S.varLabel, "RIGHT", 2, 0)
+
+  local scroll = CreateFrame("ScrollFrame", nil, panel)
+  scroll:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -74)
+  scroll:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36)
+  local child = CreateFrame("Frame", nil, scroll)
+  child:SetSize(400, 400)
+  scroll:SetScrollChild(child)
+  scroll:EnableMouseWheel(true)
+  scroll:SetScript("OnMouseWheel", function(_, delta)
+    S.offset = S.offset - delta
+    paint()
+  end)
+  S.scroll, S.child = scroll, child
+  for i = 1, ROW_N do
+    S.rows[i] = makeRow(child, i)
+  end
+
+  S.grid = CreateFrame("Frame", nil, panel)
+  S.grid:SetPoint("TOPLEFT", panel, "TOPLEFT", 8, -74)
+  S.grid:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36)
+  S.gridTitles = {}
+  S.cells = { {}, {}, {} }
+  for ti = 1, 3 do
+    local title = S.grid:CreateFontString(nil, "OVERLAY")
+    font(title, "GameFontNormalSmall")
+    title:SetPoint("TOPLEFT", S.grid, "TOPLEFT", (ti - 1) * 250, 0)
+    S.gridTitles[ti] = title
+    for n = 1, 28 do
+      local row = math.floor((n - 1) / 4)
+      local col = (n - 1) % 4
+      local cell = CreateFrame("Button", nil, S.grid)
+      cell:SetSize(58, 46)
+      cell:SetPoint("TOPLEFT", S.grid, "TOPLEFT", (ti - 1) * 250 + col * 60, -16 - row * 48)
+      local border = cell:CreateTexture(nil, "BACKGROUND")
+      border:SetAllPoints()
+      cell.border = border
+      local icon = cell:CreateTexture(nil, "ARTWORK")
+      icon:SetPoint("TOPLEFT", 3, -3)
+      icon:SetSize(18, 18)
+      cell.icon = icon
+      local badge = cell:CreateFontString(nil, "OVERLAY")
+      font(badge, "GameFontNormalSmall")
+      badge:SetPoint("TOPRIGHT", -2, -2)
+      cell.badge = badge
+      local label = cell:CreateFontString(nil, "OVERLAY")
+      font(label, "GameFontHighlightSmall")
+      label:SetPoint("BOTTOMLEFT", 2, 8)
+      label:SetPoint("BOTTOMRIGHT", -2, 8)
+      label:SetJustifyH("LEFT")
+      cell.label = label
+      local arrow = cell:CreateFontString(nil, "OVERLAY")
+      font(arrow, "GameFontDisableSmall")
+      arrow:SetPoint("BOTTOMLEFT", 2, 1)
+      arrow:SetPoint("BOTTOMRIGHT", -2, 1)
+      arrow:SetJustifyH("LEFT")
+      cell.arrow = arrow
+      cell:SetScript("OnEnter", function(self)
+        setDetail(self.node, self.treeName)
+        if self.node then showTip(self, nil, self.node.name .. " " .. self.node.pts .. "/" .. self.node.max) end
+      end)
+      cell:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+      cell:SetScript("OnClick", function(self) setDetail(self.node, self.treeName) end)
+      S.cells[ti][n] = cell
+    end
+  end
+  S.grid:EnableMouseWheel(true)
+  S.grid:SetScript("OnMouseWheel", function() end)
+
+  S.detailBar = panel:CreateFontString(nil, "OVERLAY")
+  font(S.detailBar, "GameFontHighlightSmall")
+  S.detailBar:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 8, 16)
+  S.detailBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 16)
+  S.detailBar:SetJustifyH("LEFT")
+  S.readLine = panel:CreateFontString(nil, "OVERLAY")
+  font(S.readLine, "GameFontDisableSmall")
+  S.readLine:SetPoint("BOTTOMLEFT", panel, "BOTTOMLEFT", 8, 2)
+  S.readLine:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 2)
+  S.readLine:SetJustifyH("LEFT")
+
+  S.popFrame = CreateFrame("Frame", "ForeverPriceNotesPvPToggles", panel)
+  S.popFrame:SetSize(300, 580)
+  S.popFrame:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -28)
+  S.popFrame:SetFrameStrata("FULLSCREEN_DIALOG")
+  local pbg = S.popFrame:CreateTexture(nil, "BACKGROUND")
+  pbg:SetAllPoints()
+  fill(pbg, 0.07, 0.07, 0.09, 0.98)
+  local ptitle = S.popFrame:CreateFontString(nil, "OVERLAY")
+  font(ptitle, "GameFontNormal")
+  ptitle:SetPoint("TOPLEFT", 8, -6)
+  ptitle:SetText("Customize / Toggles")
+  S.popRows = {}
+  for i = 1, #POP_ROWS do
+    local key, label = POP_ROWS[i][1], POP_ROWS[i][2]
+    local b = CreateFrame("Button", nil, S.popFrame)
+    b:SetSize(264, 16)
+    b:SetPoint("TOPLEFT", 8, -24 - (i - 1) * 16)
+    local fs = b:CreateFontString(nil, "OVERLAY")
+    font(fs, "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", 36, 0)
+    fs:SetText(label)
+    local ck = b:CreateFontString(nil, "OVERLAY")
+    font(ck, "GameFontNormalSmall")
+    ck:SetPoint("LEFT", 0, 0)
+    ck:SetWidth(32)
+    b.check = ck
+    b.key = key
+    b:SetScript("OnClick", function() toggleKey(key) end)
+    S.popRows[i] = b
+  end
+  S.popFrame:Hide()
+
+  S.ev = CreateFrame("Frame")
+  S.ev:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_ENABLED" and S.retryFn then
+      local fn = S.retryFn
+      S.retryFn = nil
+      S.ev:UnregisterEvent("PLAYER_REGEN_ENABLED")
+      fn()
+    end
+  end)
+  S.built = true
+end
+
+local function tryLoad()
+  if P.Load() then return true end
+  say(P.LoadError() or "PvP data could not load.")
+  P.ArmCombatRetry(function(event, fn)
+    if not S.ev then return false end
+    S.retryFn = fn
+    S.ev:RegisterEvent(event)
+    return true
+  end, function()
+    if P.Load() then
+      ns.PvP_SetShown(true)
+    else
+      say(P.LoadError() or "PvP data could not load.")
+    end
+  end)
+  return false
+end
+
+function ns.PvP_Build(win, pnApi)
+  api = pnApi or {}
+  api.win = win
+  return nil
+end
+
+function ns.PvP_IsShown() return S.shown == true end
+
+function ns.PvP_SetShown(want)
+  want = want == true
+  if want and not P.TabVisible(root()) then
+    say(P.HiddenReason(root()) or "The PvP tab is hidden.")
+    want = false
+  end
+  if want == S.shown then
+    if want and api and api.layout then api.layout() end
+    return
+  end
+  if want and not tryLoad() then return end
+  S.shown = want
+  if want then
+    if ns.Views_HideOthers then ns.Views_HideOthers("PvP") end
+    if api and api.win and not S.built then buildPanel(api.win) end
+    ensureClass()
+    if not viewOn(S.view) then S.view = firstView() or "gear" end
+    if panel then panel:Show() end
+  else
+    if panel then panel:Hide() end
+    if S.popFrame then S.popFrame:Hide() end
+    S.pop = false
+  end
+  if api and api.onShownChanged then api.onShownChanged(S.shown) end
+  if api and api.layout then api.layout() end
+  if want then paint() end
+end
+
+function ns.PvP_Layout(top)
+  if not panel or not api or not api.win then return end
+  if not S.shown then panel:Hide() return end
+  if type(top) == "number" then S.lastTop = top end
+  top = S.lastTop or top or 78
+  local right = 10
+  if ns.Map_IsVisible and ns.Map_IsVisible() and ns.Map_ReservedWidth then
+    right = (ns.Map_ReservedWidth() or 0) + 16
+  end
+  panel:ClearAllPoints()
+  panel:SetPoint("TOPLEFT", api.win, "TOPLEFT", 10, -(top + 4))
+  panel:SetPoint("BOTTOMRIGHT", api.win, "BOTTOMRIGHT", -right, 42)
+  panel:Show()
+  paint()
+end
+
+function ns.PvP_Open()
+  if not P.TabVisible(root()) then
+    say(P.HiddenReason(root()) or "The PvP tab is hidden.")
+    return
+  end
+  if api and api.open then api.open() end
+  ns.PvP_SetShown(true)
+end
+
+function ns.PvP_Slash(rest)
+  rest = type(rest) == "string" and rest:lower() or ""
+  local a, b = rest:match("^(%S*)%s*(%S*)")
+  a, b = a or "", b or ""
+  local map = {
+    tab = "tab", gear = "viewGear", bis = "viewBis", talents = "viewTalents", ranks = "viewRanks",
+  }
+  if a == "" then
+    ns.PvP_Open()
+    return
+  end
+  if a == "on" or a == "off" then
+    P.Set(root(), "tab", a == "on")
+    say(a == "on" and "PvP tab on." or (P.HiddenReason(root()) or "PvP tab off."))
+    if api and api.layout then api.layout() end
+    if a == "off" and S.shown then ns.PvP_SetShown(false) end
+    return
+  end
+  local key = map[a]
+  if key and (b == "on" or b == "off") then
+    P.Set(root(), key, b == "on")
+    say(a .. " " .. b .. ".")
+    if S.shown and not viewOn(S.view) then
+      local nxt = firstView()
+      if nxt then S.view = nxt else ns.PvP_SetShown(false) end
+    end
+    if not P.TabVisible(root()) then
+      say(P.HiddenReason(root()))
+      if S.shown then ns.PvP_SetShown(false) end
+    elseif S.shown then
+      paint()
+    end
+    if api and api.layout then api.layout() end
+    return
+  end
+  say("Use /pnotes pvp, /pnotes pvp on|off, or /pnotes pvp gear|bis|talents|ranks on|off.")
+end
+
+function ns.PvP_CreateTab(win, helpers)
+  helpers = helpers or {}
+  local fillColor = helpers.fillColor or fill
+  local fontObject = helpers.fontObject or font
+  local tab = CreateFrame("Button", "ForeverPriceNotesPvPTab", win)
+  tab:SetHeight(20)
+  local bg = tab:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints()
+  tab.fpnBg = bg
+  local hl = tab:CreateTexture(nil, "HIGHLIGHT")
+  hl:SetAllPoints()
+  fillColor(hl, 1, 1, 1, 0.12)
+  local fs = tab:CreateFontString(nil, "OVERLAY")
+  fontObject(fs, "GameFontNormalSmall")
+  fs:SetPoint("CENTER")
+  fs:SetText("PvP")
+  tab:SetWidth(36)
+  tab.fpnWidth = 36
+  tab:SetScript("OnClick", function()
+    if helpers.hideTabMenu then helpers.hideTabMenu() end
+    local more = helpers.getMore and helpers.getMore()
+    if more and more.Hide then more:Hide() end
+    if ns.PvP_SetShown then ns.PvP_SetShown(true) end
+  end)
+  tab:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_LEFT")
+    if GameTooltip.SetText then GameTooltip:SetText("PvP - gear, BiS, talents, and ranks") end
+    GameTooltip:Show()
+  end)
+  tab:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  local host = helpers.state
+  if host then
+    host.pvpTab = tab
+    host.paintPvpTab = function(on)
+      if on then
+        fillColor(bg, 0.28, 0.12, 0.12, 1)
+        if fs.SetTextColor then fs:SetTextColor(1, 1, 1) end
+      else
+        fillColor(bg, 0.16, 0.08, 0.08, 1)
+        if fs.SetTextColor then fs:SetTextColor(1, 0.65, 0.55) end
+      end
+    end
+    host.paintPvpTab(false)
+  end
+  return tab
+end
+
+-- Kit hooks.
+ns.PvP_StepClass = stepClass
+ns.PvP_StepSpec = stepSpec

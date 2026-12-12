@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.15.0
+
+New PvP tab. The last number resets because this is a new tab.
+
+- Fixed tab **PvP**, to the left of Tier. `/pnotes pvp` opens it on your faction and class. Gear, BiS, Talents, and Ranks are the four views.
+- Gear lists the blue Premier set (Honor and Marks, boots use Darkspear Islands Marks), the eight Emboldened Seals with verified item ids, rank rewards, rank 14 costs, and Premier items whose ids were read from Wowhead Forever tooltips.
+- BiS is the end-game list for all 28 specs (Alliance and Horde). Paladin and Shaman also have a just-dinged list. A row with no verified item id says so. A name that matches two ids does not pick one.
+- Talents draws the three in-game trees. Each box shows the icon, the name, and the picked/max rank. Gold is maxed, green is partial, gray is 0. The points are decoded from the Wowhead Forever calculator strings (37 builds, each 51 points). Compare My Talents reads `GetTalentInfo` only for your own class, and a secret or failed read shows nothing.
+- Ranks lists the 14 titles, Rank Points, and the running total (24,750).
+- Every control in the toggle matrix is saved in `ForeverPriceNotesDB.pvpToggles`. Customize on the PvP tab, and Settings, can turn the tab and each view off. If every view is off, or the tab itself is off, the tab hides. `/pnotes pvp` then prints where to turn it on.
+- `ForeverPriceNotes_PvPDB` loads on demand and refuses to load in combat. Opening the tab in combat retries once combat ends.
+- `ForeverAHPrices/Data.lua` is still not in this repository.
+
 ## 0.14.3
 
 Audit fixes. No new tab.

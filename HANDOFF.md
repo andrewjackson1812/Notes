@@ -1,15 +1,15 @@
-# Notes (ForeverPriceNotes) 0.14.3: handoff notes
+# Notes (ForeverPriceNotes) 0.15.0: handoff notes
 
-Key-free. This replaces the 0.14.2 handoff.
+Key-free. This replaces the 0.14.3 handoff.
 
 ## Current state
 
-- Version **0.14.3** (Interface 16001). Previous release: 0.14.2.
-- In game: not yet checked for 0.14.3. Leave the pull request unmerged until that review.
+- Version **0.15.0** (Interface 16001). Previous release: 0.14.3.
+- In game: not yet checked for 0.15.0. Leave the pull request unmerged until that review.
 
 ## What the addon does
 
-Account-wide notes window for WoW Forever 1.60.1 (Interface 16001) with item and quest links, rearrangeable note tabs, AH prices, a zone map and dungeon maps, kill tracker, gold tracker with named sessions, a Quests tab, a calculator, Track mats, keep marks, Best in Slot, Gear Plan, Tier, Mining, Professions, item level on the character sheet, share to chat, and a waypoint arrow. Saved account-wide in `ForeverPriceNotesDB`.
+Account-wide notes window for WoW Forever 1.60.1 (Interface 16001) with item and quest links, rearrangeable note tabs, AH prices, a zone map and dungeon maps, kill tracker, gold tracker with named sessions, a Quests tab, a calculator, Track mats, keep marks, Best in Slot, Gear Plan, Tier, PvP (gear, best in slot, talent grids, and ranks), Mining, Professions, item level on the character sheet, share to chat, and a waypoint arrow. Saved account-wide in `ForeverPriceNotesDB`.
 
 ## File layout
 
@@ -23,6 +23,7 @@ Account-wide notes window for WoW Forever 1.60.1 (Interface 16001) with item and
 | ForeverPriceNotes_RewardDB/ | Quest reward data |
 | ForeverPriceNotes_SpawnDB/ | Spawn data |
 | ForeverPriceNotes_TierDB/ | Tier set data |
+| ForeverPriceNotes_PvPDB/ | PvP gear, best in slot, talent grids, and ranks |
 | ForeverAHPrices/ | `ForeverAHPrices.toc`, `PriceAPI.lua`, `README.md`, `Data.lua.example`. **No Data.lua in git.** |
 
 ## Data.lua
@@ -49,6 +50,10 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.15.0
+
+The PvP tab is new. `ForeverPriceNotes_PvPDB` loads out of combat only. Opening PvP during combat loads the data when combat ends. Toggles live in `ForeverPriceNotesDB.pvpToggles`. If the tab is hidden, `/pnotes pvp` says to turn it on in Settings. Talent ranks are decoded calculator strings, not guessed points. Item ids without a single verified match are left blank. See `CHANGELOG.md`.
 
 ## 0.14.3
 

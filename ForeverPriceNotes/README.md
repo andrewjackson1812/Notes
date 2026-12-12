@@ -1,3 +1,15 @@
+# Notes 0.15.0
+
+## 0.15.0 (12 Dec 2026): PvP tab
+
+**New: PvP tab** (gear for each faction, best in slot by class and spec, talent trees, and the 14 ranks).
+
+- The tab sits to the left of Tier. `/pnotes pvp` opens it. Customize, or Settings, can turn the tab and each view off. If they are all off, the tab hides and `/pnotes pvp` tells you where to turn it back on.
+- Talents uses the three in-game trees. Each talent shows its icon, its name, and a rank such as 5/5, 1/3, or 0/5.
+- The PvP data addon does not load while you are in combat. If you open the tab in combat, it loads when combat ends.
+
+The version shows as "Notes 0.15.0".
+
 # Notes 0.14.3
 
 ## 0.14.3 (12 Dec 2026): audit fixes

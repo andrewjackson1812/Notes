@@ -8,7 +8,7 @@
 -- Target client: WoW Forever 1.60.1 (Interface 16001). Classic-era APIs only;
 -- anything uncertain is pcall'd or existence-checked.
 local addonName, ns = ...
-local ADDON_VERSION = ns.VERSION or "0.14.3"
+local ADDON_VERSION = ns.VERSION or "0.15.0"
 local DEFAULT_HOUSE = ns.DEFAULT_HOUSE or 111
 local DEFAULT_ANGLE = 250
 -- 0.3.9: width and height are both resizable. Bounds come from LayoutPlan
@@ -816,6 +816,9 @@ function S.fixedTabList()
   add(S.goldTab, 92, "Sessions"); add(S.questTab, 60, "Quests"); add(S.miningTab, 56, "Mining")
   add(S.ahTab, 34, "AH"); add(S.profTab, 44, "Prof"); add(S.settingsTab, 60, "Settings")
   add(S.gearTab, 64, "GearPlan"); add(S.tierTab, 40, "Tier")
+  if S.pvpTab and ns.PvP and ns.PvP.TabVisible and ns.PvP.TabVisible(db) then
+    add(S.pvpTab, 36, "PvP")
+  end
   return out
 end
 function S.activeFixedView()
@@ -850,7 +853,11 @@ local function layoutTabs()
   local gearW = S.gearTab and ((S.gearTab.fpnWidth or 64) + 4) or 0
   -- 0.7.0: fixed Tier tab sits left of Gear Plan.
   local tierW = S.tierTab and ((S.tierTab.fpnWidth or 40) + 4) or 0
-  local maxW = winW - 20 - plusW - 8 - goldW - questW - miningW - ahW - profW - settingsW - gearW - tierW
+  -- 0.15.0: PvP sits left of Tier. Hidden when the tab toggle or every sub-view is off.
+  local pvpOn = S.pvpTab and ns.PvP and ns.PvP.TabVisible and ns.PvP.TabVisible(db)
+  local pvpW = pvpOn and ((S.pvpTab.fpnWidth or 36) + 4) or 0
+  if S.pvpTab and not pvpOn then S.pvpTab:Hide() end
+  local maxW = winW - 20 - plusW - 8 - goldW - questW - miningW - ahW - profW - settingsW - gearW - tierW - pvpW
   -- 0.6.0: when the fixed tabs leave less than 60 px, the note tabs start on the second row (full width)
   -- instead of running under the fixed tabs (ns.Layout_TabRowBase, LayoutPlan.lua).
   local rowBase = ns.Layout_TabRowBase and ns.Layout_TabRowBase(maxW) or 0
@@ -1047,9 +1054,22 @@ local function layoutTabs()
     S.tierTab:SetPoint("TOPRIGHT", S.win, "TOPRIGHT", -8 - 22 - 4 - shift, -28)
     S.tierTab:Show()
   end
-  -- 0.7.0 (mockup 070_5): when the fixed tabs do not fit the window (Tier made them wider than the 480 px
-  -- minimum), the ones that do not fit go into a "More..." menu next to +. The tab of the view showing,
-  -- Tier and Gear Plan stay. One planner (ns.Layout_FixedTabs, LayoutPlan.lua) the kit checks too.
+  if pvpOn and S.pvpTab then
+    local shift = (S.goldTab and ((S.goldTab.fpnWidth or 92) + 4) or 0)
+      + (S.questTab and ((S.questTab.fpnWidth or 60) + 4) or 0)
+      + (S.miningTab and ((S.miningTab.fpnWidth or 56) + 4) or 0)
+      + (S.ahTab and ((S.ahTab.fpnWidth or 34) + 4) or 0)
+      + (S.profTab and ((S.profTab.fpnWidth or 44) + 4) or 0)
+      + (S.settingsTab and ((S.settingsTab.fpnWidth or 60) + 4) or 0)
+      + (S.gearTab and ((S.gearTab.fpnWidth or 64) + 4) or 0)
+      + (S.tierTab and ((S.tierTab.fpnWidth or 40) + 4) or 0)
+    S.pvpTab:ClearAllPoints()
+    S.pvpTab:SetPoint("TOPRIGHT", S.win, "TOPRIGHT", -8 - 22 - 4 - shift, -28)
+    S.pvpTab:Show()
+  end
+  -- 0.7.0 (mockup 070_5): when the fixed tabs do not fit the window, the ones that do not fit
+  -- go into a "More..." menu next to +. The tab of the view showing, then PvP, Tier, and Gear Plan stay.
+  -- One planner (ns.Layout_FixedTabs, LayoutPlan.lua) the kit checks too.
   S.hiddenFixed = {}
   local fixedPlan = ns.Layout_FixedTabs and ns.Layout_FixedTabs(winW, S.fixedTabList(), S.activeFixedView(), S.FIXED_MORE_W)
   if fixedPlan and fixedPlan.overflow then
@@ -1124,6 +1144,7 @@ local function layoutTabs()
   if ns.Settings_Layout then ns.Settings_Layout(top) end
   if ns.GearPlan_Layout then ns.GearPlan_Layout(top) end
   if ns.Tier_Layout then ns.Tier_Layout(top) end
+  if ns.PvP_Layout then ns.PvP_Layout(top) end
   -- Linked quests sit under the note (not under Quests or Gold sessions).
   S.linkedH = 0
   if ns.Linked_Refresh and not ns.Views_NotesCovered() then
@@ -2460,6 +2481,17 @@ local function buildWindow()
   end
   S.paintTierTab(false)
 
+  -- 0.15.0: fixed "PvP" tab, left of Tier. The button hides when the tab or every sub-view is off.
+  if ns.PvP_CreateTab then
+    ns.PvP_CreateTab(win, {
+      fillColor = fillColor,
+      fontObject = fontObject,
+      hideTabMenu = hideTabMenu,
+      getMore = function() return S.moreMenu end,
+      state = S,
+    })
+  end
+
   -- 0.7.0: More... for the fixed tabs that do not fit (layoutTabs, ns.Layout_FixedTabs).
   S.FIXED_MORE_W = 56
   local fmore = CreateFrame("Button", "ForeverPriceNotesMoreFixed", win)
@@ -3296,6 +3328,34 @@ local function buildWindow()
     })
   end
 
+  -- 0.15.0: PvP tab panel (PvP.lua), built on first show.
+  if ns.PvP_Build then
+    ns.PvP_Build(win, {
+      getDB = function() return db end,
+      layout = function() layoutTabs() end,
+      say = say,
+      open = function()
+        if not (S.win and S.win.IsShown and S.win:IsShown()) then showWindow("pvp") end
+      end,
+      onShownChanged = function(on)
+        if on then
+          if ns.Calc_ClearFocus then ns.Calc_ClearFocus() end
+          if S.edit and S.edit.HasFocus and S.edit:HasFocus() and S.edit.ClearFocus then S.edit:ClearFocus() end
+        end
+        if S.paintPvpTab then S.paintPvpTab(on) end
+        if S.paintShareBtn then S.paintShareBtn() end
+        if S.title and S.title.SetText then
+          if on then
+            S.title:SetText("Notes - PvP")
+          elseif not ns.Views_NotesCovered() then
+            S.title:SetText("Notes")
+          end
+        end
+        if S.refreshTabButtons then S.refreshTabButtons() end
+      end,
+    })
+  end
+
   win:Hide()
   S.win = win
   S.tabButtons = {}
@@ -3387,7 +3447,7 @@ local function buildWindow()
 end
 
 -- showWindow(arg) -> the view kept: true = Gold sessions (shown here); the others are shown by their _Open.
-local SHOW_WINDOW_VIEW = { [true] = "Sessions", quests = "Quests", mining = "Mining", ah = "AH", profs = "Prof", settings = "Settings", gear = "GearPlan", tier = "Tier" }
+local SHOW_WINDOW_VIEW = { [true] = "Sessions", quests = "Quests", mining = "Mining", ah = "AH", profs = "Prof", settings = "Settings", gear = "GearPlan", tier = "Tier", pvp = "PvP" }
 
 showWindow = function(sessionsView)
   if not S.win then buildWindow() end
@@ -4067,6 +4127,7 @@ local function help()
   say("/pnotes bistip on|off - BiS line in item tooltips for your class, spec and level")
   say("/pnotes gear - Gear Plan tab: your BiS gear slot by slot (Non-Raid / Raid), stats vs equipped, your own plans")
   say("/pnotes tier - Tier tab: tier sets for every class (Dungeon Set, Dungeon Set 2, Raid Tier 1), drop chances, set bonuses")
+  say("/pnotes pvp - PvP tab: gear, best in slot, talent grids, and ranks. /pnotes pvp on|off, or gear|bis|talents|ranks on|off")
   say("/pnotes split reset|keep - map and notes divider: back to the default split, or keep the split shown now")
   say("/pnotes ilvl on|off - your average item level on the character sheet, under your level line")
   say("/pnotes ilvl lock|unlock - lock the item level line, or unlock it to drag it somewhere else")
@@ -4245,6 +4306,9 @@ local function slash(msg)
   elseif cmd == "tier" or cmd == "tiers" then
     -- 0.7.0: Tier tab (Tier.lua)
     if ns.Tier_Open then ns.Tier_Open() end
+  elseif cmd == "pvp" then
+    -- 0.15.0: PvP tab. A hidden tab prints where to turn it on and does not open.
+    if ns.PvP_Slash then ns.PvP_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
   elseif cmd == "split" then
     -- 0.5.0: map / notes divider (MapSplit.lua). reset = default split; keep = save the split shown now.
     local a1 = (msg:match("^%S+%s*(%S*)") or ""):lower()

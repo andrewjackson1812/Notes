@@ -373,11 +373,21 @@ function P.GridLayout(viewW)
   }
 end
 
--- Weapon slots that are not in the slot filter list become "Weapon".
+-- Scroll range for a grid laid out at viewW, inside a viewport of viewH.
+-- The max is the laid-out height minus the viewport, never the old fixed height.
+function P.GridScrollRange(viewW, viewH)
+  local plan = P.GridLayout(viewW)
+  local _, maxOff = P.ClampScroll(0, plan.height, viewH)
+  return maxOff, plan.height
+end
+
+-- Main-hand and two-hand weapons share Weapon. Shields and held-in-off-hand stay Off Hand.
 function P.SlotKey(slot)
   if type(slot) ~= "string" then return "" end
+  if slot == "Off Hand" or slot == "Held In Off-hand" or slot == "Shield" then
+    return "Off Hand"
+  end
   if slot == "Main Hand" or slot == "One-Hand" or slot == "Two-Hand"
-    or slot == "Off Hand" or slot == "Held In Off-hand"
     or slot:find("^Main Hand") or slot:find("^One%-Hand") or slot:find("^Two%-Hand") then
     return "Weapon"
   end
@@ -385,12 +395,14 @@ function P.SlotKey(slot)
 end
 
 -- True when enough time has passed to repaint after item data arrives.
+-- The third value is how long to wait before a trailing repaint.
 function P.ShouldRepaintItems(now, last, gap)
   now = tonumber(now) or 0
   last = tonumber(last) or -100000
   gap = tonumber(gap) or 0.1
-  if now - last < gap then return false, last end
-  return true, now
+  local wait = (last + gap) - now
+  if wait > 0 then return false, last, wait end
+  return true, now, 0
 end
 
 local function digitsToRanks(digs, count)

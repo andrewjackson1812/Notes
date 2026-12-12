@@ -282,13 +282,31 @@ local fitMin = P.GridLayout(440)
 check("grid fits wide", fitWide.width <= 668 and fitWide.treeW * 3 + fitWide.gap * 2 <= 668)
 check("grid fits narrow", fitNarrow.width <= 400)
 check("grid fits minimum", fitMin.width <= 440)
-check("main hand is weapon", P.SlotKey("Main Hand") == "Weapon" and P.SlotKey("Two-Hand") == "Weapon" and P.SlotKey("Off Hand") == "Weapon")
+local narrowMax, narrowH = P.GridScrollRange(400, 180)
+local _, oldGridMax = P.ClampScroll(0, P.GRID_H, 180)
+check("scaled grid scroll max", narrowMax == math.max(0, narrowH - 180) and narrowH < P.GRID_H and narrowMax < oldGridMax)
+check("main hand is weapon", P.SlotKey("Main Hand") == "Weapon" and P.SlotKey("Two-Hand") == "Weapon")
+check("off hand stays off hand", P.SlotKey("Off Hand") == "Off Hand" and P.SlotKey("Held In Off-hand") == "Off Hand")
 check("weapon filter keeps main hand", P.GearPasses({
   kind = "epic", slot = "Main Hand", source = "honor", side = "B",
 }, { tierEpic = true, gearSlot = "Weapon", gearSource = "all" }, "B", nil) == true)
+check("off hand filter keeps a shield", P.GearPasses({
+  kind = "r14", slot = "Off Hand", source = "rank", side = "H",
+}, { tierR14 = true, gearSlot = "Off Hand", gearSource = "all" }, "B", nil) == true)
+do
+  local weapons, hands = 0, 0
+  local items = P.DB() and P.DB().items or {}
+  for _, item in pairs(items) do
+    local key = P.SlotKey(item.slot)
+    if key == "Weapon" then weapons = weapons + 1
+    elseif key == "Off Hand" then hands = hands + 1 end
+  end
+  check("weapon list is not empty", weapons > 0)
+  check("off hand list is not empty", hands > 0)
+end
 check("head stays head", P.SlotKey("Head") == "Head")
-local allow, at = P.ShouldRepaintItems(1.0, 0.95, 0.1)
-check("item repaint waits", allow == false and at == 0.95)
+local allow, at, wait = P.ShouldRepaintItems(1.0, 0.95, 0.1)
+check("item repaint waits", allow == false and at == 0.95 and wait > 0 and wait <= 0.1)
 local allow2, at2 = P.ShouldRepaintItems(1.2, 0.95, 0.1)
 check("item repaint allows", allow2 == true and at2 == 1.2)
 local gOff, gMax = P.ClampScroll(500, P.GRID_H, 230)

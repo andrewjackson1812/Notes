@@ -448,9 +448,12 @@ def side_of(name):
 
 
 def canon_slot(slot):
-    # The gear slot filter has Weapon, not Main Hand / Two-Hand / Off Hand.
-    if slot in ("Main Hand", "One-Hand", "Two-Hand", "Off Hand", "Held In Off-hand"):
+    # Main-hand and two-hand weapons share the Weapon filter.
+    # Shields (Off Hand) and held-in-off-hand items stay Off Hand.
+    if slot in ("Main Hand", "One-Hand", "Two-Hand"):
         return "Weapon"
+    if slot in ("Held In Off-hand", "Shield"):
+        return "Off Hand"
     return slot
 
 

@@ -304,10 +304,10 @@ local function gearLines()
     local label = row.name or ""
     if row.side == "A" then label = label .. "  (Alliance)"
     elseif row.side == "H" then label = label .. "  (Horde)" end
-    local r, gC, b = itemColor(id, true)
+    -- Names come from the database. Item lookup runs only for rows on screen.
     lines[#lines + 1] = {
       left = row.slot or "", mid = label, sub = row.note or "",
-      id = id, tip = row.note, r = r, g = gC, b = b,
+      id = id, tip = row.note,
     }
   end
   if #lines == 0 then
@@ -548,12 +548,15 @@ local function paintGrid()
           cell:Hide()
         else
           cell:Show()
+          local compactCell = S.gridPlan and S.gridPlan.cellH and S.gridPlan.cellH < 40
           local r, g, b = borderColor(n.state)
           if n.diff == "fewer" then r, g, b = 0.95, 0.25, 0.2
           elseif n.diff == "more" then r, g, b = 0.35, 0.65, 1 end
           fill(cell.border, r, g, b, n.pts == 0 and 0.45 or 1)
-          if n.have then
+          if n.have and not compactCell then
             cell.badge:SetText(string.format("%d/%d you %d", n.pts, n.max, n.have))
+          elseif n.have and compactCell then
+            cell.badge:SetText(string.format("%d/%d", n.have, n.max))
           else
             cell.badge:SetText(string.format("%d/%d", n.pts, n.max))
           end
@@ -565,13 +568,17 @@ local function paintGrid()
           end
           cell.node = n
           cell.treeName = tree.name
+          cell.needName = nil
+          if n.req then
+            local req = tree.nodes[n.req]
+            cell.needName = req and req.name or nil
+          end
           if cell.arrow then
-            if n.req then
-              local req = tree.nodes[n.req]
+            if n.req and not compactCell then
               cell.arrow:Show()
               local ar, ag, ab = n.reqMet and 1 or 0.45, n.reqMet and 0.82 or 0.45, n.reqMet and 0 or 0.45
               cell.arrow:SetTextColor(ar, ag, ab)
-              cell.arrow:SetText(req and ("Needs: " .. req.name) or "Needs")
+              cell.arrow:SetText(cell.needName and ("Needs: " .. cell.needName) or "Needs")
             else
               cell.arrow:Hide()
             end
@@ -715,6 +722,75 @@ local function frameWidth(frame, fallback)
   return fallback or 400
 end
 
+local function gridMetrics()
+  local contentH = (S.gridPlan and S.gridPlan.height) or P.GRID_H
+  local viewH = 200
+  if S.gridScroll and S.gridScroll.GetHeight then
+    local ok, h = pcall(S.gridScroll.GetHeight, S.gridScroll)
+    h = ok and tonumber(plain(h)) or nil
+    if h and h > 0 then viewH = h end
+  end
+  return contentH, viewH
+end
+
+local function placeCellChrome(cell, plan)
+  if not cell or not plan then return end
+  local compact = plan.cellH < 40
+  if cell.icon and cell.icon.SetSize then
+    if compact then
+      cell.icon:SetSize(1, 1)
+      if cell.icon.Hide then cell.icon:Hide() end
+    else
+      if cell.icon.Show then cell.icon:Show() end
+      cell.icon:SetSize(18, 18)
+    end
+  end
+  if cell.badge and cell.badge.ClearAllPoints then
+    cell.badge:ClearAllPoints()
+    oneLine(cell.badge)
+    if cell.badge.SetJustifyH then cell.badge:SetJustifyH("RIGHT") end
+    if compact then
+      cell.badge:SetPoint("RIGHT", cell, "RIGHT", -2, 0)
+      if cell.badge.SetWidth then cell.badge:SetWidth(40) end
+    else
+      cell.badge:SetPoint("TOPRIGHT", cell, "TOPRIGHT", -2, -2)
+      if cell.badge.SetWidth then cell.badge:SetWidth(54) end
+    end
+  end
+  if cell.label and cell.label.ClearAllPoints then
+    cell.label:ClearAllPoints()
+    oneLine(cell.label)
+    if compact and cell.badge then
+      cell.label:SetPoint("LEFT", cell, "LEFT", 2, 0)
+      cell.label:SetPoint("RIGHT", cell.badge, "LEFT", -2, 0)
+    else
+      cell.label:SetPoint("BOTTOMLEFT", cell, "BOTTOMLEFT", 2, 14)
+      cell.label:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -2, 14)
+    end
+  end
+  if cell.arrow and cell.arrow.ClearAllPoints then
+    cell.arrow:ClearAllPoints()
+    oneLine(cell.arrow)
+    cell.arrow:SetPoint("BOTTOMLEFT", cell, "BOTTOMLEFT", 2, 1)
+    cell.arrow:SetPoint("BOTTOMRIGHT", cell, "BOTTOMRIGHT", -2, 1)
+    if compact and cell.arrow.Hide then cell.arrow:Hide() end
+  end
+end
+
+local function syncGridBar()
+  if not S.gridBar or not S.gridBar.SetMinMaxValues then return end
+  local contentH, viewH = gridMetrics()
+  local off, maxOff = P.ClampScroll(S.gridOffset or 0, contentH, viewH)
+  S.gridOffset = off
+  S.barLock = true
+  pcall(S.gridBar.SetMinMaxValues, S.gridBar, 0, maxOff)
+  if S.gridBar.SetValue then pcall(S.gridBar.SetValue, S.gridBar, off) end
+  S.barLock = false
+  if S.gridScroll and S.gridScroll.SetVerticalScroll then
+    pcall(S.gridScroll.SetVerticalScroll, S.gridScroll, off)
+  end
+end
+
 local function applyGridLayout()
   if not S.grid or not S.cells then return end
   local viewW = frameWidth(S.gridScroll or panel, 400)
@@ -741,9 +817,11 @@ local function applyGridLayout()
         if cell.SetPoint then
           cell:SetPoint("TOPLEFT", S.grid, "TOPLEFT", x + col * plan.cellW, -(plan.titleH + row * plan.rowStep))
         end
+        placeCellChrome(cell, plan)
       end
     end
   end
+  syncGridBar()
 end
 
 local function layoutToolbar()
@@ -780,8 +858,14 @@ local function layoutToolbar()
   end
   if S.listBar then
     S.listBar:ClearAllPoints()
-    S.listBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -(S.listTop or 74))
-    S.listBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36)
+    -- 16 px keeps the template's arrow buttons inside the list, same as Tier.
+    S.listBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -(S.listTop or 74) - 16)
+    S.listBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36 + 16)
+  end
+  if S.gridBar then
+    S.gridBar:ClearAllPoints()
+    S.gridBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -92 - 16)
+    S.gridBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36 + 16)
   end
 end
 
@@ -1085,11 +1169,12 @@ local function buildPanel(win)
     pcall(listBar.SetThumbTexture, listBar, "Interface\\Buttons\\UI-ScrollBar-Knob")
   end
   listBar:SetWidth(12)
-  listBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -74)
-  listBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36)
+  listBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -74 - 16)
+  listBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36 + 16)
   listBar:SetMinMaxValues(0, 0)
   listBar:SetValue(0)
   listBar:SetValueStep(1)
+  listBar.scrollStep = 1
   listBar:SetScript("OnValueChanged", function(_, value)
     if S.barLock then return end
     S.offset = P.ClampOffset(value, S.lineCount or 0, visibleCount())
@@ -1126,15 +1211,17 @@ local function buildPanel(win)
     pcall(gridBar.SetThumbTexture, gridBar, "Interface\\Buttons\\UI-ScrollBar-Knob")
   end
   gridBar:SetWidth(12)
-  gridBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -92)
-  gridBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36)
-  gridBar:SetMinMaxValues(0, math.max(0, P.GRID_H - 230))
+  gridBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -92 - 16)
+  gridBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36 + 16)
+  gridBar:SetMinMaxValues(0, 0)
   gridBar:SetValue(0)
   gridBar:SetValueStep(1)
+  gridBar.scrollStep = 48
   gridBar:SetScript("OnValueChanged", function(_, value)
     if S.barLock then return end
-    S.gridOffset = P.ClampScroll(value, P.GRID_H, 230)
-    if S.gridScroll.SetVerticalScroll then
+    local contentH, viewH = gridMetrics()
+    S.gridOffset = P.ClampScroll(value, contentH, viewH)
+    if S.gridScroll and S.gridScroll.SetVerticalScroll then
       pcall(S.gridScroll.SetVerticalScroll, S.gridScroll, S.gridOffset)
     end
   end)
@@ -1179,7 +1266,12 @@ local function buildPanel(win)
   cell.arrow = arrow
       cell:SetScript("OnEnter", function(self)
         setDetail(self.node, self.treeName)
-        if self.node then showTip(self, nil, self.node.name .. " " .. self.node.pts .. "/" .. self.node.max) end
+        if self.node then
+          local tip = self.node.name .. " " .. self.node.pts .. "/" .. self.node.max
+          if self.needName and self.needName ~= "" then tip = tip .. "\nNeeds: " .. self.needName end
+          if self.node.have then tip = tip .. "\nYou: " .. self.node.have end
+          showTip(self, nil, tip)
+        end
       end)
       cell:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
       cell:SetScript("OnClick", function(self) setDetail(self.node, self.treeName) end)
@@ -1254,16 +1346,55 @@ local function buildPanel(win)
   S.built = true
 end
 
+local function itemNow()
+  if type(GetTime) ~= "function" then return 0 end
+  local ok, t = pcall(GetTime)
+  if ok then return tonumber(plain(t)) or 0 end
+  return 0
+end
+
+local function scheduleItemRepaint(wait)
+  if S.itemTrail then return end
+  S.itemTrail = true
+  local delay = tonumber(wait) or 0.1
+  if delay < 0 then delay = 0 end
+  local function fire()
+    S.itemTrail = false
+    S.itemTrailLeft = nil
+    if S.itemUsedUpdate and S.ev and S.ev.SetScript then
+      S.ev:SetScript("OnUpdate", nil)
+    end
+    S.itemUsedUpdate = false
+    if not S.shown then return end
+    S.itemPaintAt = itemNow()
+    paint()
+  end
+  if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+    local ok = pcall(C_Timer.After, delay, fire)
+    if ok then return end
+  end
+  S.itemTrailLeft = delay
+  S.itemUsedUpdate = true
+  if S.ev and S.ev.SetScript then
+    S.ev:SetScript("OnUpdate", function(_, elapsed)
+      S.itemTrailLeft = (S.itemTrailLeft or 0) - (tonumber(elapsed) or 0)
+      if (S.itemTrailLeft or 0) > 0 then return end
+      fire()
+    end)
+  else
+    fire()
+  end
+end
+
 local function onRegen(_, event)
   if event == "GET_ITEM_INFO_RECEIVED" then
     if not S.shown then return end
-    local now = 0
-    if type(GetTime) == "function" then
-      local ok, t = pcall(GetTime)
-      if ok then now = tonumber(plain(t)) or 0 end
+    local now = itemNow()
+    local allow, at, wait = P.ShouldRepaintItems(now, S.itemPaintAt, 0.1)
+    if not allow then
+      scheduleItemRepaint(wait)
+      return
     end
-    local allow, at = P.ShouldRepaintItems(now, S.itemPaintAt, 0.1)
-    if not allow then return end
     S.itemPaintAt = at
     paint()
     return
@@ -1312,17 +1443,12 @@ function ns.PvP_WheelList(delta)
 end
 
 function ns.PvP_WheelGrid(delta)
-  local viewH = 230
-  if S.gridScroll and S.gridScroll.GetHeight then
-    local ok, h = pcall(S.gridScroll.GetHeight, S.gridScroll)
-    if ok and tonumber(h) and tonumber(h) > 0 then viewH = tonumber(h) end
-  end
+  local contentH, viewH = gridMetrics()
   local cur = S.gridOffset or 0
   if S.gridScroll and S.gridScroll.GetVerticalScroll then
     local ok, v = pcall(S.gridScroll.GetVerticalScroll, S.gridScroll)
     if ok and tonumber(v) then cur = tonumber(v) end
   end
-  local contentH = (S.gridPlan and S.gridPlan.height) or P.GRID_H
   local nextOff = P.ClampScroll(cur - (tonumber(delta) or 0) * 48, contentH, viewH)
   S.gridOffset = nextOff
   if S.gridScroll and S.gridScroll.SetVerticalScroll then

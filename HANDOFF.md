@@ -34,12 +34,25 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 ## Install rules
 
 - WoW must be closed before copying files.
+- The installer makes no backup. Make a manual backup of the installed Notes folders first.
 - Copy files one by one. Do not delete addon folders. Do not write through a symlink.
+- Never replace the `ForeverAHPrices` folder. Keep the `ForeverAHPrices/Data.lua` symlink intact, and after install check that the link is still there and that it resolves.
 - Never overwrite SavedVariables.
+
+## In-game checks still owed from 0.14.2
+
+- Right-click a note tab, then Move left or Move right: the tab moves and the menu closes.
+- Narrow enchant panel: turn Map on, widen the map, shrink the Notes window, reopen the enchant panel. The "AH prices as of" line is at the top of the info box.
+
+## Where the Drive copies live
+
+- WoW › Source
+- WoW › versions
+- WoW › Claude
 
 ## 0.14.3
 
-Combat loads fail closed. Map, More menu, item level drag, chat reply buttons, tier date text, and the gold raid date follow the 0.14.2 audit. See `CHANGELOG.md`.
+Combat loads fail closed. Map, More menu, item level drag, tier date text, and the gold raid date follow the 0.14.2 audit. Chat reply buttons (Whisper, Party, Guild) are not shown while in combat. Opening the Quests tab in combat loads quest data when combat ends. See `CHANGELOG.md`.
 
 ## Version standard
 

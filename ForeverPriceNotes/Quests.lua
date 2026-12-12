@@ -3960,7 +3960,30 @@ function ns.Quests_SetShown(want)
   if want then
     if ns.Views_HideOthers then ns.Views_HideOthers("Quests") end -- 0.3.48: one place (Logic.lua)
     if not ns.Quest_EnsureLoaded() then
-      say(ns.Quest_LoadError() or "Quest data is not available.")
+      local qerr = ns.Quest_LoadError()
+      if type(qerr) == "string" and qerr:find("out of combat", 1, true) and ns.Quest_ArmCombatRetry then
+        if not Q.questRetry then
+          Q.questRetry = CreateFrame and CreateFrame("Frame") or nil
+        end
+        ns.Quest_ArmCombatRetry(function(event, handler)
+          local frame = Q.questRetry
+          if not frame or not frame.RegisterEvent then return false end
+          frame:SetScript("OnEvent", function(self)
+            self:UnregisterEvent(event)
+            handler()
+          end)
+          frame:RegisterEvent(event)
+          return true
+        end, function()
+          if not ns.Quest_EnsureLoaded() then return end
+          if not shown then return end
+          detectFaction()
+          if ns.Quest_RefreshCompletion then pcall(ns.Quest_RefreshCompletion) end
+          refreshList()
+          paintDetail()
+        end)
+      end
+      say(qerr or "Quest data is not available.")
     else
       detectFaction()
       ns.Quest_RefreshCompletion()

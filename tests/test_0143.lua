@@ -21,6 +21,7 @@ local files = {
   "ForeverPriceNotes/ItemLevelLogic.lua",
   "ForeverPriceNotes/MapZoomLogic.lua",
   "ForeverPriceNotes/GearPlan.lua",
+  "ForeverPriceNotes/AHLogic.lua",
 }
 for i = 1, #files do
   here(files[i])("ForeverPriceNotes", ns)
@@ -199,6 +200,57 @@ local secretKey = ns.MapWorld_Key(42, 1.5, 7, function(v) return v == 42 end)
 check("secret map id", secretKey == nil)
 local thrownKey = ns.MapWorld_Key(42, 1, 0, function() error("secret") end)
 check("secret throw map id", thrownKey == nil)
+
+-- Reply buttons: do not show after the tooltip has closed.
+check("reply tooltip missing", ns.AH_ItemRefShown(nil) == false)
+check("reply tooltip hidden", ns.AH_ItemRefShown({ IsShown = function() return false end }) == false)
+check("reply tooltip shown", ns.AH_ItemRefShown({ IsShown = function() return true end }) == true)
+check("reply tooltip throw", ns.AH_ItemRefShown({ IsShown = function() error("closed") end }) == false)
+
+-- normalizeDB still runs if QuestLogic did not define normalizeLinkedQuests.
+local savedNorm = ns.normalizeLinkedQuests
+ns.normalizeLinkedQuests = nil
+local bare = ns.normalizeDB({
+  tabs = { { id = "1", name = "Notes", text = "keep me", linkedQuests = { 5 } } },
+})
+check("normalize without linker", type(bare) == "table" and bare.tabs and bare.tabs[1].text == "keep me" and bare.tabs[1].linkedQuests == nil)
+ns.normalizeLinkedQuests = savedNorm
+local kept = ns.normalizeDB({
+  tabs = { { id = "1", name = "Notes", text = "keep me", linkedQuests = { 5, 5, 0 } } },
+})
+check("normalize keeps quest id", kept.tabs[1].linkedQuests and kept.tabs[1].linkedQuests[1] == 5 and #kept.tabs[1].linkedQuests == 1)
+
+-- Quests tab: one PLAYER_REGEN_ENABLED retry after a combat refusal.
+ns.Quest_AdoptData(nil)
+_G.ForeverPriceNotesQuestData = nil
+combat("on")
+check("retry setup refused", ns.Quest_EnsureLoaded() == false)
+local events, handler, ready = {}, nil, 0
+local armed = ns.Quest_ArmCombatRetry(function(ev, fn)
+  events[#events + 1] = ev
+  handler = fn
+end, function()
+  ready = ready + 1
+  combat("off")
+  _G.ForeverPriceNotesQuestData = { q = {} }
+  ns.Quest_EnsureLoaded()
+end)
+check("retry armed", armed == true)
+check("retry event", events[1] == "PLAYER_REGEN_ENABLED" and #events == 1)
+local again = ns.Quest_ArmCombatRetry(function()
+  events[#events + 1] = "again"
+end, function() end)
+check("retry stays one shot", again == true and #events == 1)
+check("retry handler", type(handler) == "function")
+handler()
+check("retry loaded", ready == 1 and ns.Quest_IsLoaded() == true)
+handler()
+check("retry handler once", ready == 1)
+combat("off")
+check("retry not armed when loaded", ns.Quest_ArmCombatRetry(function()
+  events[#events + 1] = "late"
+end, function() end) == false)
+check("retry no late register", #events == 1)
 
 if failed > 0 then
   io.stderr:write(string.format("%d passed, %d failed\n", passed, failed))

@@ -460,7 +460,7 @@ function ns.normalizeDB(db)
         if id and id ~= "" then
           -- 0.3.10: keep linked quest IDs additively. Never rewrite tab.text here.
         local rec = { id = id, name = name, text = text }
-        local linked = ns.normalizeLinkedQuests(t.linkedQuests)
+        local linked = ns.normalizeLinkedQuests and ns.normalizeLinkedQuests(t.linkedQuests)
         if linked then rec.linkedQuests = linked end
         -- 0.3.19: per-tab mat tracking. Must be copied or normalizeDB drops it.
         if t.trackMats == true then rec.trackMats = true end

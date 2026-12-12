@@ -225,6 +225,29 @@ function ns.Quest_EnsureLoaded()
   return false
 end
 
+-- One PLAYER_REGEN_ENABLED callback after a combat refusal, so the Quests tab
+-- can load as soon as combat ends. A second call while one is waiting does
+-- not register again. register(event, handler) is the client's event hook.
+local questRetryArmed = false
+function ns.Quest_ArmCombatRetry(register, onReady)
+  if questRetryArmed then return true end
+  if ns.Quest_IsLoaded() then return false end
+  local err = loadErr or ""
+  if type(err) ~= "string" or not err:find("out of combat", 1, true) then
+    return false
+  end
+  if type(register) ~= "function" then return false end
+  local function fire()
+    if not questRetryArmed then return end
+    questRetryArmed = false
+    if onReady then onReady() end
+  end
+  local accepted = register("PLAYER_REGEN_ENABLED", fire)
+  if accepted == false then return false end
+  questRetryArmed = true
+  return true
+end
+
 -- Test hook: inject a compact table (no LoadAddOn).
 function ns.Quest_AdoptData(tbl)
   loaded, loadErr, data = false, nil, nil

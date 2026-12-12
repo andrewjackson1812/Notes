@@ -1050,6 +1050,9 @@ flushReply = function()
   local queued = pendingReply
   pendingReply = nil
   if not queued then return end
+  -- Parent is UIParent, so a tooltip that closed before this frame must not
+  -- leave the buttons floating. Same rule as ItemRefTooltip:IsShown().
+  if not (ns.AH_ItemRefShown and ns.AH_ItemRefShown(ItemRefTooltip)) then return end
   showReplyButtons(queued[1], queued[2])
 end
 

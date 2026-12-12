@@ -14,14 +14,17 @@ M.NOT_KNOWN = "Mats: not known yet"
 
 local loaded, loadErr, retryArmed
 local liveByName = {}
+local lastScanAt = 0
+M.SCAN_GAP = 0.25
+M.COMBAT_WAIT = "Mats load after combat"
 
 local function inCombat()
   return ns.IsInCombat and ns.IsInCombat() or false
 end
 
 -- nil when the value is secret or the secret check itself fails.
+-- The secret check runs first, matching the rest of the addon.
 function M.Plain(v)
-  if v == nil then return nil end
   local sec = rawget(_G, "issecretvalue")
   if type(sec) == "function" then
     local ok, secret = pcall(sec, v)
@@ -131,6 +134,7 @@ end
 function M.Reset()
   loaded, loadErr, retryArmed = nil, nil, false
   liveByName = {}
+  lastScanAt = 0
 end
 
 -- "itemID:count,itemID:count" -> { {id=, count=}, ... }. Broken pairs are skipped.
@@ -169,9 +173,18 @@ end
 
 function M.ClearLive()
   liveByName = {}
+  lastScanAt = 0
 end
 
-function M.NoteLive(name, mats)
+-- Profession plus recipe name, so two professions that share a name do not clash.
+-- "First Aid" and "firstaid" are the same key.
+function M.LiveKey(prof, name)
+  local p = type(prof) == "string" and prof:lower():gsub("%s+", "") or ""
+  local n = type(name) == "string" and name:lower() or ""
+  return p .. "\0" .. n
+end
+
+function M.NoteLive(prof, name, mats)
   if type(name) ~= "string" or name == "" or type(mats) ~= "table" or #mats == 0 then
     return false
   end
@@ -179,39 +192,51 @@ function M.NoteLive(name, mats)
   for i = 1, #mats do
     local m = mats[i]
     if type(m) == "table" and tonumber(m.id) then
+      local count = tonumber(m.count) or tonumber(m.qty) or 0
+      count = math.floor(count + 0.5)
       copy[#copy + 1] = {
         id = tonumber(m.id),
-        count = tonumber(m.count) or tonumber(m.qty) or 0,
+        count = count,
         name = type(m.name) == "string" and m.name or nil,
       }
     end
   end
   if #copy == 0 then return false end
-  liveByName[name:lower()] = copy
+  liveByName[M.LiveKey(prof, name)] = copy
   return true
 end
 
-function M.Live(name)
+function M.Live(prof, name)
   if type(name) ~= "string" then return nil end
-  return liveByName[name:lower()]
+  return liveByName[M.LiveKey(prof, name)]
 end
 
--- Basic reagent slots from a profession-window schematic. Same quantities
--- CalcCache stores: quantityRequired divided by how many the craft makes.
+local function basicReagentType()
+  local enum = rawget(_G, "Enum")
+  if type(enum) == "table" and type(enum.CraftingReagentType) == "table" and enum.CraftingReagentType.Basic ~= nil then
+    return enum.CraftingReagentType.Basic
+  end
+  return 1
+end
+
+-- Basic required slots only. Counts stay per craft: quantityRequired is not
+-- divided by how many items the craft makes (CalcCache divides; we undo that
+-- in FromCalcCache).
 function M.ReagentsFromSchematic(schematic)
   local out = {}
   if type(schematic) ~= "table" then return out end
   local slots = schematic.reagentSlotSchematics
   if type(slots) ~= "table" then return out end
-  local made = tonumber(M.Plain(schematic.quantityMin))
-  if not made or made < 1 then made = tonumber(M.Plain(schematic.quantityMax)) end
-  if not made or made < 1 then made = 1 end
+  local basic = basicReagentType()
   for i = 1, #slots do
     local slot = slots[i]
-    if type(slot) == "table" and slot.hiddenInCraftingForm ~= true then
-      local required = slot.required
+    if type(slot) == "table" then
+      local hidden = M.Plain(slot.hiddenInCraftingForm)
+      local required = M.Plain(slot.required)
       if required == nil then required = true end
-      if required then
+      local rtype = M.Plain(slot.reagentType)
+      local isBasic = (rtype == nil) or (rtype == basic)
+      if hidden ~= true and required and isBasic then
         local need = tonumber(M.Plain(slot.quantityRequired)) or 0
         local reagents = slot.reagents
         local first = type(reagents) == "table" and reagents[1] or nil
@@ -222,7 +247,7 @@ function M.ReagentsFromSchematic(schematic)
           if type(name) ~= "string" or name == "" then name = nil end
         end
         if id and need > 0 then
-          out[#out + 1] = { id = id, count = need / made, name = name }
+          out[#out + 1] = { id = id, count = need, name = name }
         end
       end
     end
@@ -266,19 +291,41 @@ function M.CaptureRecipe(api, recipeID)
     mats = matsFromInfoList(info.reagents)
   end
   if not mats or #mats == 0 then return false end
-  liveByName[name:lower()] = mats
+  local prof
+  if type(api.GetProfessionInfoByRecipeID) == "function" then
+    local okP, pinfo = pcall(api.GetProfessionInfoByRecipeID, recipeID)
+    if okP and type(pinfo) == "table" then
+      prof = M.Plain(pinfo.professionName) or M.Plain(pinfo.parentProfessionName)
+    end
+  end
+  if type(prof) ~= "string" and type(api.GetBaseProfessionInfo) == "function" then
+    local okP, pinfo = pcall(api.GetBaseProfessionInfo)
+    if okP and type(pinfo) == "table" then
+      prof = M.Plain(pinfo.professionName) or M.Plain(pinfo.parentProfessionName)
+    end
+  end
+  liveByName[M.LiveKey(prof, name)] = mats
   return true
 end
 
--- Read the open profession window. Skipped in combat. Returns how many
--- recipes gained a live reagent list.
+-- Read the open profession window. Skipped in combat. Throttled to SCAN_GAP
+-- so a burst of tradeskill events scans once. Does not call CalcCache;
+-- that addon already listens to the same events. Returns how many recipes
+-- gained a live reagent list (0 when the throttle skips).
 function M.ScanLive()
   if inCombat() then return 0 end
+  local now = 0
+  if type(GetTime) == "function" then
+    local okT, t = pcall(GetTime)
+    if okT and tonumber(t) then now = tonumber(t) end
+  end
+  if now > 0 then
+    local allow = M.ShouldRepaintItems(now, lastScanAt, M.SCAN_GAP)
+    if not allow then return 0 end
+    lastScanAt = now
+  end
   local api = rawget(_G, "C_TradeSkillUI")
   if type(api) ~= "table" then return 0 end
-  if type(ns.calcScanOpenProfession) == "function" then
-    pcall(ns.calcScanOpenProfession)
-  end
   local ids
   if type(api.GetFilteredRecipeIDs) == "function" then
     local ok, res = pcall(api.GetFilteredRecipeIDs)
@@ -296,20 +343,26 @@ function M.ScanLive()
   return n
 end
 
+-- CalcCache stores a per-item fraction (quantityRequired / qtyMade). The
+-- Professions tab shows the per-craft count, so multiply back by qtyMade
+-- and round to the nearest integer.
 function M.FromCalcCache(itemId)
   itemId = tonumber(itemId)
   if not itemId or type(ns.calcCachedCraft) ~= "function" then return nil end
-  local ok, regs = pcall(ns.calcCachedCraft, itemId)
+  local ok, regs, _, qtyMade = pcall(ns.calcCachedCraft, itemId)
   if not ok or type(regs) ~= "table" or #regs == 0 then return nil end
+  qtyMade = tonumber(qtyMade) or 1
+  if qtyMade < 1 then qtyMade = 1 end
   local mats = {}
   for i = 1, #regs do
     local r = regs[i]
     if type(r) == "table" and tonumber(r.id) then
       local name = r.name
       if type(name) ~= "string" or name == "" then name = nil end
+      local qty = tonumber(r.qty) or tonumber(r.count) or 0
       mats[#mats + 1] = {
         id = tonumber(r.id),
-        count = tonumber(r.qty) or tonumber(r.count) or 0,
+        count = math.floor(qty * qtyMade + 0.5),
         name = name,
       }
     end
@@ -318,13 +371,14 @@ function M.FromCalcCache(itemId)
   return mats
 end
 
--- CalcCache (open profession window) wins, then a live scan by recipe name,
--- then the static verified list. source is "live", "static", or "none".
+-- CalcCache (open profession window) wins, then a live scan keyed by
+-- profession and recipe name, then the static verified list.
+-- source is "live", "static", or "none".
 function M.Resolve(prof, index, name, itemId)
   local cached = M.FromCalcCache(itemId)
   if cached then return cached, "live" end
   if type(name) == "string" and name ~= "" then
-    local live = liveByName[name:lower()]
+    local live = liveByName[M.LiveKey(prof, name)]
     if live then return live, "live" end
   end
   local static = M.Static(prof, index)
@@ -342,10 +396,10 @@ function M.IsConflict(prof, index)
   return type(t) == "table" and index and t[index] == true or false
 end
 
--- "Live" when the profession window supplied the reagents. "?" only for a
--- static row that is flagged as one of the held conflicts.
+-- "From game" when the profession window or CalcCache supplied the reagents.
+-- "?" only for a static row that is flagged as one of the held conflicts.
 function M.RowMark(source, conflict)
-  if source == "live" then return "Live" end
+  if source == "live" then return "From game" end
   if source == "static" and conflict then return "?" end
   return nil
 end
@@ -428,8 +482,35 @@ function M.MatText(mat, name)
   return M.CountText(count) .. "x " .. name
 end
 
+function M.MissingLine()
+  if inCombat() and type(loadErr) == "string" and loadErr:find("out of combat", 1, true) then
+    return M.COMBAT_WAIT
+  end
+  return M.NOT_KNOWN
+end
+
+function M.MatTip(mat, name, have)
+  local line = M.MatText(mat, name)
+  if have ~= nil then
+    local label = M.BagLabel(type(mat) == "table" and (mat.count or mat.qty) or 0, have)
+    if label then line = line .. "  (" .. label .. " in bags)" end
+  end
+  return line
+end
+
+-- Left edge of the mat name. 32 when the icon is shown (icon at 16, 12 wide,
+-- 4 px gap). 16 when the icon is hidden, so the name does not sit on the icon.
+function M.MatTextLeft(iconShown)
+  if iconShown then return 32 end
+  return 16
+end
+
+function M.WantsData(db)
+  return M.ShowMats(db) or M.ShowMatsTip(db)
+end
+
 function M.MatsLine(mats, nameFn)
-  if type(mats) ~= "table" or #mats == 0 then return M.NOT_KNOWN end
+  if type(mats) ~= "table" or #mats == 0 then return M.MissingLine() end
   local parts = {}
   for i = 1, #mats do
     local mat = mats[i]
@@ -442,12 +523,14 @@ function M.MatsLine(mats, nameFn)
   return "Mats: " .. table.concat(parts, ", ")
 end
 
--- Right-click on a row that has an item id is the share path.
--- share(frame, button, id) is ns.ItemShare_OnRowClick.
-function M.OnRowClick(frame, button, id, share)
-  if button ~= "RightButton" or not id or type(share) ~= "function" then
-    return false
-  end
+-- Right-click. A recipe or trainer key opens the mark menu (that menu already
+-- paints Whisper / Party / Guild). Share runs only when there is an item and
+-- no key. share(frame, button, id) is ns.ItemShare_OnRowClick.
+-- Returns true when the share menu opened.
+function M.OnRowClick(frame, button, id, share, key)
+  if button ~= "RightButton" then return false end
+  if key then return false end
+  if not id or type(share) ~= "function" then return false end
   return share(frame, button, id) and true or false
 end
 
@@ -475,13 +558,6 @@ function M.ApplySlash(db, rest)
   elseif word == "" or word == nil then db[key] = (db[key] == false)
   else return nil end
   return which, db[key] == true
-end
-
-function M.Normalize(db)
-  if type(db) ~= "table" then return db end
-  if db.profShowMats ~= true and db.profShowMats ~= false then db.profShowMats = true end
-  if db.profMatsTip ~= true and db.profMatsTip ~= false then db.profMatsTip = true end
-  return db
 end
 
 -- Expanded recipe rows are taller, so fewer of them fit. A row with no mat

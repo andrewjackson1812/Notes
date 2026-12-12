@@ -8,7 +8,7 @@ Crafting materials on the Professions tab, and named sources for more recipes. T
 - Hover a pattern and the tooltip adds a Mats line. A pattern with no reagent data says "Mats: not known yet".
 - Settings, and `/pnotes profs mats on|off` and `/pnotes profs matstip on|off`, turn the list and the tooltip line off. Both are on by default and are saved in `ForeverPriceNotesDB`. Turning one off does not open a closed window.
 - `ForeverPriceNotes_ProfDBReagents` loads on demand, out of combat. Opening the tab during combat retries when combat ends, and only if the Professions tab is still showing and the Notes window is still open.
-- 2,058 verified recipes ship with reagent counts. The 207 recipes where sources disagree, and the 27 with no reagent row, stay out of the static list. Opening that profession window in game fills those rows from the live recipe data, and that live list wins over the static one.
+- 2,058 verified recipes ship with reagent counts. Of 2,296 recipes, the other 238 stay out of the static list: 207 conflicts, 3 client-only, 27 with no reagent row, and 1 non-craft (Comprehension "Study"). Their indexes are in `ForeverPriceNotes_ProfDBReagentHeld`. Opening that profession window in game fills those rows from the live recipe data, and that live list wins over the static one. Counts are per craft, not per item.
 - Recipe sources: 144 more named vendors and 114 notes. A vendor list that ends with `+N` means N more vendors, shown as " (+N more)".
 - `ForeverAHPrices/Data.lua` is still not in this repository.
 

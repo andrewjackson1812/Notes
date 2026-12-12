@@ -8,7 +8,7 @@
 - The tooltip on a pattern adds a Mats line. If the reagents are not known yet, it says so.
 - Settings has "Show crafting mats on Professions tab" and "Show mats in tooltip". Both are on until you turn them off. `/pnotes profs mats on|off` and `/pnotes profs matstip on|off` are the same switches. Turning one off does not open the window.
 - The material list loads out of combat. If you open Professions during combat, it loads when combat ends, as long as that tab is still the one on screen.
-- When you have that profession window open, its reagent list replaces the saved one for those patterns.
+- When you have that profession window open, its reagent list replaces the saved one for those patterns. Counts are for one craft. Of 2,296 recipes, 2,058 are saved; the other 238 (207 conflicts, 3 client-only, 27 with no data, and Comprehension "Study") fill in from that window.
 
 The version shows as "Notes 0.16.0".
 

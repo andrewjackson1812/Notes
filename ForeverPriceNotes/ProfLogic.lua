@@ -552,12 +552,20 @@ function ns.Prof_BindLearnedEvents()
   evFrame:RegisterEvent("TRADE_SKILL_SHOW")
   evFrame:RegisterEvent("TRADE_SKILL_DATA_SOURCE_CHANGED")
   evFrame:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
-  evFrame:SetScript("OnEvent", function()
+  evFrame:SetScript("OnEvent", function(_, event)
     ns.Prof_ScanLearned()
-    -- 0.16.0: an open profession window fills reagent rows the static list
-    -- does not ship (held conflicts and recipes with no reagent row).
-    if ns.ProfMats and ns.ProfMats.ScanLive then ns.ProfMats.ScanLive() end
-    if ns.Prof_IsShown and ns.Prof_IsShown() and ns.ProfUI and ns.ProfUI.Paint then
+    -- Repaint and rescan only while the Professions tab is actually on screen.
+    -- TRADE_SKILL_SHOW still records reagents once, so opening the profession
+    -- window fills held rows even if the tab is closed.
+    local visible = ns.ProfUI and ns.ProfUI.PanelVisible and ns.ProfUI.PanelVisible()
+    local show = event == "TRADE_SKILL_SHOW"
+    if not visible and not show then return end
+    local db = ns.Prof_EnsureDB and ns.Prof_EnsureDB()
+    local want = not ns.ProfMats or not ns.ProfMats.WantsData or ns.ProfMats.WantsData(db)
+    if want and (visible or show) and ns.ProfMats and ns.ProfMats.ScanLive then
+      ns.ProfMats.ScanLive()
+    end
+    if visible and ns.ProfUI and ns.ProfUI.Paint then
       ns.ProfUI.Paint()
     end
   end)

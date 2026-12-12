@@ -805,14 +805,20 @@ function S.LearnText(profId, i, env)
       more = more + (tonumber(r.n) or 0)
     end
   end
-  if #vend > 0 then table.insert(parts, 1, "Vendor: " .. table.concat(vend, "; ")) end
+  local vendLine
+  if #vend > 0 then
+    vendLine = "Vendor: " .. table.concat(vend, "; ")
+    if more > 0 then vendLine = vendLine .. " (+" .. tostring(more) .. " more)" end
+  elseif more > 0 then
+    vendLine = "Vendor: " .. tostring(more) .. " vendors"
+  end
+  if vendLine then table.insert(parts, 1, vendLine) end
   if #drop > 0 then table.insert(parts, 1, "Drop: " .. table.concat(drop, "; ")) end
   local text = #parts > 0 and table.concat(parts, "; ") or "How to get is not listed"
   for c in (flags or ""):gmatch("%a") do
     if FLAG_TEXT[c] then text = text .. FLAG_TEXT[c] end
   end
   if (flags or ""):find("s", 1, true) then text = text .. " Seasonal (Wowhead Forever marks this unconfirmed)." end
-  if more > 0 then text = text .. " (+" .. tostring(more) .. " more)" end
   return text, how
 end
 

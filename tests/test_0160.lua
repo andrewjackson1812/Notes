@@ -54,6 +54,18 @@ for _, list in pairs(ForeverPriceNotes_ProfDBReagents) do
   end
 end
 check("2058 verified", reagentN == 2058)
+local function heldCount(group)
+  local n = 0
+  local t = ForeverPriceNotes_ProfDBReagentHeld and ForeverPriceNotes_ProfDBReagentHeld[group]
+  if type(t) ~= "table" then return -1 end
+  for _, list in pairs(t) do n = n + #list end
+  return n
+end
+check("207 conflicts", heldCount("conflicts") == 207)
+check("3 client only", heldCount("client_only") == 3)
+check("27 no data", heldCount("no_data") == 27)
+check("1 non craft", heldCount("non_craft") == 1 and ForeverPriceNotes_ProfDBReagentHeld.non_craft.comprehension[1] == 1)
+check("2296 total", reagentN + 207 + 3 + 27 + 1 == 2296)
 check("names fallback table", type(ForeverPriceNotes_ProfDBReagentNames[2320]) == "string")
 check("loaded from memory", M.Load() == true and M.IsLoaded())
 local staticMats, staticSrc = M.Resolve("tailoring", 1, "Bolt of Linen Cloth", nil)
@@ -62,7 +74,7 @@ local missingMats, missingSrc = M.Resolve("tailoring", 99999, "No Such Pattern",
 check("missing recipe", missingMats == nil and missingSrc == "none")
 
 -- Live profession-window data wins over the static list. CalcCache wins over a name scan.
-check("note live", M.NoteLive("Bolt of Linen Cloth", { { id = 4306, count = 5, name = "Silk Cloth" } }) == true)
+check("note live", M.NoteLive("tailoring", "Bolt of Linen Cloth", { { id = 4306, count = 5, name = "Silk Cloth" } }) == true)
 local liveMats, liveSrc = M.Resolve("tailoring", 1, "Bolt of Linen Cloth", nil)
 check("live beats static", liveSrc == "live" and liveMats[1].id == 4306 and liveMats[1].count == 5)
 ns.calcCachedCraft = function(id)
@@ -71,7 +83,34 @@ ns.calcCachedCraft = function(id)
 end
 local cacheMats, cacheSrc = M.Resolve("tailoring", 1, "Bolt of Linen Cloth", 4241)
 check("cache beats live name", cacheSrc == "live" and cacheMats[1].id == 2589 and cacheMats[1].count == 2)
+ns.calcCachedCraft = function(id)
+  if id ~= 8067 then return nil end
+  return {
+    { id = 4357, qty = 1 / 200, name = "Rough Blasting Powder" },
+    { id = 2840, qty = 1 / 200, name = "Copper Bar" },
+  }, "cache", 200
+end
+local shot = M.FromCalcCache(8067)
+check("cache per craft", shot and shot[1].count == 1 and shot[1].id == 4357 and shot[2].count == 1 and shot[2].id == 2840)
+local _, shotEnough = M.BagLabel(shot[1].count, 1)
+local _, shotShort = M.BagLabel(shot[1].count, 0)
+check("bag compares per craft", shotEnough == true and shotShort == false)
+local shotLive = M.ReagentsFromSchematic({
+  quantityMin = 200,
+  reagentSlotSchematics = {
+    { required = true, reagentType = 1, quantityRequired = 1, reagents = { { itemID = 4357, name = "Rough Blasting Powder" } } },
+    { required = true, reagentType = 1, quantityRequired = 1, reagents = { { itemID = 2840, name = "Copper Bar" } } },
+    { required = true, reagentType = 2, quantityRequired = 1, reagents = { { itemID = 999, name = "Finishing" } } },
+  },
+})
+check("schematic per craft", #shotLive == 2 and shotLive[1].count == 1 and shotLive[2].count == 1)
+check("not a fraction", shotLive[1].count ~= 0.005)
 ns.calcCachedCraft = nil
+M.NoteLive("alchemy", "Shared Name", { { id = 1, count = 2, name = "A" } })
+M.NoteLive("mining", "Shared Name", { { id = 9, count = 4, name = "B" } })
+local sharedA, sharedASrc = M.Resolve("alchemy", 99999, "Shared Name", nil)
+local sharedB, sharedBSrc = M.Resolve("mining", 99999, "Shared Name", nil)
+check("profession name key", sharedASrc == "live" and sharedA[1].id == 1 and sharedBSrc == "live" and sharedB[1].id == 9)
 
 local api = {
   GetRecipeInfo = function(id)
@@ -87,6 +126,7 @@ local api = {
       },
     }
   end,
+  GetBaseProfessionInfo = function() return { professionName = "Tailoring" } end,
 }
 check("capture schematic", M.CaptureRecipe(api, 77) == true)
 local capMats, capSrc = M.Resolve("tailoring", 99999, "Adaptive Helm", nil)
@@ -159,13 +199,33 @@ local text, how = S.LearnText("tailoring", 3, { rw = rw })
 check("more vendors text", type(text) == "string" and text:find("(+33 more)", 1, true) ~= nil and how == "vendor")
 check("named vendor shown", text:find("Alexandra Bolero", 1, true) ~= nil)
 check("recipe flag kept", text:find("From a recipe item", 1, true) ~= nil)
+local moreAt = text:find("(+33 more)", 1, true)
+local flagAt = text:find("From a recipe item", 1, true)
+check("more before recipe flag", moreAt and flagAt and moreAt < flagAt)
+local namedMore = S.LearnText("x", 1, { rw = { learn = { x = { "v|v1;v2;+33|r" } }, vendors = { { "A" }, { "B" } } } })
+check("more on the vendor line", namedMore == "Vendor: A; B (+33 more). From a recipe item")
+local bareMore = S.LearnText("x", 1, { rw = { learn = { x = { "v|+33|" } }, vendors = {} } })
+check("unnamed vendor count", bareMore == "Vendor: 33 vendors")
+check("red linen keeps drop", rw.learn.tailoring[35] == "v|D;v123;v124;v125;+1|r")
+check("red wool keeps drop", rw.learn.tailoring[91] == "v|D;v85;v115;v116;+8|r")
+check("murloc belt keeps drop", rw.learn.leatherworking[64] == "v|D;v123;v125;v238|r")
+check("murloc chest keeps drop", rw.learn.leatherworking[66] == "v|D;v123;v125;v238|r")
+check("thick murloc keeps drop", rw.learn.leatherworking[165] == "v|D;v199;v165;v245|r")
+check("warbear keeps drop", rw.learn.leatherworking[334] == "v|D;v36|r")
+check("ornate breastplate kept", rw.learn.blacksmithing[271] == "q|Q|T")
+check("ornate boots kept", rw.learn.blacksmithing[277] == "q|Q|T")
+check("ornate helm kept", rw.learn.blacksmithing[278] == "q|Q|T")
+check("mooncloth boots kept", rw.learn.tailoring[361] == "q|Q|T")
+check("dumplings kept", rw.learn.cooking[131] == "q|Q|T")
+check("yeti kept", rw.learn.engineering[270] == "q|Q|T")
+check("water walking kept", rw.learn.alchemy[70] == "d|w|T")
 local plain = S.LearnText("tailoring", 90, { rw = rw })
 check("no plus when absent", type(plain) == "string" and plain:find("more)", 1, true) == nil)
 
 -- Conflict marker stays off unless a row is flagged. Live rows say Live.
 check("no shipped conflict", M.IsConflict("tailoring", 1) == false)
 check("static mark empty", M.RowMark("static", false) == nil)
-check("live mark", M.RowMark("live", false) == "Live")
+check("from game mark", M.RowMark("live", false) == "From game")
 M.conflicts.tailoring = { [3] = true }
 check("flagged conflict", M.IsConflict("tailoring", 3) == true and M.RowMark("static", true) == "?")
 M.conflicts.tailoring = nil
@@ -181,7 +241,7 @@ check("mats on", on == true and saved.profShowMats == true)
 M.ApplySlash(saved, "mats")
 check("mats flip off", saved.profShowMats == false)
 check("bad slash", M.ApplySlash(saved, "nope on") == nil)
-M.Normalize(saved)
+ns.Prof_EnsureDB(saved)
 check("saved false stays", saved.profShowMats == false and saved.profMatsTip == false)
 local fresh = {}
 ns.Prof_EnsureDB(fresh)
@@ -265,6 +325,7 @@ _G.InCombatLockdown = function() return true end
 _G.issecretvalue = function() return false end
 check("combat load refused", M.Load() == false and loads == 0)
 check("combat error", (M.LoadError() or ""):find("out of combat", 1, true) ~= nil)
+check("combat mats line", M.MissingLine() == "Mats load after combat")
 local registered, readyRan
 local armed = M.ArmCombatRetry(function(event, fn)
   check("retry event", event == "PLAYER_REGEN_ENABLED")
@@ -299,10 +360,25 @@ end)
 check("share args", opened == true and got.frame.row == true and got.button == "RightButton" and got.id == 2589)
 check("share ignores left", M.OnRowClick({}, "LeftButton", 2589, function() return true end) == false)
 check("share ignores no id", M.OnRowClick({}, "RightButton", nil, function() return true end) == false)
+local shareCalled = false
+check("key opens the mark menu", M.OnRowClick({}, "RightButton", 2589, function()
+  shareCalled = true
+  return true
+end, "r:tailoring:Linen") == false and shareCalled == false)
+check("text beside icon", M.MatTextLeft(true) == 32)
+check("text without icon", M.MatTextLeft(false) == 16)
+local scanWait = M.ShouldRepaintItems(0.1, 0, 0.25)
+local scanAllow = M.ShouldRepaintItems(0.3, 0, 0.25)
+check("scan throttle", scanWait == false and scanAllow == true)
 local ui = io.open(root .. "/ForeverPriceNotes/ProfUI.lua", "r")
 local uiSrc = ui:read("*a")
 ui:close()
 check("ui share call", uiSrc:find("ItemShare_OnRowClick(self, button, self.fpnItem)", 1, true) ~= nil)
+check("ui mark menu first", uiSrc:find("if self.fpnKey then", 1, true) ~= nil
+  and uiSrc:find("UI.ShowRowMenu(self, self.fpnKey)", 1, true) ~= nil)
+check("ui scroll step", uiSrc:find("widgets.listSlider.scrollStep = 1", 1, true) ~= nil)
+check("ui mat offset", uiSrc:find("M.MatTextLeft(iconShown)", 1, true) ~= nil)
+check("ui tooltip hint", uiSrc:find("Right-click: Mark confirmed / Not here (hide) / Reset / share", 1, true) ~= nil)
 check("ui visible fill", uiSrc:find("UI.FillMats(b, e.mats, showMats and e.open)", 1, true) ~= nil)
 local core = io.open(root .. "/ForeverPriceNotes/Core.lua", "r")
 local coreSrc = core:read("*a")
@@ -315,16 +391,17 @@ local sizes = { { 480, 380 }, { 720, 440 }, { 1133, 666 }, { 1400, 900 } }
 for i = 1, #sizes do
   local w, h = sizes[i][1], sizes[i][2]
   local plan = ns.ProfUI.TabPlan(w, h)
-  local sawMats, sawDetail = false, false
+  local sawDetail, sawChevron, sawTooltip = false, false, false
   for r = 1, #plan.rows do
     local row = plan.rows[r]
-    if row.text:find("Mats:", 1, true) then sawMats = true end
-    if row.text:find("1x Linen Cloth", 1, true) and row.h == 14 then sawDetail = true end
+    if row.kind == "mat" and row.h == 14 and row.text:find("1x Linen Cloth", 1, true) then sawDetail = true end
+    if row.text:find("+  Linen Bandage", 1, true) then sawChevron = true end
+    if row.text:find("Mats:", 1, true) then sawTooltip = true end
     local box = plan.listBox
     check(w .. "x" .. h .. " row " .. r .. " inside", row.x >= box.x and row.y >= box.y
       and row.x + row.w <= box.x + box.w + 1 and row.w > 8)
   end
-  check(w .. "x" .. h .. " mats line", sawMats and sawDetail)
+  check(w .. "x" .. h .. " mats line", sawDetail and sawChevron and not sawTooltip)
 end
 
 io.write("passed " .. passed .. " failed " .. failed .. "\n")

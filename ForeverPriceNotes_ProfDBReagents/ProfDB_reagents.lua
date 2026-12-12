@@ -1,4 +1,7 @@
--- ForeverPriceNotes_ProfDB reagents (proposed 0.3.44). reag[prof][i] = "itemID:count,itemID:count" (same index as recipes). Verified rows only.
+-- ForeverPriceNotes_ProfDB reagents (Notes 0.16.0). reag[prof][i] = "itemID:count,itemID:count" (same index as recipes). Verified rows only.
+-- 2,296 recipes = 2,058 verified here + 238 held (not in this table):
+--   conflicts 207, client_only 3, no_data 27, non_craft 1 (Comprehension "Study").
+-- ForeverPriceNotes_ProfDBReagentHeld lists those indexes. A "?" marker can read conflicts later.
 ForeverPriceNotes_ProfDBReagents = {
   tailoring = {
     [1]="2996:1,2320:1,2324:1",
@@ -2079,5 +2082,30 @@ ForeverPriceNotes_ProfDBReagents = {
     [230]="274030:2,20725:1,14344:6,16202:5",
     [232]="274030:1,20725:1,16203:2,16204:12",
     [233]="14344:2,16204:20,16203:4,7080:2,7078:2,7082:2",
+  },
+}
+
+-- Held indexes (not shipped above). 2296 = 2058 verified + 238 held.
+-- conflicts 207 + client_only 3 + no_data 27 + non_craft 1.
+ForeverPriceNotes_ProfDBReagentHeld = {
+  conflicts = {
+    alchemy = {123,124,125},
+    blacksmithing = {145,174,176,178,185,215,227,229,230,231,233,249,250,251,253,254,256,257,259,260,269,270,272,273,274,285,287,288,289,292,296,297,299,394,395,396,433},
+    enchanting = {53,100,101,102,103,104,106,108,112,117,118,185,200,204,208,222,224,226,231},
+    engineering = {109,191,192,193,202,264,268,269},
+    leatherworking = {80,82,94,95,111,112,113,125,126,145,146,149,208,209,213,253,254,255,258,275,276,277,279,293,294,295,297,326,327,328,329,330,331,335,336},
+    tailoring = {22,62,63,64,65,66,67,68,70,71,73,74,75,80,82,83,84,85,86,96,97,98,99,100,101,102,103,106,107,108,109,113,115,116,117,118,119,127,128,129,130,131,132,133,134,135,137,138,141,168,171,172,173,174,176,185,188,189,190,191,193,213,221,222,223,224,227,228,231,232,233,234,235,236,251,252,253,254,255,256,261,265,267,269,270,271,272,273,288,297,298,300,301,303,304,305,306,307,308,309,310,327,330,334,391},
+  },
+  client_only = {
+    blacksmithing = {282,283,293},
+  },
+  no_data = {
+    blacksmithing = {337,338,339,340,341,342},
+    engineering = {181,182,188},
+    leatherworking = {395,396,397,398,399,400,403,404,405,406,407,408},
+    tailoring = {365,366,367,368,369,370},
+  },
+  non_craft = {
+    comprehension = {1},
   },
 }

@@ -117,22 +117,24 @@ function UI.TabPlan(w, h, opts)
   end
   -- sample rows in the list (trainers + a recipe + unconfirmed tag)
   local listY = y
+  -- An expanded pattern is the recipe row plus one mat line under it.
+  -- The "Mats:" sentence is the tooltip, not a list row.
   local sample = opts.rows or {
-    "Apprentice  1–75",
-    "Shaina Fuller  Stormwind  52.8, 44.8  Alliance",
-    "Artisan  225–300",
-    "Quest: Triage, at First Aid 225 and character level 35.",
-    "Linen Bandage  Trainer  Unconfirmed",
-    "Mats: 1x Linen Cloth",
-    "    1x Linen Cloth   20",
-    "Study  Unconfirmed",
+    { text = "Apprentice  1–75", h = UI.LINE_H },
+    { text = "Shaina Fuller  Stormwind  52.8, 44.8  Alliance", h = UI.LINE_H },
+    { text = "Artisan  225–300", h = UI.LINE_H },
+    { text = "Quest: Triage, at First Aid 225 and character level 35.", h = UI.LINE_H },
+    { text = "+  Linen Bandage  Trainer", h = UI.LINE_H },
+    { text = "1x Linen Cloth", h = UI.MAT_H, kind = "mat" },
+    { text = "Study  Unconfirmed", h = UI.LINE_H },
   }
   local rowY = listY
-  for i, text in ipairs(sample) do
+  for i, row in ipairs(sample) do
+    local text = type(row) == "table" and row.text or row
+    local rh = type(row) == "table" and row.h or UI.LINE_H
+    local kind = type(row) == "table" and row.kind or nil
     local lw = (P.listContent and P.listContent.w) or P.listBox.w
-    local rh = UI.LINE_H
-    if text:find("^Mats:", 1, false) or text:find("^    ", 1, true) then rh = UI.MAT_H end
-    P.rows[i] = { x = P.listBox.x + 2, y = rowY, w = math.max(8, lw - 4), h = rh, label = text, text = text }
+    P.rows[i] = { x = P.listBox.x + 2, y = rowY, w = math.max(8, lw - 4), h = rh, label = text, text = text, kind = kind }
     rowY = rowY + rh
   end
   y = y + bodyH + 2
@@ -492,6 +494,7 @@ local function BuildPanel()
   -- 0.3.49: visible, draggable bar; wheel still moves the list.
   widgets.listSlider = makeScrollBar(widgets.listScroll, "ForeverPriceNotesProfListSlider", widgets.listScroll, widgets.listChild, 1)
   if widgets.listSlider.SetValueStep then widgets.listSlider:SetValueStep(1) end
+  widgets.listSlider.scrollStep = 1
   widgets.listOffset = 0
   widgets.expanded = {}
   -- Entry steps, not pixels. The range is reclamped in Paint from the real list height.
@@ -512,7 +515,9 @@ local function BuildPanel()
   widgets.listRows = {}
   widgets.itemEv = CreateFrame("Frame", nil, panel)
   widgets.itemEv:SetScript("OnEvent", function(_, event)
-    if event == "GET_ITEM_INFO_RECEIVED" then UI.QueueItemRepaint() end
+    if event == "GET_ITEM_INFO_RECEIVED" or event == "PLAYER_REGEN_ENABLED" or event == "BAG_UPDATE_DELAYED" then
+      UI.QueueItemRepaint()
+    end
   end)
   panel:SetScript("OnSizeChanged", function()
     if widgets.layoutBusy or not shown then return end
@@ -602,12 +607,10 @@ local function acquireRow(i)
       selectedTrainer = self.fpnRow
     end
     if button == "RightButton" then
-      local shared = false
-      if self.fpnItem and ns.ItemShare_OnRowClick then
-        shared = ns.ItemShare_OnRowClick(self, button, self.fpnItem) and true or false
-      end
-      if self.fpnKey and not shared then
+      if self.fpnKey then
         UI.ShowRowMenu(self, self.fpnKey)
+      elseif self.fpnItem and ns.ItemShare_OnRowClick then
+        ns.ItemShare_OnRowClick(self, button, self.fpnItem)
       end
     elseif self.fpnKind == "tier" and self.fpnTierId then
       collapsed[self.fpnTierId] = not collapsed[self.fpnTierId]
@@ -635,7 +638,8 @@ end
 
 local function rowText(kind, payload, profId)
   if kind == "tier" then
-    return payload.name .. "  " .. (payload.skill or "")
+    local mark = collapsed[payload.id] and "+" or "-"
+    return mark .. "  " .. (payload.name or "") .. "  " .. (payload.skill or "")
   end
   if kind == "rule" then
     local t = payload.t or ""
@@ -722,10 +726,12 @@ function UI.FillMats(row, mats, open)
     line:SetPoint("TOPLEFT", row, "TOPLEFT", 0, -(UI.LINE_H + (i - 1) * UI.MAT_H))
     line:SetPoint("TOPRIGHT", row, "TOPRIGHT", 0, -(UI.LINE_H + (i - 1) * UI.MAT_H))
     local mat = type(mats) == "table" and mats[i] or nil
+    local iconShown = false
+    local tip = M and M.MissingLine and M.MissingLine() or "Mats: not known yet"
     if not mat then
       if line.icon.Hide then line.icon:Hide() end
       line.bag:SetText("")
-      line.text:SetText(M and M.NOT_KNOWN or "Mats: not known yet")
+      line.text:SetText(tip)
     else
       local name = mat.name
       if (type(name) ~= "string" or name == "") and M and M.ItemName then name = M.ItemName(mat.id) end
@@ -734,6 +740,7 @@ function UI.FillMats(row, mats, open)
       if iconId and line.icon.SetTexture then
         line.icon:SetTexture(iconId)
         line.icon:Show()
+        iconShown = true
       elseif line.icon.Hide then
         line.icon:Hide()
       end
@@ -748,6 +755,25 @@ function UI.FillMats(row, mats, open)
       else
         line.bag:SetText("")
       end
+      tip = M and M.MatTip and M.MatTip(mat, name, have) or line.text:GetText()
+    end
+    local left = M and M.MatTextLeft and M.MatTextLeft(iconShown) or (iconShown and 32 or 16)
+    line.text:ClearAllPoints()
+    line.text:SetPoint("LEFT", left, 0)
+    line.text:SetPoint("RIGHT", line.bag, "LEFT", -4, 0)
+    line.fpnTip = tip
+    if not line.fpnTipHooked then
+      line.fpnTipHooked = true
+      line:EnableMouse(true)
+      line:SetScript("OnEnter", function(self)
+        if not GameTooltip or not self.fpnTip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        GameTooltip:SetText(self.fpnTip)
+        GameTooltip:Show()
+      end)
+      line:SetScript("OnLeave", function()
+        if GameTooltip then GameTooltip:Hide() end
+      end)
     end
     line:Show()
   end
@@ -756,8 +782,17 @@ end
 
 -- One trailing repaint for a burst of GET_ITEM_INFO_RECEIVED. Paint only
 -- asks the client about rows that are on screen.
+function UI.PanelVisible()
+  if not shown then return false end
+  if panel and type(panel.IsVisible) == "function" then
+    local ok, vis = pcall(panel.IsVisible, panel)
+    if not ok or vis ~= true then return false end
+  end
+  return true
+end
+
 function UI.QueueItemRepaint()
-  if not shown or not ns.ProfMats or not ns.ProfMats.ShouldRepaintItems then return end
+  if not UI.PanelVisible() or not ns.ProfMats or not ns.ProfMats.ShouldRepaintItems then return end
   local now = 0
   if type(GetTime) == "function" then
     local ok, t = pcall(GetTime)
@@ -766,7 +801,7 @@ function UI.QueueItemRepaint()
   local allow, at, wait = ns.ProfMats.ShouldRepaintItems(now, widgets.itemAt or -100000, 0.1)
   local function go()
     widgets.itemTrail = false
-    if not shown then return end
+    if not UI.PanelVisible() then return end
     local stamp = now
     if type(GetTime) == "function" then
       local ok, t = pcall(GetTime)
@@ -1047,11 +1082,7 @@ function UI.Paint()
         if e.payload.src then
           tip = tip .. "\nSources: " .. e.payload.src
         end
-        if b.fpnItem then
-          tip = tip .. "\nRight-click: share this item"
-        else
-          tip = tip .. "\nRight-click: Mark confirmed / Not here (hide) / Reset"
-        end
+        tip = tip .. "\nRight-click: Mark confirmed / Not here (hide) / Reset / share"
       elseif e.kind == "spec" then
         if e.payload.ok ~= 1 then
           tag = "Unconfirmed"
@@ -1072,7 +1103,7 @@ function UI.Paint()
       if b.fpnChev then
         if showMats and e.kind == "recipe" then
           b.fpnChev:Show()
-          if b.fpnChev.fpnFs then b.fpnChev.fpnFs:SetText(e.open and "v" or ">") end
+          if b.fpnChev.fpnFs then b.fpnChev.fpnFs:SetText(e.open and "-" or "+") end
           left = 16
         else
           b.fpnChev:Hide()
@@ -1214,8 +1245,9 @@ function UI.Layout()
   widgets.showMap:SetPoint("TOPLEFT", panel, "TOPLEFT", P.actions[1].x, -P.actions[1].y)
   widgets.showMap:SetWidth(P.actions[1].w)
   placeScrollBar(widgets.listSlider, widgets.listScroll)
-  UI.Paint()
+  local okPaint, paintErr = pcall(UI.Paint)
   widgets.layoutBusy = false
+  if not okPaint then error(paintErr, 0) end
 end
 
 -- 0.3.49: read-only scroll widgets for the kit (prof_scroll).
@@ -1274,10 +1306,12 @@ function ns.Prof_SetShown(want)
     if ns.Prof_Load then
       ns.Prof_Load()
     end
-    if ns.ProfMats and ns.ProfMats.Load then
+    local matsDb = ns.Prof_EnsureDB and ns.Prof_EnsureDB()
+    local wantMats = not ns.ProfMats or not ns.ProfMats.WantsData or ns.ProfMats.WantsData(matsDb)
+    if wantMats and ns.ProfMats and ns.ProfMats.Load then
       ns.ProfMats.Load()
     end
-    if ns.ProfMats and ns.ProfMats.ScanLive then
+    if wantMats and ns.ProfMats and ns.ProfMats.ScanLive then
       ns.ProfMats.ScanLive()
     end
     if ns.Prof_LoadSources then
@@ -1316,10 +1350,14 @@ function ns.Prof_SetShown(want)
     end
     if widgets.itemEv and widgets.itemEv.RegisterEvent then
       widgets.itemEv:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+      widgets.itemEv:RegisterEvent("PLAYER_REGEN_ENABLED")
+      widgets.itemEv:RegisterEvent("BAG_UPDATE_DELAYED")
     end
   else
     if widgets.itemEv and widgets.itemEv.UnregisterEvent then
       widgets.itemEv:UnregisterEvent("GET_ITEM_INFO_RECEIVED")
+      widgets.itemEv:UnregisterEvent("PLAYER_REGEN_ENABLED")
+      widgets.itemEv:UnregisterEvent("BAG_UPDATE_DELAYED")
     end
     if panel then
       panel:Hide()

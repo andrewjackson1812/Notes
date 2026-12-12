@@ -39,7 +39,7 @@ function ns.NoteLinks_Diff(old, new)
 end
 
 -- Every |H link of a kept type in text. Each entry: a, b (byte range incl.
--- an optional leading |c colour and trailing |r), link, kind, payload,
+-- an optional leading |c color and trailing |r), link, kind, payload,
 -- title, id (number for quests).
 function ns.NoteLinks_Find(text)
   local out = {}

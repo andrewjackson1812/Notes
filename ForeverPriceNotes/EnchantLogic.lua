@@ -22,12 +22,9 @@ end
 function EL.Load()
   if db then return true end
   if type(ForeverPriceNotes_EnchantDB) == "table" then return adopt(ForeverPriceNotes_EnchantDB) end
-  if InCombatLockdown then
-    local okc, inCombat = pcall(InCombatLockdown)
-    if not okc or inCombat == true then
-      loadErr = "Enchant data loads out of combat. Try again after combat."
-      return false
-    end
+  if ns.IsInCombat and ns.IsInCombat() then
+    loadErr = "Enchant data loads out of combat. Try again after combat."
+    return false
   end
   local load = (C_AddOns and C_AddOns.LoadAddOn) or rawget(_G, "LoadAddOn")
   if type(load) ~= "function" then

@@ -87,6 +87,15 @@ end
 -- DateAndTimeDocumentation; fields year, month, monthDay used by the
 -- Forever calendar UI). If the API is missing or a field is unusable,
 -- raids stay hidden.
+local function dateFromClock()
+  if not ns.RaidNow or not ns.EpochToUTCDate then return nil end
+  local epoch = ns.RaidNow()
+  if not epoch or epoch <= 0 then return nil end
+  local d = ns.EpochToUTCDate(epoch)
+  if type(d) ~= "table" or not d.year or not d.month or not d.monthDay then return nil end
+  return { year = d.year, month = d.month, monthDay = d.monthDay }
+end
+
 function ns.goldServerDate()
   local hook = ns._goldNow
   if type(hook) == "table" then
@@ -94,13 +103,13 @@ function ns.goldServerDate()
   end
   local api = _G.C_DateAndTime
   local fn = type(api) == "table" and api.GetCurrentCalendarTime
-  if type(fn) ~= "function" then return nil end
+  if type(fn) ~= "function" then return dateFromClock() end
   local ok, t = pcall(fn)
-  if not ok or type(t) ~= "table" then return nil end
+  if not ok or type(t) ~= "table" then return dateFromClock() end
   local y, m, d = t.year, t.month, t.monthDay
-  if isSecret(y) or isSecret(m) or isSecret(d) then return nil end
+  if isSecret(y) or isSecret(m) or isSecret(d) then return dateFromClock() end
   y, m, d = num(y), num(m), num(d)
-  if not y or not m or not d then return nil end
+  if not y or not m or not d then return dateFromClock() end
   return { year = y, month = m, monthDay = d }
 end
 

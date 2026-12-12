@@ -15,7 +15,7 @@
 --     also selects the tab.
 --   * Nothing here is protected: only our own frames are touched (no Blizzard frame, no SetPoint to one, no
 --     secure action), so it works in and out of combat.
---   * The ticker runs only while a drag is pending; nothing runs at idle (lesson 13). The drag is cancelled when
+--   * The ticker runs only while a drag is pending; nothing runs at idle (lesson 13). The drag is canceled when
 --     the button is hidden (window closed, tab moved into More...).
 --   * The cursor is converted with the window's effective scale and compared with the buttons' own GetLeft /
 --     GetRight / GetTop / GetBottom (lesson 81: one stated unit, tested at other sizes).

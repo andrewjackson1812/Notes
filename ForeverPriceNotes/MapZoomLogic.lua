@@ -172,3 +172,32 @@ function ns.MapZoom_Key(mapID, artEntry)
   end
   return "none"
 end
+
+-- True when the player dot should be moved. prev is the last placed
+-- { x, y, facing } or nil. facing may be nil. A new position returns
+-- true and the state to store; an unchanged one returns false.
+function ns.MapDot_Move(prev, x, y, facing)
+  if type(x) ~= "number" or type(y) ~= "number" then
+    return true, nil
+  end
+  if type(prev) == "table" and prev.x == x and prev.y == y and prev.facing == facing then
+    return false, prev
+  end
+  return true, { x = x, y = y, facing = facing }
+end
+
+-- World-map pin refresh key. secret(v) true (or a throw) means skip the
+-- refresh. Nil when the map id is missing or secret.
+function ns.MapWorld_Key(mapID, scale, pinCount, secret)
+  if type(secret) == "function" then
+    local okId, sid = pcall(secret, mapID)
+    if not okId or sid == true then return nil end
+    local okSc, ssc = pcall(secret, scale)
+    if not okSc or ssc == true then return nil end
+  end
+  local id = tonumber(mapID)
+  if not id then return nil end
+  local sc = tonumber(scale)
+  if scale ~= nil and not sc then return nil end
+  return tostring(id) .. ":" .. tostring(sc or 1) .. ":" .. tostring(tonumber(pinCount) or 0)
+end

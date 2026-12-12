@@ -229,7 +229,7 @@ end
 
 local function onCancel()
   if st.sending then
-    stopSending(string.format("Cancelled. Sent %d of %d.", st.idx, #st.parts))
+    stopSending(string.format("Canceled. Sent %d of %d.", st.idx, #st.parts))
     return
   end
   if D.frame then D.frame:Hide() end
@@ -416,7 +416,7 @@ function ns.Share_Build(hooks)
   if bg.SetColorTexture then bg:SetColorTexture(0.05, 0.05, 0.06, 0.97) end
   if UISpecialFrames then table.insert(UISpecialFrames, "ForeverPriceNotesShare") end
   f:SetScript("OnHide", function()
-    if st.sending then stopSending(string.format("Cancelled. Sent %d of %d.", st.idx, #st.parts)) end
+    if st.sending then stopSending(string.format("Canceled. Sent %d of %d.", st.idx, #st.parts)) end
   end)
 
   local title = mkFs(f, "GameFontNormal")

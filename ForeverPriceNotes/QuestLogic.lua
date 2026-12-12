@@ -201,6 +201,10 @@ function ns.Quest_EnsureLoaded()
   if type(ForeverPriceNotesQuestData) == "table" then
     return adopt(ForeverPriceNotesQuestData)
   end
+  if ns.IsInCombat and ns.IsInCombat() then
+    loadErr = "Quest data loads out of combat."
+    return false
+  end
   local ok, loadedOr
   if C_AddOns and C_AddOns.LoadAddOn then
     ok, loadedOr = pcall(C_AddOns.LoadAddOn, ns.QUEST_DB_ADDON)

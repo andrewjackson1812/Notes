@@ -5,7 +5,7 @@
 -- pages, cross-checked with ForeverDB ("seen in WoW Forever" only); 0.3.43 drop rates: Wowhead Forever NPC
 -- pages (research045/merge_rates.py; world drops: research045/world_drops.py). Vendors: Wowhead Forever lines in BISDB. Never Classic data.
 ForeverPriceNotes_RewardDB = {
-  version = "0.4.0", source = "Wowhead Forever", build = "1.60.1.71139",
+  version = "0.4.1", source = "Wowhead Forever", build = "1.60.1.71139",
   -- derived = the ONLY fields that copy another data addon at build time: q[id].t / q[id].l are copies of QuestDB q[id].n / .lv;
   -- gather[itemID] is a display copy of SpawnDB object sources (object name + zone); qdungeon[questID] is the GoldInstances
   -- (or QuestDB dungeon/raid zone) name for a quest in a dungeon or raid. So a !item reply can name a gathered source and a

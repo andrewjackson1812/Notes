@@ -363,6 +363,7 @@ local function appendItemTooltip(tooltip, itemId, allowHidden)
   if not allowHidden and tooltip.Show and tooltip.IsShown and tooltip:IsShown() then tooltip:Show() end
 end
 
+local flushReply
 local function deferFlush(self)
   if self and self.SetScript then
     self:SetScript("OnUpdate", nil)
@@ -376,6 +377,7 @@ local function deferFlush(self)
     dotsDirty = false
     if refreshDotsNow then refreshDotsNow() end
   end
+  if flushReply then flushReply() end
 end
 
 local function deferSchedule()
@@ -796,6 +798,7 @@ end
 
 local pendingChatFrame, pendingLink
 local btnHost, btnWhisper, btnParty, btnGuild
+local pendingReply
 
 local function apiTrue(fn, ...)
   if not fn then return false end
@@ -932,6 +935,7 @@ local function senderFromChatFrame(chatFrame, link, text)
 end
 
 local function hideReplyButtons()
+  pendingReply = nil
   if btnHost then btnHost:Hide() end
   if btnWhisper then btnWhisper:Hide() end
   if btnParty then btnParty:Hide() end
@@ -971,9 +975,11 @@ end
 
 local function ensureReplyButtons()
   if btnHost or not ItemRefTooltip then return end
-  btnHost = CreateFrame("Frame", nil, ItemRefTooltip)
+  local parent = UIParent or ItemRefTooltip
+  btnHost = CreateFrame("Frame", nil, parent)
   btnHost:SetWidth(160)
   btnHost:SetHeight(64)
+  if btnHost.SetFrameStrata then btnHost:SetFrameStrata("TOOLTIP") end
   btnHost:SetPoint("TOPLEFT", ItemRefTooltip, "BOTTOMLEFT", 0, -2)
   btnWhisper = makePlainButton(btnHost)
   btnParty = makePlainButton(btnHost)
@@ -1006,8 +1012,11 @@ local function layoutReplyButtons()
 end
 
 local function showReplyButtons(itemLink, rawSender)
+  if ns.IsInCombat and ns.IsInCombat() then return end
   ensureReplyButtons()
   if not btnHost then return end
+  btnHost:ClearAllPoints()
+  btnHost:SetPoint("TOPLEFT", ItemRefTooltip, "BOTTOMLEFT", 0, -2)
   hideReplyButtons()
   local target = rawSender and whisperTarget(rawSender) or nil
   if target then
@@ -1037,6 +1046,13 @@ local function showReplyButtons(itemLink, rawSender)
   layoutReplyButtons()
 end
 
+flushReply = function()
+  local queued = pendingReply
+  pendingReply = nil
+  if not queued then return end
+  showReplyButtons(queued[1], queued[2])
+end
+
 local function onChatHyperlinkClick(chatFrame, link, text, button)
   -- Remember the chat frame; SetItemRef (hooked after the tooltip is shown)
   -- does the button work. No send here.
@@ -1063,7 +1079,9 @@ local function onSetItemRef(link, text, button, frame)
     chatFrame = pendingChatFrame
   end
   local rawSender = senderFromChatFrame(chatFrame, link, text)
-  showReplyButtons(itemLink, rawSender)
+  -- Next frame, not inside this SetItemRef post-hook (same defer as bag dots).
+  pendingReply = { itemLink, rawSender }
+  deferSchedule()
 end
 
 local function installItemRefButtons()

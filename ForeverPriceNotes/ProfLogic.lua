@@ -147,12 +147,9 @@ function ns.Prof_Load()
     return adopt(ForeverPriceNotes_ProfDB)
   end
   -- 0.3.44 (Claude review 0.3.43 finding 7, lesson 70): never LoadAddOn in combat.
-  if InCombatLockdown then
-    local okc, inCombat = pcall(InCombatLockdown)
-    if not okc or inCombat == true then
-      loadErr = "Profession data loads out of combat. Open the tab again after combat."
-      return false
-    end
+  if ns.IsInCombat and ns.IsInCombat() then
+    loadErr = "Profession data loads out of combat. Open the tab again after combat."
+    return false
   end
   loadErr = nil
   local ok
@@ -208,10 +205,7 @@ end
 
 -- Out of combat only (lesson 7): the store the recipe source lines read.
 function ns.Prof_LoadSources()
-  if InCombatLockdown then
-    local ok, v = pcall(InCombatLockdown)
-    if ok and v == true then return false end
-  end
+  if ns.IsInCombat and ns.IsInCombat() then return false end
   if ns.RW and ns.RW.Load and not (ns.RW.IsLoaded and ns.RW.IsLoaded()) then pcall(ns.RW.Load) end
   if ns.Quest_EnsureLoaded and not (ns.Quest_IsLoaded and ns.Quest_IsLoaded()) then pcall(ns.Quest_EnsureLoaded) end
   if ns.QW and ns.QW.EnsureSpawns and not (ns.QW.SpawnData and ns.QW.SpawnData()) then pcall(ns.QW.EnsureSpawns) end

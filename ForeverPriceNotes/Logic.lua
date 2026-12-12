@@ -3,7 +3,23 @@
 
 local _, ns = ...
 
-ns.VERSION = "0.14.2"
+ns.VERSION = "0.14.3"
+
+-- True when a protected LoadAddOn must not run.
+-- A missing InCombatLockdown (unit tests, or a client without that API) is
+-- not combat. An error or a secret return is combat: fail closed.
+function ns.IsInCombat()
+  local fn = _G.InCombatLockdown
+  if type(fn) ~= "function" then return false end
+  local ok, v = pcall(fn)
+  if not ok then return true end
+  local sec = _G.issecretvalue
+  if type(sec) == "function" then
+    local oks, s = pcall(sec, v)
+    if not oks or s == true then return true end
+  end
+  return v == true
+end
 
 -- ---------------------------------------------------------------- menus (0.3.50, Tim t6902u / dropdown.mov)
 -- In 0.3.49 the Best in Slot Spec dropdown used SetFrameStrata("DIALOG") and
@@ -135,6 +151,31 @@ function ns.RaidDayEpoch(ymd)
   local doy = math.floor((153 * mp + 2) / 5) + d - 1
   local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
   return (era * 146097 + doe - 719468) * 86400
+end
+
+-- UTC calendar date for a Unix epoch. Inverse of RaidDayEpoch's day count
+-- (Howard Hinnant civil_from_days). Nil when the epoch is not a number.
+function ns.EpochToUTCDate(epoch)
+  epoch = tonumber(epoch)
+  if not epoch or epoch < 0 then return nil end
+  local z = math.floor(epoch / 86400) + 719468
+  local era
+  if z >= 0 then
+    era = math.floor(z / 146097)
+  else
+    era = math.floor((z - 146096) / 146097)
+  end
+  local doe = z - era * 146097
+  local yoe = math.floor((doe - math.floor(doe / 1460) + math.floor(doe / 36524) - math.floor(doe / 146096)) / 365)
+  local y = yoe + era * 400
+  local doy = doe - (365 * yoe + math.floor(yoe / 4) - math.floor(yoe / 100))
+  local mp = math.floor((5 * doy + 2) / 153)
+  local d = doy - math.floor((153 * mp + 2) / 5) + 1
+  local m = mp + 3
+  if mp >= 10 then m = mp - 9 end
+  if m <= 2 then y = y + 1 end
+  if m < 1 or m > 12 or d < 1 or d > 31 then return nil end
+  return { year = y, month = m, monthDay = d }
 end
 
 -- now as epoch seconds; 0 when the clock is not readable (then dated raids stay labeled).
@@ -369,22 +410,6 @@ local function nextTabId(db)
   if n < 1 then n = 1 end
   db.nextId = n + 1
   return tostring(n)
-end
-
--- Additive: array of numeric quest IDs on a note tab. Never writes tab.text.
-function ns.normalizeLinkedQuests(v)
-  if type(v) ~= "table" then return nil end
-  local out, seen = {}, {}
-  for i = 1, #v do
-    local id = tonumber(v[i])
-    if id and id > 0 and id == math.floor(id) and not seen[id] then
-      seen[id] = true
-      out[#out + 1] = id
-      if #out >= 40 then break end
-    end
-  end
-  if #out == 0 then return nil end
-  return out
 end
 
 function ns.defaultDB()

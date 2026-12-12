@@ -1132,6 +1132,12 @@ end
 
 function ns.GearPlan_IsShown() return G.shown == true end
 
+-- False in combat (including a thrown or secret InCombatLockdown). The paint
+-- path and the tab-open path both use this so BISDB is not loaded in combat.
+function ns.GearPlan_MayLoad()
+  return not (ns.IsInCombat and ns.IsInCombat())
+end
+
 function ns.GearPlan_SetShown(want)
   want = want == true
   if want == G.shown then
@@ -1144,8 +1150,7 @@ function ns.GearPlan_SetShown(want)
     build()
     -- 0.8.0: the Sources lines read the one source store (drops with rates, quests, crafts, vendors), like
     -- the BiS window. Load it when the tab opens, never in combat (lesson 7); until then a slot says "Source loading".
-    local inCombat = InCombatLockdown and InCombatLockdown()
-    if not inCombat then
+    if ns.GearPlan_MayLoad() then
       if ns.RW and ns.RW.Load then pcall(ns.RW.Load) end
       if ns.Prof_Load then pcall(ns.Prof_Load) end
       if ns.Quest_EnsureLoaded then pcall(ns.Quest_EnsureLoaded) end

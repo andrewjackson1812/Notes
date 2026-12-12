@@ -107,4 +107,30 @@ function IL.Clamp(dx, dy, w, h, paneW, paneH, top)
   return math.floor(dx + 0.5), math.floor(dy + 0.5)
 end
 
+-- Cursor in UIParent units, or nil when the read fails or any value is secret.
+-- getCursor() -> x, y (screen pixels). getScale() -> effective scale.
+-- isSecret(v) is optional; a throw from it counts as secret.
+function IL.CursorUI(getCursor, getScale, isSecret)
+  if type(getCursor) ~= "function" then return nil end
+  local ok, x, y = pcall(getCursor)
+  if not ok then return nil end
+  local function hidden(v)
+    if type(isSecret) ~= "function" then return false end
+    local oks, s = pcall(isSecret, v)
+    return (not oks) or s == true
+  end
+  if hidden(x) or hidden(y) then return nil end
+  x, y = tonumber(x), tonumber(y)
+  if not x or not y then return nil end
+  local scale = 1
+  if type(getScale) == "function" then
+    local oks, sc = pcall(getScale)
+    if not oks or hidden(sc) then return nil end
+    sc = tonumber(sc)
+    if not sc or sc <= 0 then return nil end
+    scale = sc
+  end
+  return x / scale, y / scale
+end
+
 return IL

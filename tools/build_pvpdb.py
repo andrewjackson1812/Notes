@@ -364,6 +364,8 @@ def decode_builds(trees, names):
                         if rank > nodes[i]["max"]:
                             raise SystemExit("rank over max %s %s" % (nodes[i]["name"], code))
                         total += rank
+                    # Wowhead omits trailing zeros. PvPLogic.digitsToRanks right-pads
+                    # a short digit string with 0 out to the tree's node count.
                     digits.append(digs)
                     totals.append(total)
                 if sum(totals) != 51:
@@ -445,14 +447,19 @@ def side_of(name):
     return None
 
 
+def canon_slot(slot):
+    # The gear slot filter has Weapon, not Main Hand / Two-Hand / Off Hand.
+    if slot in ("Main Hand", "One-Hand", "Two-Hand", "Off Hand", "Held In Off-hand"):
+        return "Weapon"
+    return slot
+
+
 def slot_of(rec, name):
     if rec.get("slot"):
         s = rec["slot"]
-        if s == "Held In Off-hand":
-            return "Off Hand"
         if s == "Shield":
             return "Off Hand"
-        return s
+        return canon_slot(s)
     if rec.get("rank") == 14 or "Grand Marshal" in name or "High Warlord" in name:
         return "Weapon"
     low = name.lower()

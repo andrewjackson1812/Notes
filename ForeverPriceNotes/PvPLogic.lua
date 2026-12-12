@@ -337,9 +337,66 @@ function P.SpecKey(cls, index)
   return specs[index] and specs[index].key or nil, index, #specs
 end
 
+-- How many rows fit in a viewport. At least one, even in a tiny window.
+function P.VisibleRows(viewH, rowH)
+  viewH = tonumber(viewH) or 0
+  rowH = tonumber(rowH) or 34
+  if rowH < 1 then rowH = 1 end
+  local n = math.floor(viewH / rowH)
+  if n < 1 then n = 1 end
+  return n
+end
+
+-- Three trees side by side, sized so the row of trees is not wider than viewW.
+function P.GridLayout(viewW)
+  viewW = tonumber(viewW) or 400
+  if viewW < 96 then viewW = 96 end
+  local gap = 6
+  local treeW = math.floor((viewW - gap * 2) / 3)
+  if treeW < 64 then treeW = 64 end
+  while treeW * 3 + gap * 2 > viewW and treeW > 48 do
+    treeW = treeW - 1
+  end
+  local cellW = math.floor(treeW / 4)
+  if cellW < 14 then cellW = 14 end
+  local cellH = cellW
+  if cellH > 44 then cellH = 44 end
+  if cellH < 20 then cellH = 20 end
+  local rowStep = cellH + 2
+  local titleH = 14
+  local height = titleH + 7 * rowStep + 2
+  local width = treeW * 3 + gap * 2
+  if width > viewW then width = viewW end
+  return {
+    treeW = treeW, cellW = cellW, cellH = cellH, rowStep = rowStep,
+    gap = gap, titleH = titleH, height = height, width = width,
+  }
+end
+
+-- Weapon slots that are not in the slot filter list become "Weapon".
+function P.SlotKey(slot)
+  if type(slot) ~= "string" then return "" end
+  if slot == "Main Hand" or slot == "One-Hand" or slot == "Two-Hand"
+    or slot == "Off Hand" or slot == "Held In Off-hand"
+    or slot:find("^Main Hand") or slot:find("^One%-Hand") or slot:find("^Two%-Hand") then
+    return "Weapon"
+  end
+  return slot
+end
+
+-- True when enough time has passed to repaint after item data arrives.
+function P.ShouldRepaintItems(now, last, gap)
+  now = tonumber(now) or 0
+  last = tonumber(last) or -100000
+  gap = tonumber(gap) or 0.1
+  if now - last < gap then return false, last end
+  return true, now
+end
+
 local function digitsToRanks(digs, count)
   local ranks = {}
   digs = digs or ""
+  -- A short Wowhead string omits trailing zeros. The missing ranks are 0.
   for i = 1, count do
     local ch = digs:sub(i, i)
     ranks[i] = tonumber(ch) or 0
@@ -559,7 +616,7 @@ function P.GearPasses(row, t, faction, playerCls)
   if kind == "rep" and not bgOn(t, row.bg) then return false end
   if (kind == "blue" or kind == "r14cost") and row.bg and not bgOn(t, row.bg) then return false end
   if t.gearSlot and t.gearSlot ~= "all" and t.gearSlot ~= "" then
-    if row.slot and row.slot ~= t.gearSlot then return false end
+    if P.SlotKey(row.slot) ~= t.gearSlot then return false end
   end
   if t.gearSource and t.gearSource ~= "all" and t.gearSource ~= "" then
     if row.source ~= t.gearSource then return false end

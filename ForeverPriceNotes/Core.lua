@@ -4313,8 +4313,13 @@ local function slash(msg)
   elseif cmd == "pvp" then
     -- 0.15.0: PvP tab. Build the Notes window first so the tab has a panel.
     -- A hidden tab prints where to turn it on and does not open.
-    if not S.win then showWindow("pvp") end
-    if ns.PvP_Slash then ns.PvP_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
+    -- Turning a view off does not open a closed window.
+    local rest = msg:match("^%S+%s*(.-)%s*$") or ""
+    local a1, a2 = rest:lower():match("^(%S*)%s*(%S*)")
+    a1, a2 = a1 or "", a2 or ""
+    local turningOff = (a1 == "off") or (a2 == "off")
+    if not S.win and not turningOff then showWindow("pvp") end
+    if ns.PvP_Slash then ns.PvP_Slash(rest) end
   elseif cmd == "split" then
     -- 0.5.0: map / notes divider (MapSplit.lua). reset = default split; keep = save the split shown now.
     local a1 = (msg:match("^%S+%s*(%S*)") or ""):lower()

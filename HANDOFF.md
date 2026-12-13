@@ -1,11 +1,11 @@
-# Notes (ForeverPriceNotes) 0.15.0: handoff notes
+# Notes (ForeverPriceNotes) 0.16.0: handoff notes
 
-Key-free. This replaces the 0.14.3 handoff.
+Key-free. This replaces the 0.15.0 handoff.
 
 ## Current state
 
-- Version **0.15.0** (Interface 16001). Previous release: 0.14.3.
-- In game: not yet checked for 0.15.0. Leave the pull request unmerged until that review.
+- Version **0.16.0** (Interface 16001). Previous release: 0.15.0.
+- In game: not yet checked for 0.16.0. Leave the pull request unmerged until that review.
 
 ## What the addon does
 
@@ -19,6 +19,7 @@ Account-wide notes window for WoW Forever 1.60.1 (Interface 16001) with item and
 | ForeverPriceNotes_BISDB/ | Best in Slot data |
 | ForeverPriceNotes_EnchantDB/ | Enchant data |
 | ForeverPriceNotes_ProfDB/ | Profession data |
+| ForeverPriceNotes_ProfDBReagents/ | Crafting materials for verified recipes (load on demand) |
 | ForeverPriceNotes_QuestDB/ | Quest data |
 | ForeverPriceNotes_RewardDB/ | Quest reward data |
 | ForeverPriceNotes_SpawnDB/ | Spawn data |
@@ -50,6 +51,10 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.16.0
+
+Crafting mats on the Professions tab, and more named recipe sources. `ForeverPriceNotes_ProfDBReagents` loads out of combat only, and only when a mats toggle is on. Opening Professions during combat loads the mats when combat ends, and only if that tab and the window are still open. Settings: "Show crafting mats on Professions tab" and "Show mats in tooltip" (`profShowMats`, `profMatsTip`). A `+N` vendor token means N more vendors and is attached to the vendor line. 2,296 recipes = 2,058 verified + 238 held (207 conflicts, 3 client-only, 27 with no data, 1 non-craft). The held indexes are in `ForeverPriceNotes_ProfDBReagentHeld`. The open profession window fills them. Counts are per craft. See `CHANGELOG.md`.
 
 ## 0.15.0
 

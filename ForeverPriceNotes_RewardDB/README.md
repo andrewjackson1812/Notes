@@ -1,4 +1,4 @@
-# Forever Price Notes - Reward DB 0.4.1
+# Forever Price Notes - Reward DB 0.4.2
 
 This is a load-on-demand data addon for Forever Price Notes. It loads the first
 time the Quests reward search, the reward filters, a quest's reward list or the
@@ -6,6 +6,8 @@ Loot list needs it, or (0.3.44) from the "!item" preload after login, out of
 combat and outside instances, never from a whisper. It never loads in combat or from a tooltip. 0.3.43: it is the one
 data store for "where does this item come from": the BiS window and the
 "[item] !item" whisper reply read it too (0.3.44: the reply never loads it; the preload does).
+
+0.4.2 (Notes 0.16.0) replaces recipe learn rows and appends 144 vendors and 114 notes from `RewardDB_learn.lua`. A `+N` token in a vendor list means N more vendors that are not named. The row format is unchanged.
 
 0.4.1 is a version bump only for this data addon (no data change; data as 0.3.56). Host change: the Quests tab reads its boss lists to tie quests to raids (QuestProgressLogic.lua).
 

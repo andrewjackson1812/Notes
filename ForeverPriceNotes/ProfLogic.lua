@@ -55,6 +55,14 @@ function ns.Prof_EnsureDB(db)
   if type(db.profRole) ~= "string" then
     db.profRole = "any"
   end
+  -- 0.16.0: crafting mats on the Professions tab, and in the row tooltip.
+  -- A missing key is on. A saved false stays false.
+  if db.profShowMats ~= true and db.profShowMats ~= false then
+    db.profShowMats = true
+  end
+  if db.profMatsTip ~= true and db.profMatsTip ~= false then
+    db.profMatsTip = true
+  end
   return db
 end
 
@@ -544,8 +552,20 @@ function ns.Prof_BindLearnedEvents()
   evFrame:RegisterEvent("TRADE_SKILL_SHOW")
   evFrame:RegisterEvent("TRADE_SKILL_DATA_SOURCE_CHANGED")
   evFrame:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
-  evFrame:SetScript("OnEvent", function()
+  evFrame:SetScript("OnEvent", function(_, event)
     ns.Prof_ScanLearned()
+    -- Scan while the profession window is open, even if Notes is closed.
+    -- Paint only while the Professions tab is on screen.
+    local visible = ns.ProfUI and ns.ProfUI.PanelVisible and ns.ProfUI.PanelVisible()
+    local db = ns.Prof_EnsureDB and ns.Prof_EnsureDB()
+    local want = not ns.ProfMats or not ns.ProfMats.WantsData or ns.ProfMats.WantsData(db)
+    local combat = ns.IsInCombat and ns.IsInCombat()
+    if ns.ProfMats and ns.ProfMats.ShouldScanEvent and ns.ProfMats.ShouldScanEvent(event, want, combat) then
+      if ns.ProfMats.ScanLive then ns.ProfMats.ScanLive() end
+    end
+    if visible and ns.ProfUI and ns.ProfUI.Paint then
+      ns.ProfUI.Paint()
+    end
   end)
 end
 

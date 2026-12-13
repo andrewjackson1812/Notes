@@ -1,0 +1,10 @@
+## Interface: 16001
+## Title: Notes - Profession Reagents
+## Notes: Load-on-demand crafting materials for 2,058 verified recipes (client SpellReagents matched to Wowhead Forever). Item names are a fallback when the client has not cached the item. Conflicts and recipes with no reagent row are left out; the profession window fills those in game.
+## Author: Tim
+## Version: 0.16.0
+## Dependencies: ForeverPriceNotes
+## LoadOnDemand: 1
+
+ProfDB_reagents.lua
+ProfDB_reagent_names.lua

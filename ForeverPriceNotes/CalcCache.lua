@@ -366,7 +366,7 @@ end
 function ns.calcCachedCraft(itemId)
   local row = rowForItem(itemId)
   if not row or row.isSmelt then return nil end
-  return row.reagents, "cache"
+  return row.reagents, "cache", tonumber(row.qtyMade) or 1
 end
 
 function ns.calcCachedSmelt(itemId)

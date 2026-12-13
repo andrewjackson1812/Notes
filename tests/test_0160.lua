@@ -502,5 +502,83 @@ local noItem = M.RecipeClickHint(nil)
 check("share hint with item", withItem:find("/ share", 1, true) ~= nil and withItem:find("Mark confirmed", 1, true) ~= nil)
 check("no share hint without item", noItem:find("/ share", 1, true) == nil and noItem:find("Mark confirmed", 1, true) ~= nil)
 
+-- Combat end must read the saved toggles. A missing db would load anyway.
+M.Reset()
+_G.ForeverPriceNotes_ProfDBReagents = nil
+local regenLoads = 0
+_G.C_AddOns = {
+  LoadAddOn = function()
+    regenLoads = regenLoads + 1
+    _G.ForeverPriceNotes_ProfDBReagents = keptReagents
+    return true
+  end,
+}
+_G.LoadAddOn = _G.C_AddOns.LoadAddOn
+_G.InCombatLockdown = function() return false end
+_G.C_TradeSkillUI = nil
+local regenOff = { profShowMats = false, profMatsTip = false }
+ns.Prof_SetDBGetter(function() return regenOff end)
+ns.ProfUI.OnItemEvent("PLAYER_REGEN_ENABLED", true)
+check("regen with toggles off does not load", regenLoads == 0)
+local regenOn = { profShowMats = true, profMatsTip = false }
+ns.Prof_SetDBGetter(function() return regenOn end)
+ns.ProfUI.OnItemEvent("PLAYER_REGEN_ENABLED", true)
+check("regen with mats on does load", regenLoads == 1)
+ns.Prof_SetDBGetter(nil)
+_G.ForeverPriceNotes_ProfDBReagents = keptReagents
+
+local tierId = M.ProfKeyFromInfo({
+  professionID = 171,
+  parentProfessionID = 197,
+  professionName = "Couture classique",
+  parentProfessionName = "Couture",
+})
+check("parent profession id wins", tierId == "tailoring")
+
+-- A trailing scan repaints only while the Professions panel is visible.
+local trailPaints = 0
+local panelOpen = false
+local savedVisible = ns.ProfUI.PanelVisible
+local savedQueue = ns.ProfUI.QueueItemRepaint
+ns.ProfUI.PanelVisible = function() return panelOpen == true end
+ns.ProfUI.QueueItemRepaint = function() trailPaints = trailPaints + 1 end
+local function armTrail(at, recipe)
+  M.ClearLive()
+  trailPaints = 0
+  local clock = at
+  local bag = {}
+  _G.GetTime = function() return clock end
+  _G.C_Timer = { After = function(_, fn) bag[#bag + 1] = fn end }
+  _G.C_TradeSkillUI = {
+    GetAllRecipeIDs = function() return { 1 } end,
+    GetRecipeInfo = function() return { name = recipe } end,
+    GetRecipeSchematic = function()
+      return { reagentSlotSchematics = { { required = true, quantityRequired = 3, reagents = { { itemID = 2320, name = "Coarse Thread" } } } } }
+    end,
+    GetBaseProfessionInfo = function() return { parentProfessionID = 197, professionName = "Couture" } end,
+  }
+  M.ScanLive()
+  clock = at + 0.05
+  _G.GetTime = function() return clock end
+  M.ScanLive()
+  clock = at + 0.05 + 0.25
+  _G.GetTime = function() return clock end
+  bag[1]()
+end
+panelOpen = true
+armTrail(100, "Visible Bolt")
+check("visible trail repaints", trailPaints == 1)
+local visibleBolt = M.Resolve("tailoring", 99999, "Visible Bolt", nil)
+check("visible trail captured", visibleBolt and visibleBolt[1].count == 3)
+panelOpen = false
+armTrail(120, "Closed Bolt")
+check("closed trail does not paint", trailPaints == 0)
+local closedBolt = M.Resolve("tailoring", 99999, "Closed Bolt", nil)
+check("closed trail still scanned", closedBolt and closedBolt[1].count == 3)
+ns.ProfUI.PanelVisible = savedVisible
+ns.ProfUI.QueueItemRepaint = savedQueue
+_G.GetTime = nil
+_G.C_Timer = nil
+
 io.write("passed " .. passed .. " failed " .. failed .. "\n")
 if failed > 0 then os.exit(1) end

@@ -216,9 +216,13 @@ function M.NormalizeProfName(name)
   return key
 end
 
--- Skill line id first, then the parent profession, then the tier name.
+-- Base profession id first (parentProfessionID), then the tier id, then names.
+-- A tier skill line must not win over the base profession on a non-English client.
 function M.ProfKeyFromInfo(info)
   if type(info) ~= "table" then return nil end
+  local parentId = tonumber(M.Plain(info.parentProfessionID))
+  local byParent = M.ProfIdForSkill(parentId)
+  if byParent then return byParent end
   local skill = tonumber(M.Plain(info.professionID) or M.Plain(info.profession) or M.Plain(info.skillLine))
   local bySkill = M.ProfIdForSkill(skill)
   if bySkill then return bySkill end
@@ -367,7 +371,12 @@ function M.ArmScanTrail(wait)
     if not trailPending then return end
     trailPending = false
     if inCombat() then return end
-    M.ScanLive(true)
+    local n = M.ScanLive(true)
+    if not n or n < 1 then return end
+    local ui = ns.ProfUI
+    if not (ui and ui.PanelVisible and ui.PanelVisible()) then return end
+    if ui.QueueItemRepaint then ui.QueueItemRepaint()
+    elseif ui.Paint then ui.Paint() end
   end
   local delay = tonumber(wait) or M.SCAN_GAP
   if delay < 0 then delay = 0 end

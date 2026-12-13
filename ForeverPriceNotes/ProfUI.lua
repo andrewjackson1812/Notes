@@ -515,12 +515,7 @@ local function BuildPanel()
   widgets.listRows = {}
   widgets.itemEv = CreateFrame("Frame", nil, panel)
   widgets.itemEv:SetScript("OnEvent", function(_, event)
-    if event == "PLAYER_REGEN_ENABLED" and ns.ProfMats and ns.ProfMats.RefreshIfShown then
-      ns.ProfMats.RefreshIfShown(shown == true)
-    end
-    if event == "GET_ITEM_INFO_RECEIVED" or event == "PLAYER_REGEN_ENABLED" or event == "BAG_UPDATE_DELAYED" then
-      UI.QueueItemRepaint()
-    end
+    UI.OnItemEvent(event, shown == true)
   end)
   panel:SetScript("OnSizeChanged", function()
     if widgets.layoutBusy or not shown then return end
@@ -796,6 +791,19 @@ end
 
 -- One trailing repaint for a burst of GET_ITEM_INFO_RECEIVED. Paint only
 -- asks the client about rows that are on screen.
+-- Combat end reloads mats only when a mats toggle is still on. The saved
+-- db is required: a missing db would look like both toggles are on.
+function UI.OnItemEvent(event, isShown)
+  if isShown == nil then isShown = shown == true end
+  if event == "PLAYER_REGEN_ENABLED" and ns.ProfMats and ns.ProfMats.RefreshIfShown then
+    local db = ns.Prof_EnsureDB and ns.Prof_EnsureDB()
+    ns.ProfMats.RefreshIfShown(isShown == true, db)
+  end
+  if event == "GET_ITEM_INFO_RECEIVED" or event == "PLAYER_REGEN_ENABLED" or event == "BAG_UPDATE_DELAYED" then
+    UI.QueueItemRepaint()
+  end
+end
+
 function UI.PanelVisible()
   if not shown then return false end
   if panel and type(panel.IsVisible) == "function" then

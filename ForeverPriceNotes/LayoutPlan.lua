@@ -239,7 +239,7 @@ function ns.Layout_FixedTabs(winW, tabs, active, moreW)
   if active then
     for i, t in ipairs(tabs) do if t.view == active then try(i) end end
   end
-  for _, want in ipairs({ "Tier", "GearPlan" }) do
+  for _, want in ipairs({ "PvP", "Tier", "GearPlan" }) do
     for i, t in ipairs(tabs) do if t.view == want then try(i) end end
   end
   for i = 1, #tabs do try(i) end

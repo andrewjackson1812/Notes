@@ -15,6 +15,7 @@ M.NOT_KNOWN = "Mats: not known yet"
 local loaded, loadErr, retryArmed
 local liveByName = {}
 local lastScanAt = 0
+local trailPending = false
 M.SCAN_GAP = 0.25
 M.COMBAT_WAIT = "Mats load after combat"
 
@@ -135,6 +136,7 @@ function M.Reset()
   loaded, loadErr, retryArmed = nil, nil, false
   liveByName = {}
   lastScanAt = 0
+  trailPending = false
 end
 
 -- "itemID:count,itemID:count" -> { {id=, count=}, ... }. Broken pairs are skipped.
@@ -174,6 +176,55 @@ end
 function M.ClearLive()
   liveByName = {}
   lastScanAt = 0
+  trailPending = false
+end
+
+-- Skill line ids from ProfDB. Used when the client names a tier ("Classic Tailoring")
+-- instead of the profession. parentProfessionName is preferred over professionName.
+M.SKILL_IDS = {
+  [171] = "alchemy", [164] = "blacksmithing", [333] = "enchanting", [202] = "engineering",
+  [182] = "herbalism", [165] = "leatherworking", [186] = "mining", [393] = "skinning",
+  [197] = "tailoring", [185] = "cooking", [129] = "firstaid", [356] = "fishing",
+}
+
+function M.ProfIdForSkill(skill)
+  skill = tonumber(skill)
+  if not skill then return nil end
+  if ns.Prof_Professions then
+    local profs = ns.Prof_Professions()
+    if type(profs) == "table" then
+      for i = 1, #profs do
+        local row = profs[i]
+        if type(row) == "table" and tonumber(row.skill) == skill and type(row.id) == "string" then
+          return row.id
+        end
+      end
+    end
+  end
+  return M.SKILL_IDS[skill]
+end
+
+-- "Classic Tailoring" and "Tailoring" both become "tailoring". "First Aid" becomes "firstaid".
+function M.NormalizeProfName(name)
+  name = M.Plain(name)
+  if type(name) ~= "string" or name == "" then return nil end
+  local key = name:lower():gsub("%s+", "")
+  if key:sub(1, 7) == "classic" and #key > 7 then
+    key = key:sub(8)
+  end
+  if key == "" then return nil end
+  return key
+end
+
+-- Skill line id first, then the parent profession, then the tier name.
+function M.ProfKeyFromInfo(info)
+  if type(info) ~= "table" then return nil end
+  local skill = tonumber(M.Plain(info.professionID) or M.Plain(info.profession) or M.Plain(info.skillLine))
+  local bySkill = M.ProfIdForSkill(skill)
+  if bySkill then return bySkill end
+  local parent = M.NormalizeProfName(info.parentProfessionName)
+  if parent then return parent end
+  return M.NormalizeProfName(info.professionName)
 end
 
 -- Profession plus recipe name, so two professions that share a name do not clash.
@@ -294,34 +345,59 @@ function M.CaptureRecipe(api, recipeID)
   local prof
   if type(api.GetProfessionInfoByRecipeID) == "function" then
     local okP, pinfo = pcall(api.GetProfessionInfoByRecipeID, recipeID)
-    if okP and type(pinfo) == "table" then
-      prof = M.Plain(pinfo.professionName) or M.Plain(pinfo.parentProfessionName)
-    end
+    if okP then prof = M.ProfKeyFromInfo(pinfo) end
   end
   if type(prof) ~= "string" and type(api.GetBaseProfessionInfo) == "function" then
     local okP, pinfo = pcall(api.GetBaseProfessionInfo)
-    if okP and type(pinfo) == "table" then
-      prof = M.Plain(pinfo.professionName) or M.Plain(pinfo.parentProfessionName)
-    end
+    if okP then prof = M.ProfKeyFromInfo(pinfo) end
   end
   liveByName[M.LiveKey(prof, name)] = mats
   return true
 end
 
--- Read the open profession window. Skipped in combat. Throttled to SCAN_GAP
--- so a burst of tradeskill events scans once. Does not call CalcCache;
--- that addon already listens to the same events. Returns how many recipes
--- gained a live reagent list (0 when the throttle skips).
-function M.ScanLive()
+function M.TrailPending()
+  return trailPending == true
+end
+
+-- One trailing scan after a throttled call. A second skip does not schedule another.
+function M.ArmScanTrail(wait)
+  if trailPending then return false end
+  trailPending = true
+  local function fire()
+    if not trailPending then return end
+    trailPending = false
+    if inCombat() then return end
+    M.ScanLive(true)
+  end
+  local delay = tonumber(wait) or M.SCAN_GAP
+  if delay < 0 then delay = 0 end
+  if type(C_Timer) == "table" and type(C_Timer.After) == "function" then
+    local ok = pcall(C_Timer.After, delay, fire)
+    if ok then return true end
+  end
+  trailPending = false
+  return false
+end
+
+-- Read the open profession window. Skipped in combat. Throttled to SCAN_GAP,
+-- with one trailing scan so a list update that arrives during the gap is not
+-- dropped. Does not call CalcCache. force skips the gap (the trailing timer).
+-- Returns how many recipes gained a live reagent list (0 when the throttle skips).
+function M.ScanLive(force)
   if inCombat() then return 0 end
   local now = 0
   if type(GetTime) == "function" then
     local okT, t = pcall(GetTime)
     if okT and tonumber(t) then now = tonumber(t) end
   end
-  if now > 0 then
-    local allow = M.ShouldRepaintItems(now, lastScanAt, M.SCAN_GAP)
-    if not allow then return 0 end
+  if not force and now > 0 then
+    local allow, _, wait = M.ShouldRepaintItems(now, lastScanAt, M.SCAN_GAP)
+    if not allow then
+      M.ArmScanTrail(wait)
+      return 0
+    end
+    lastScanAt = now
+  elseif now > 0 then
     lastScanAt = now
   end
   local api = rawget(_G, "C_TradeSkillUI")
@@ -507,6 +583,44 @@ end
 
 function M.WantsData(db)
   return M.ShowMats(db) or M.ShowMatsTip(db)
+end
+
+-- Turning mats on while the tab is already open. "loaded" means Load and
+-- ScanLive ran. "combat" means they were refused until combat ends. "off"
+-- and "closed" do nothing.
+function M.RefreshIfShown(shown, db)
+  if shown ~= true then return "closed" end
+  if not M.WantsData(db) then return "off" end
+  if inCombat() then
+    M.Load()
+    return "combat"
+  end
+  M.Load()
+  M.ScanLive()
+  return "loaded"
+end
+
+-- Trade-skill events scan even when Notes is closed. Combat and both toggles
+-- off do not. Other events do not.
+function M.ShouldScanEvent(event, wants, combat)
+  if combat then return false end
+  if wants == false then return false end
+  return event == "TRADE_SKILL_SHOW" or event == "TRADE_SKILL_LIST_UPDATE"
+    or event == "TRADE_SKILL_DATA_SOURCE_CHANGED"
+end
+
+-- Right-click on a mat line. Left-clicks stay on the line (the tooltip).
+function M.ForwardRightClick(button, click)
+  if button ~= "RightButton" or type(click) ~= "function" then return false end
+  click("RightButton")
+  return true
+end
+
+function M.RecipeClickHint(hasItem)
+  if hasItem then
+    return "Right-click: Mark confirmed / Not here (hide) / Reset / share"
+  end
+  return "Right-click: Mark confirmed / Not here (hide) / Reset"
 end
 
 function M.MatsLine(mats, nameFn)

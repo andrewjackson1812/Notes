@@ -378,7 +378,12 @@ check("ui mark menu first", uiSrc:find("if self.fpnKey then", 1, true) ~= nil
   and uiSrc:find("UI.ShowRowMenu(self, self.fpnKey)", 1, true) ~= nil)
 check("ui scroll step", uiSrc:find("widgets.listSlider.scrollStep = 1", 1, true) ~= nil)
 check("ui mat offset", uiSrc:find("M.MatTextLeft(iconShown)", 1, true) ~= nil)
-check("ui tooltip hint", uiSrc:find("Right-click: Mark confirmed / Not here (hide) / Reset / share", 1, true) ~= nil)
+check("ui tooltip hint", uiSrc:find("RecipeClickHint(b.fpnItem)", 1, true) ~= nil)
+check("ui mat right click", uiSrc:find("ForwardRightClick", 1, true) ~= nil)
+local coreFile = io.open(root .. "/ForeverPriceNotes/Core.lua", "r")
+local coreBody = coreFile:read("*a")
+coreFile:close()
+check("slash refreshes mats", coreBody:find("RefreshIfShown", 1, true) ~= nil)
 check("ui visible fill", uiSrc:find("UI.FillMats(b, e.mats, showMats and e.open)", 1, true) ~= nil)
 local core = io.open(root .. "/ForeverPriceNotes/Core.lua", "r")
 local coreSrc = core:read("*a")
@@ -403,6 +408,99 @@ for i = 1, #sizes do
   end
   check(w .. "x" .. h .. " mats line", sawDetail and sawChevron and not sawTooltip)
 end
+
+-- Turning mats on while the tab is open loads and scans, except in combat.
+local keptReagents = ForeverPriceNotes_ProfDBReagents
+M.Reset()
+_G.ForeverPriceNotes_ProfDBReagents = nil
+local refreshLoads = 0
+_G.C_AddOns = {
+  LoadAddOn = function()
+    refreshLoads = refreshLoads + 1
+    _G.ForeverPriceNotes_ProfDBReagents = keptReagents
+    return true
+  end,
+}
+_G.LoadAddOn = _G.C_AddOns.LoadAddOn
+_G.InCombatLockdown = function() return false end
+local onDb = { profShowMats = true, profMatsTip = false }
+local offDb = { profShowMats = false, profMatsTip = false }
+check("refresh while closed", M.RefreshIfShown(false, onDb) == "closed" and refreshLoads == 0)
+check("refresh while off", M.RefreshIfShown(true, offDb) == "off" and refreshLoads == 0)
+_G.InCombatLockdown = function() return true end
+check("refresh in combat", M.RefreshIfShown(true, onDb) == "combat" and refreshLoads == 0)
+check("combat error armed", (M.LoadError() or ""):find("out of combat", 1, true) ~= nil)
+_G.InCombatLockdown = function() return false end
+check("refresh while shown", M.RefreshIfShown(true, onDb) == "loaded" and refreshLoads == 1)
+_G.ForeverPriceNotes_ProfDBReagents = keptReagents
+
+-- A tier name must not hide a live recipe. Parent name, skill id, then "Classic " prefix.
+M.ClearLive()
+local tierApi = {
+  GetRecipeInfo = function() return { name = "Tiered Bolt" } end,
+  GetRecipeSchematic = function()
+    return { reagentSlotSchematics = { { required = true, quantityRequired = 2, reagents = { { itemID = 2996, name = "Bolt of Linen" } } } } }
+  end,
+  GetProfessionInfoByRecipeID = function()
+    return { professionName = "Classic Tailoring", parentProfessionName = "Tailoring" }
+  end,
+}
+check("capture parent name", M.CaptureRecipe(tierApi, 9) == true)
+local tierMats, tierSrc = M.Resolve("tailoring", 99999, "Tiered Bolt", nil)
+check("parent name is the key", tierSrc == "live" and tierMats and tierMats[1].count == 2)
+M.ClearLive()
+tierApi.GetProfessionInfoByRecipeID = function()
+  return { professionName = "Classic Tailoring", professionID = 197 }
+end
+check("capture skill id", M.CaptureRecipe(tierApi, 9) == true)
+tierMats, tierSrc = M.Resolve("tailoring", 99999, "Tiered Bolt", nil)
+check("skill id is the key", tierSrc == "live" and tierMats and tierMats[1].id == 2996)
+M.ClearLive()
+tierApi.GetProfessionInfoByRecipeID = function()
+  return { professionName = "Classic Tailoring" }
+end
+check("capture classic prefix", M.CaptureRecipe(tierApi, 9) == true)
+tierMats, tierSrc = M.Resolve("tailoring", 99999, "Tiered Bolt", nil)
+check("classic prefix stripped", tierSrc == "live")
+check("list update scans while closed", M.ShouldScanEvent("TRADE_SKILL_LIST_UPDATE", true, false) == true)
+check("show scans while closed", M.ShouldScanEvent("TRADE_SKILL_SHOW", true, false) == true)
+check("no scan in combat", M.ShouldScanEvent("TRADE_SKILL_LIST_UPDATE", true, true) == false)
+check("no scan when off", M.ShouldScanEvent("TRADE_SKILL_SHOW", false, false) == false)
+
+-- A throttled scan keeps one trailing run after the gap.
+M.ClearLive()
+local scanNow, scanCalls = 40, 0
+local trails = {}
+_G.GetTime = function() return scanNow end
+_G.C_Timer = { After = function(delay, fn) trails[#trails + 1] = { delay = delay, fn = fn } end }
+_G.C_TradeSkillUI = {
+  GetAllRecipeIDs = function() scanCalls = scanCalls + 1; return { 3 } end,
+  GetRecipeInfo = function() return { name = "Timed Bolt" } end,
+  GetRecipeSchematic = function()
+    return { reagentSlotSchematics = { { required = true, quantityRequired = 1, reagents = { { itemID = 1, name = "X" } } } } }
+  end,
+  GetBaseProfessionInfo = function() return { professionName = "Alchemy" } end,
+}
+check("leading scan", M.ScanLive() == 1 and scanCalls == 1)
+scanNow = 40.05
+check("gap skips", M.ScanLive() == 0 and scanCalls == 1 and M.TrailPending() == true)
+M.ScanLive()
+check("one trailing scan", #trails == 1)
+scanNow = 40.05 + (trails[1].delay or 0)
+trails[1].fn()
+check("trail ran", scanCalls == 2 and M.TrailPending() == false)
+local trailed = M.Resolve("alchemy", 99999, "Timed Bolt", nil)
+check("trail stored reagents", trailed and trailed[1].count == 1)
+_G.GetTime = nil
+_G.C_Timer = nil
+
+local forwarded
+check("mat line right click", M.ForwardRightClick("RightButton", function(button) forwarded = button end) == true and forwarded == "RightButton")
+check("mat line left click", M.ForwardRightClick("LeftButton", function() forwarded = "left" end) == false and forwarded == "RightButton")
+local withItem = M.RecipeClickHint(2996)
+local noItem = M.RecipeClickHint(nil)
+check("share hint with item", withItem:find("/ share", 1, true) ~= nil and withItem:find("Mark confirmed", 1, true) ~= nil)
+check("no share hint without item", noItem:find("/ share", 1, true) == nil and noItem:find("Mark confirmed", 1, true) ~= nil)
 
 io.write("passed " .. passed .. " failed " .. failed .. "\n")
 if failed > 0 then os.exit(1) end

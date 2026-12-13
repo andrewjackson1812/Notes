@@ -515,6 +515,9 @@ local function BuildPanel()
   widgets.listRows = {}
   widgets.itemEv = CreateFrame("Frame", nil, panel)
   widgets.itemEv:SetScript("OnEvent", function(_, event)
+    if event == "PLAYER_REGEN_ENABLED" and ns.ProfMats and ns.ProfMats.RefreshIfShown then
+      ns.ProfMats.RefreshIfShown(shown == true)
+    end
     if event == "GET_ITEM_INFO_RECEIVED" or event == "PLAYER_REGEN_ENABLED" or event == "BAG_UPDATE_DELAYED" then
       UI.QueueItemRepaint()
     end
@@ -773,6 +776,17 @@ function UI.FillMats(row, mats, open)
       end)
       line:SetScript("OnLeave", function()
         if GameTooltip then GameTooltip:Hide() end
+      end)
+      line:SetScript("OnMouseUp", function(self, button)
+        local row = self.GetParent and self:GetParent()
+        if ns.ProfMats and ns.ProfMats.ForwardRightClick then
+          ns.ProfMats.ForwardRightClick(button, function(which)
+            if row and row.Click then row:Click(which)
+            elseif row and row.GetScript and row:GetScript("OnClick") then
+              row:GetScript("OnClick")(row, which)
+            end
+          end)
+        end
       end)
     end
     line:Show()
@@ -1082,7 +1096,8 @@ function UI.Paint()
         if e.payload.src then
           tip = tip .. "\nSources: " .. e.payload.src
         end
-        tip = tip .. "\nRight-click: Mark confirmed / Not here (hide) / Reset / share"
+        local hint = ns.ProfMats and ns.ProfMats.RecipeClickHint and ns.ProfMats.RecipeClickHint(b.fpnItem)
+        tip = tip .. "\n" .. (hint or "Right-click: Mark confirmed / Not here (hide) / Reset")
       elseif e.kind == "spec" then
         if e.payload.ok ~= 1 then
           tag = "Unconfirmed"
@@ -1290,6 +1305,38 @@ function ns.Prof_IsShown()
   return shown == true
 end
 
+-- One combat-end retry for the reagent load. Used when the tab opens in
+-- combat and when mats are turned on during combat.
+function UI.ArmMatsRetry()
+  if not ns.ProfMats or not ns.ProfMats.ArmCombatRetry then return false end
+  return ns.ProfMats.ArmCombatRetry(function(event, fn)
+    if type(CreateFrame) ~= "function" then return false end
+    if not widgets.retryEv then
+      widgets.retryEv = CreateFrame("Frame")
+      widgets.retryEv:SetScript("OnEvent", function(_, ev)
+        if ev ~= "PLAYER_REGEN_ENABLED" then return end
+        if widgets.retryEv.UnregisterEvent then widgets.retryEv:UnregisterEvent("PLAYER_REGEN_ENABLED") end
+        local fire = widgets.retryFire
+        widgets.retryFire = nil
+        if fire then fire() end
+      end)
+    end
+    widgets.retryFire = fn
+    if widgets.retryEv.RegisterEvent then widgets.retryEv:RegisterEvent(event) end
+    return true
+  end, function()
+    local win = api and api.win
+    local open = win and win.IsShown and win:IsShown() and true or false
+    ns.ProfMats.RunRetry({ shown = ns.Prof_IsShown() == true, windowOpen = open }, function()
+      if ns.ProfMats.Load then ns.ProfMats.Load() end
+      if ns.Prof_Load then ns.Prof_Load() end
+      if ns.ProfMats.ScanLive then ns.ProfMats.ScanLive() end
+    end, function()
+      if UI.Paint then UI.Paint() end
+    end)
+  end)
+end
+
 function ns.Prof_SetShown(want)
   want = want == true
   if want == shown then
@@ -1317,33 +1364,7 @@ function ns.Prof_SetShown(want)
     if ns.Prof_LoadSources then
       ns.Prof_LoadSources()
     end
-    if ns.ProfMats and ns.ProfMats.ArmCombatRetry then
-      ns.ProfMats.ArmCombatRetry(function(event, fn)
-        if type(CreateFrame) ~= "function" then return false end
-        if not widgets.retryEv then
-          widgets.retryEv = CreateFrame("Frame")
-          widgets.retryEv:SetScript("OnEvent", function(_, ev)
-            if ev ~= "PLAYER_REGEN_ENABLED" then return end
-            if widgets.retryEv.UnregisterEvent then widgets.retryEv:UnregisterEvent("PLAYER_REGEN_ENABLED") end
-            local fire = widgets.retryFire
-            widgets.retryFire = nil
-            if fire then fire() end
-          end)
-        end
-        widgets.retryFire = fn
-        if widgets.retryEv.RegisterEvent then widgets.retryEv:RegisterEvent(event) end
-        return true
-      end, function()
-        local win = api and api.win
-        local open = win and win.IsShown and win:IsShown() and true or false
-        ns.ProfMats.RunRetry({ shown = ns.Prof_IsShown() == true, windowOpen = open }, function()
-          if ns.ProfMats.Load then ns.ProfMats.Load() end
-          if ns.Prof_Load then ns.Prof_Load() end
-        end, function()
-          if UI.Paint then UI.Paint() end
-        end)
-      end)
-    end
+    UI.ArmMatsRetry()
     BuildPanel()
     if panel then
       panel:Show()

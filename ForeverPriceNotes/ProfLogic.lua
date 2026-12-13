@@ -554,16 +554,14 @@ function ns.Prof_BindLearnedEvents()
   evFrame:RegisterEvent("TRADE_SKILL_LIST_UPDATE")
   evFrame:SetScript("OnEvent", function(_, event)
     ns.Prof_ScanLearned()
-    -- Repaint and rescan only while the Professions tab is actually on screen.
-    -- TRADE_SKILL_SHOW still records reagents once, so opening the profession
-    -- window fills held rows even if the tab is closed.
+    -- Scan while the profession window is open, even if Notes is closed.
+    -- Paint only while the Professions tab is on screen.
     local visible = ns.ProfUI and ns.ProfUI.PanelVisible and ns.ProfUI.PanelVisible()
-    local show = event == "TRADE_SKILL_SHOW"
-    if not visible and not show then return end
     local db = ns.Prof_EnsureDB and ns.Prof_EnsureDB()
     local want = not ns.ProfMats or not ns.ProfMats.WantsData or ns.ProfMats.WantsData(db)
-    if want and (visible or show) and ns.ProfMats and ns.ProfMats.ScanLive then
-      ns.ProfMats.ScanLive()
+    local combat = ns.IsInCombat and ns.IsInCombat()
+    if ns.ProfMats and ns.ProfMats.ShouldScanEvent and ns.ProfMats.ShouldScanEvent(event, want, combat) then
+      if ns.ProfMats.ScanLive then ns.ProfMats.ScanLive() end
     end
     if visible and ns.ProfUI and ns.ProfUI.Paint then
       ns.ProfUI.Paint()

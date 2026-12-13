@@ -4252,6 +4252,12 @@ local function slash(msg)
       else
         say("Use /pnotes profs mats on|off or /pnotes profs matstip on|off")
       end
+      if which and ns.ProfMats and ns.ProfMats.RefreshIfShown then
+        local mode = ns.ProfMats.RefreshIfShown(ns.Prof_IsShown and ns.Prof_IsShown() or false, db)
+        if mode == "combat" and ns.ProfUI and ns.ProfUI.ArmMatsRetry then
+          ns.ProfUI.ArmMatsRetry()
+        end
+      end
       if ns.Prof_IsShown and ns.Prof_IsShown() and ns.ProfUI and ns.ProfUI.Paint then
         ns.ProfUI.Paint()
       end

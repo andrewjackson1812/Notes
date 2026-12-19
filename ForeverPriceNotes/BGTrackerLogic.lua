@@ -1,0 +1,319 @@
+-- Notes 0.18.0: daily BG Tracker. Pure logic (no frames), shared by
+-- BGTracker.lua and the tests in tests/bg_tracker/.
+-- Counts, per ranked battleground and per day, BG wins and Rank Points.
+-- Alterac Valley is never shown and never counted (Tim, 19 Dec 2026: "i dont care
+-- about av since there is no rank").
+-- Client behavior that the Forever UI source does not settle (when Rank Points are
+-- credited, which events fire, whether a reload repeats PVP_MATCH_COMPLETE) is
+-- handled defensively here and recorded by the read-only /pnotes bglog probe (lesson 0).
+local _, ns = ...
+ns = ns or {}
+local B = {}
+ns.BGTrackerLogic = B
+
+B.SCHEMA = 1
+B.RANK_FACTION_ID = 2800 -- Forever Camelot PVPRankFrame.lua: PVP_RANK_POINTS_FACTION_ID
+B.LOG_MAX = 300
+B.LOG_VERSION = 1
+B.PENDING_SECONDS = 15 * 60 -- a BG left this long ago no longer receives Rank Points
+B.ENTRY_GRACE = 120        -- seconds after entering a BG that the entry baseline may still move
+
+-- Forever Map.csv (InstanceType 3) ids and Forever UiMap 1.60.1 type-6 ids.
+B.KNOWN = {
+  wsg = { label = "WSG", name = "Warsong Gulch", map = 489, ui = 1460, order = 1 },
+  ab  = { label = "AB",  name = "Arathi Basin",  map = 529, ui = 1461, order = 2 },
+  di  = { label = "DI",  name = "Darkspear Islands", map = 2997, ui = 2524, order = 3 },
+}
+B.ORDER = { "wsg", "ab", "di" }
+B.AV = { name = "Alterac Valley", map = 30, ui = 1459 }
+
+-- ---------------------------------------------------------------- secret-safe reads
+function B.IsSecret(v)
+  local f = rawget(_G, "issecretvalue")
+  if type(f) ~= "function" then return false end
+  local ok, r = pcall(f, v)
+  if not ok then return true end
+  return r == true
+end
+
+-- Returns the value only when it is not secret; otherwise nil.
+function B.Plain(v)
+  if B.IsSecret(v) then return nil end
+  return v
+end
+
+local function plainNumber(v)
+  v = B.Plain(v)
+  if type(v) ~= "number" or v ~= v then return nil end
+  return v
+end
+B.PlainNumber = plainNumber
+
+local function plainString(v)
+  v = B.Plain(v)
+  if type(v) ~= "string" then return nil end
+  return v
+end
+
+local function plainBool(v)
+  v = B.Plain(v)
+  if type(v) ~= "boolean" then return nil end
+  return v
+end
+
+-- Calls fn(...) under pcall; every return is dropped when secret.
+local function callPlain(fn, ...)
+  if type(fn) ~= "function" then return nil end
+  local r = { pcall(fn, ...) }
+  if not r[1] then return nil end
+  return B.Plain(r[2]), B.Plain(r[3]), B.Plain(r[4]), B.Plain(r[5]), B.Plain(r[6]), B.Plain(r[7]), B.Plain(r[8])
+end
+B.CallPlain = callPlain
+
+-- ---------------------------------------------------------------- which BG
+local function lower(s)
+  s = plainString(s)
+  if not s then return nil end
+  return s:lower()
+end
+
+-- info: { map = instanceID, name = instance name, ui = uiMapID, instanceType = string, isBG = bool }
+-- Returns key, label, kind where kind is "ranked", "av", "other" or "none".
+function B.Identify(info)
+  if type(info) ~= "table" then return nil, nil, "none" end
+  local map = plainNumber(info.map)
+  local ui = plainNumber(info.ui)
+  local name = lower(info.name)
+  if map == B.AV.map or ui == B.AV.ui or name == B.AV.name:lower() then return "av", nil, "av" end
+  for _, key in ipairs(B.ORDER) do
+    local k = B.KNOWN[key]
+    if map == k.map or ui == k.ui or name == k.name:lower() then return key, k.label, "ranked" end
+  end
+  local itype = lower(info.instanceType)
+  local isBG = plainBool(info.isBG)
+  local inBG = (itype == "pvp") or (isBG == true)
+  if not inBG then return nil, nil, "none" end
+  local shown = plainString(info.name)
+  if shown and shown:match("%S") then
+    shown = shown:gsub("^%s+", ""):gsub("%s+$", "")
+    return "bg:" .. shown:lower(), shown, "other"
+  end
+  -- A battleground whose name cannot be read: never show a raw number.
+  return "bg:unknown", "Other BG", "other"
+end
+
+function B.LabelFor(key, saved)
+  if B.KNOWN[key] then return B.KNOWN[key].label end
+  if type(saved) == "table" and type(saved.label) == "string" and saved.label ~= "" then return saved.label end
+  if type(key) == "string" and key:sub(1, 3) == "bg:" then
+    local n = key:sub(4)
+    if n == "unknown" then return "Other BG" end
+    return (n:gsub("(%a)([%w']*)", function(a, b) return a:upper() .. b end))
+  end
+  return "Other BG"
+end
+
+-- ---------------------------------------------------------------- saved state
+local function num(v, d)
+  v = tonumber(v)
+  if not v or v ~= v or v < 0 then return d end
+  return math.floor(v)
+end
+
+function B.Normalize(db)
+  if type(db) ~= "table" then return nil end
+  local t = db.bgTracker
+  if type(t) ~= "table" then t = {} end
+  t.ver = B.SCHEMA
+  if t.shown == nil then t.shown = true end
+  t.shown = t.shown == true
+  t.locked = t.locked == true
+  if type(t.pos) == "table" then
+    local p = t.pos
+    if type(p[1]) ~= "string" or type(tonumber(p[3])) ~= "number" or type(tonumber(p[4])) ~= "number" then t.pos = nil end
+  else
+    t.pos = nil
+  end
+  if type(t.day) ~= "string" then t.day = nil end
+  local rows = {}
+  if type(t.rows) == "table" then
+    for key, r in pairs(t.rows) do
+      if type(key) == "string" and key ~= "av" and type(r) == "table" then
+        rows[key] = { wins = num(r.wins, 0), rp = num(r.rp, 0),
+          label = (type(r.label) == "string" and not B.KNOWN[key]) and r.label or nil }
+      end
+    end
+  end
+  t.rows = rows
+  if type(t.lastBG) ~= "string" or t.lastBG == "av" then t.lastBG, t.lastBGLabel, t.leftAt = nil, nil, nil end
+  if type(t.visitKey) ~= "string" then t.visitKey = nil end
+  t.leftAt = tonumber(t.leftAt)
+  t.baseline = tonumber(t.baseline)
+  t.counted = t.counted == true
+  t.inBG = t.inBG == true
+  db.bgTracker = t
+  return t
+end
+
+-- ---------------------------------------------------------------- daily reset
+-- Day key: the server time at which the next daily reset happens (stable through the day,
+-- changes at the reset). Falls back to the local date when the API is missing.
+function B.DayKey(serverNow, secondsUntilReset, localDate)
+  serverNow = tonumber(serverNow)
+  secondsUntilReset = tonumber(secondsUntilReset)
+  if serverNow and secondsUntilReset and secondsUntilReset >= 0 then
+    return "r" .. tostring(math.floor(serverNow + secondsUntilReset + 0.5)), secondsUntilReset
+  end
+  if type(localDate) == "string" and localDate ~= "" then return "d" .. localDate, nil end
+  return nil, nil
+end
+
+local function sameDay(old, new)
+  if old == new then return true end
+  if type(old) ~= "string" or type(new) ~= "string" then return false end
+  -- Small clock drift: two reset epochs within 5 minutes are the same day.
+  local a, b = tonumber(old:match("^r(%d+)$")), tonumber(new:match("^r(%d+)$"))
+  if a and b and math.abs(a - b) <= 300 then return true end
+  return false
+end
+B.SameDay = sameDay
+
+-- Returns true when the day rolled over (rows cleared).
+function B.RollDay(t, dayKey)
+  if not t or not dayKey then return false end
+  if t.day == nil then t.day = dayKey; return false end
+  if sameDay(t.day, dayKey) then
+    if t.day ~= dayKey and dayKey:sub(1, 1) == "r" then t.day = dayKey end
+    return false
+  end
+  -- Switching between the reset-based key and the date fallback is not a new day by itself.
+  if t.day:sub(1, 1) ~= dayKey:sub(1, 1) then t.day = dayKey; return false end
+  t.rows = {}
+  t.day = dayKey
+  return true
+end
+
+function B.ResetToday(t)
+  if t then t.rows = {} end
+end
+
+-- ---------------------------------------------------------------- rows
+local function row(t, key, label)
+  local r = t.rows[key]
+  if not r then
+    r = { wins = 0, rp = 0 }
+    t.rows[key] = r
+  end
+  if label and not B.KNOWN[key] then r.label = label end
+  return r
+end
+
+function B.AddWin(t, key, label)
+  if not t or not key or key == "av" then return false end
+  local r = row(t, key, label)
+  r.wins = r.wins + 1
+  return true
+end
+
+function B.AddRP(t, key, label, amount)
+  amount = tonumber(amount)
+  if not t or not key or key == "av" or not amount or amount <= 0 then return false end
+  local r = row(t, key, label)
+  r.rp = r.rp + math.floor(amount)
+  return true
+end
+
+-- Ordered display rows: WSG, AB, DI, then any other BG seen today (by label).
+function B.DisplayRows(t)
+  local out = {}
+  local rows = (t and type(t.rows) == "table") and t.rows or {}
+  local tw, tr = 0, 0
+  for _, key in ipairs(B.ORDER) do
+    local r = rows[key] or { wins = 0, rp = 0 }
+    out[#out + 1] = { key = key, text = B.RowText(B.KNOWN[key].label, r.wins, r.rp) }
+    tw, tr = tw + (r.wins or 0), tr + (r.rp or 0)
+  end
+  local extra = {}
+  for key, r in pairs(rows) do
+    if not B.KNOWN[key] and key ~= "av" and type(r) == "table" then
+      extra[#extra + 1] = { key = key, label = B.LabelFor(key, r), wins = r.wins or 0, rp = r.rp or 0 }
+    end
+  end
+  table.sort(extra, function(a, b) if a.label == b.label then return a.key < b.key end return a.label < b.label end)
+  for _, e in ipairs(extra) do
+    out[#out + 1] = { key = e.key, text = B.RowText(e.label, e.wins, e.rp) }
+    tw, tr = tw + e.wins, tr + e.rp
+  end
+  return out, B.RowText("Total", tw, tr), tw, tr
+end
+
+function B.RowText(label, wins, rp)
+  return string.format("%s: %d, %d Rank", tostring(label), math.floor(tonumber(wins) or 0), math.floor(tonumber(rp) or 0))
+end
+
+-- ---------------------------------------------------------------- match result
+-- winner and myFaction are faction indexes. Forever Camelot PVPMatchResults.lua:
+-- winner equal to the player's faction index is a win; a winner that is neither side is a draw.
+function B.IsWin(winner, myFaction)
+  winner, myFaction = plainNumber(winner), plainNumber(myFaction)
+  if winner == nil or myFaction == nil then return nil end
+  return winner == myFaction
+end
+
+-- ---------------------------------------------------------------- rank points
+-- Season total for faction 2800 = points before the current rank + points inside it.
+function B.SeasonTotal(info, totalForLevel)
+  if type(info) ~= "table" or B.IsSecret(info) then return nil end
+  local level = plainNumber(info.renownLevel)
+  local earned = plainNumber(info.renownReputationEarned)
+  if not level or not earned then return nil end
+  local before = 0
+  if level > 0 then
+    before = plainNumber(callPlain(totalForLevel, B.RANK_FACTION_ID, level))
+    if not before then return nil end
+  end
+  return before + earned, level, earned
+end
+
+-- ---------------------------------------------------------------- diagnostic log
+function B.LogDB(db)
+  if type(db) ~= "table" then return nil end
+  local l = db.bglog
+  if type(l) ~= "table" or l.ver ~= B.LOG_VERSION then
+    l = { ver = B.LOG_VERSION, on = false, seq = 0, max = B.LOG_MAX, log = {} }
+    db.bglog = l
+  end
+  if type(l.log) ~= "table" then l.log = {} end
+  l.seq = tonumber(l.seq) or 0
+  l.on = l.on == true
+  return l
+end
+
+function B.LogValue(v)
+  if B.IsSecret(v) then return "SECRET" end
+  local ty = type(v)
+  if ty == "boolean" then return v and "T" or "F" end
+  if ty == "nil" then return "-" end
+  if ty == "number" then
+    if v == math.floor(v) then return tostring(v) end
+    return string.format("%.2f", v)
+  end
+  if ty == "string" then
+    local s = v:gsub("[%c|]", "?")
+    if #s > 60 then s = s:sub(1, 60) .. "~" end
+    return s
+  end
+  if ty == "table" then return "table" end
+  return ty
+end
+
+function B.LogAdd(l, stamp, tag, text)
+  if not l or not l.on then return end
+  local max = tonumber(l.max) or B.LOG_MAX
+  l.seq = (tonumber(l.seq) or 0) + 1
+  local line = string.format("%d %s %s %s", l.seq, tostring(stamp or ""), tostring(tag or ""), tostring(text or ""))
+  l.log[#l.log + 1] = line
+  while #l.log > max do table.remove(l.log, 1) end
+end
+
+return B

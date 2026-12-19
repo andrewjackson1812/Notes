@@ -4161,6 +4161,8 @@ local function help()
   say("/pnotes itemlog [on|off|clear] - items asked with !item that had no source (on/off: keep who asked)")
   say("/pnotes kills [list] | on | off | mini [on|off] | add [name] [goal] | resetpos - kill tracker")
   say("/pnotes killlog on|off|clear - kill-detection diagnostic log (no note text)")
+  say("/pnotes bgtracker [on|off|lock|unlock|reset] - daily BG Tracker (wins and Rank Points per BG; reset clears today)")
+  say("/pnotes bglog on|off|clear - BG and Rank Points diagnostic log")
   say("/pnotes gold [on|off|reset] - gold tracker (session coin, vendor and AH value, gold per hour)")
   say("/pnotes sessions - saved gold sessions (also Shift+click the minimap button)")
   say("/pnotes goldlog on|off|clear - gold-tracker diagnostic log (loot and money lines only)")
@@ -4263,6 +4265,11 @@ local function slash(msg)
     end
   elseif cmd == "kills" or cmd == "kill" then
     if ns.Kill_Slash then ns.Kill_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
+  elseif cmd == "bgtracker" or cmd == "bg" then
+    -- 0.18.0: daily BG Tracker (BGTracker.lua).
+    if ns.BGTracker_Slash then ns.BGTracker_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
+  elseif cmd == "bglog" then
+    if ns.BGLog_Slash then ns.BGLog_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
   elseif cmd == "killlog" then
     if ns.KillLog_Slash then ns.KillLog_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
   elseif cmd == "gold" then
@@ -4577,6 +4584,13 @@ frame:SetScript("OnEvent", function(self, event, ...)
       say = say,
     })
     if not okT then say("Waypoint arrow failed to start: " .. tostring(errT)) end
+  end
+  if ns.BGTracker_Init then
+    local okB, errB = pcall(ns.BGTracker_Init, {
+      getDB = function() return db end,
+      say = say,
+    })
+    if not okB then say("BG Tracker failed to start: " .. tostring(errB)) end
   end
   if ns.ChatCopy_Init then
     ns.ChatCopy_Init({

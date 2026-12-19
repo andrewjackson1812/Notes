@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.18.0 (19 Dec 2026): daily BG Tracker
+
+- New Questie-style floating **BG Tracker**: frameless text on the screen with a gold "BG Tracker" header and one line per ranked battleground, in the form `WSG: 1, 150 Rank`, plus `AB`, `DI` (Darkspear Islands), a thin divider and a gold `Total` line. Another battleground that gives Rank Points is shown by its own name, never a number. Alterac Valley is never shown and never counted.
+- Counts today's wins (when the match ends and your side won) and today's Rank Points (the change in your Rank Points season total, major faction 2800) for each battleground. Losses add their Rank Points too.
+- A reload inside a finished battleground does not count the win twice. Counts reset at the server daily reset and survive /reload and logout.
+- Drag it anywhere with the left mouse button. It shows a faint dark tint and gold edge only while the mouse is over it. `/pnotes bgtracker lock` stops dragging and lets clicks pass through; it is also click-through in combat.
+- On/off from the Settings tab ("BG Tracker", "BG Tracker locked in place") or `/pnotes bgtracker [on|off|lock|unlock|reset]`. Off hides it and unregisters its events.
+- `/pnotes bglog on|off|clear`: read-only diagnostic log of battleground and Rank Point events, for checking exact timing in game.
+- New files: `ForeverPriceNotes/BGTrackerLogic.lua`, `ForeverPriceNotes/BGTracker.lua`. Tests: `python3 tests/bg_tracker/bg_tracker_check.py ForeverPriceNotes`.
+- The version shows as "Notes 0.18.0".
+
 ## 0.17.0
 
 Copy chat: a **Chat** button on the Notes title bar (left of Share, notes view only).

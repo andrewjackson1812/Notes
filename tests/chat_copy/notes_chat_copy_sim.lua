@@ -184,7 +184,8 @@ ok("insert", core:find("function ns.Note_ReadyForInsert") ~= nil and core:find("
 local toc = read(ADDON .. "/ForeverPriceNotes.toc") or ""
 ok("version", toc:find("ChatCopyLogic.lua", 1, true) and toc:find("ChatCopy.lua", 1, true), "toc lists ChatCopy files")
 local logic = read(ADDON .. "/Logic.lua") or ""
-ok("version", logic:find('ns.VERSION = "0.17.0"', 1, true) and toc:find("## Version: 0.17.0", 1, true), "version 0.17.0")
+local VER = toc:match("## Version: (%S+)") or ""
+ok("version", VER ~= "" and logic:find('ns.VERSION = "' .. VER .. '"', 1, true) ~= nil, "Logic.lua version differs from TOC " .. VER)
 
 chatFrame = mkFrame({ "|cff00ff00Loot|r one", "|cffa335ee|Hitem:1234|h[Thorium Bar]|h|r", secret("hidden"), "four" })
 _G.ChatFrame1 = chatFrame

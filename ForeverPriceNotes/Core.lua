@@ -4072,7 +4072,8 @@ local function installMinimap()
         GameTooltip:AddLine("Left-click: open notes", 1, 1, 1)
         GameTooltip:AddLine("Shift+click: gold sessions", 1, 1, 1)
         GameTooltip:AddLine("Drag: move", 1, 1, 1)
-        GameTooltip:AddLine("Right-click: hide (/pnotes minimap to show)", 1, 1, 1)
+        -- 0.18.0: right-click opens the minimap menu (BG Tracker on/off, hide button).
+        GameTooltip:AddLine("Right-click: menu (BG Tracker on/off)", 1, 1, 1)
         GameTooltip:AddLine("Or type /pnotes", 1, 1, 1)
       end
       GameTooltip:Show()
@@ -4088,16 +4089,28 @@ local function installMinimap()
       end
       button = safe(button)
       if button == "RightButton" then
-        if db then db.minimapHide = true end
-        self:Hide()
-        say("minimap button hidden; /pnotes minimap to show")
+        -- 0.18.0: right-click opens the minimap menu (BGTracker.lua). "Hide minimap button"
+        -- in that menu does what right-click did before. If the menu is unavailable,
+        -- right-click still hides the button.
+        if not (ns.MinimapMenu_Toggle and ns.MinimapMenu_Toggle(self)) then self.fpnHideSelf() end
         return
       end
+      if ns.MinimapMenu_Close then ns.MinimapMenu_Close() end
       if isShiftClick() then
         ns.Sessions_Open()
         return
       end
       toggleWindow()
+    end)
+    btn.fpnHideSelf = function()
+      if db then db.minimapHide = true end
+      btn:Hide()
+      say("minimap button hidden; /pnotes minimap to show")
+    end
+
+    btn:SetScript("OnMouseDown", function(_, button)
+      -- 0.18.0: a right press while the minimap menu is open closes it (no reopen on mouse up).
+      if ns.MinimapMenu_OwnerMouseDown then ns.MinimapMenu_OwnerMouseDown(safe(button)) end
     end)
 
     btn:SetScript("OnDragStart", function(self)
@@ -4161,6 +4174,8 @@ local function help()
   say("/pnotes itemlog [on|off|clear] - items asked with !item that had no source (on/off: keep who asked)")
   say("/pnotes kills [list] | on | off | mini [on|off] | add [name] [goal] | resetpos - kill tracker")
   say("/pnotes killlog on|off|clear - kill-detection diagnostic log (no note text)")
+  say("/pnotes bgtracker [on|off|lock|unlock|reset|resetpos|cap [<n>|reset]] - daily BG Tracker (wins and Rank Points per BG; reset clears today's counts; resetpos moves it back; cap shows or sets the Rank Points jump cap)")
+  say("/pnotes bglog on|off|clear - BG and Rank Points diagnostic log")
   say("/pnotes gold [on|off|reset] - gold tracker (session coin, vendor and AH value, gold per hour)")
   say("/pnotes sessions - saved gold sessions (also Shift+click the minimap button)")
   say("/pnotes goldlog on|off|clear - gold-tracker diagnostic log (loot and money lines only)")
@@ -4263,6 +4278,11 @@ local function slash(msg)
     end
   elseif cmd == "kills" or cmd == "kill" then
     if ns.Kill_Slash then ns.Kill_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
+  elseif cmd == "bgtracker" or cmd == "bg" then
+    -- 0.18.0: daily BG Tracker (BGTracker.lua).
+    if ns.BGTracker_Slash then ns.BGTracker_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
+  elseif cmd == "bglog" then
+    if ns.BGLog_Slash then ns.BGLog_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
   elseif cmd == "killlog" then
     if ns.KillLog_Slash then ns.KillLog_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
   elseif cmd == "gold" then
@@ -4577,6 +4597,13 @@ frame:SetScript("OnEvent", function(self, event, ...)
       say = say,
     })
     if not okT then say("Waypoint arrow failed to start: " .. tostring(errT)) end
+  end
+  if ns.BGTracker_Init then
+    local okB, errB = pcall(ns.BGTracker_Init, {
+      getDB = function() return db end,
+      say = say,
+    })
+    if not okB then say("BG Tracker failed to start: " .. tostring(errB)) end
   end
   if ns.ChatCopy_Init then
     ns.ChatCopy_Init({

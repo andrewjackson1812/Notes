@@ -192,6 +192,72 @@ local function boxText()
   return type(t) == "string" and t or ""
 end
 
+-- ------------------------------------------------ drag selection (0.17.0 fix)
+-- How far (screen px, scaled) the mouse moved since the press.
+local function mouseMovedPx(d)
+  if not d or not GetCursorPosition or not d.downX or not d.downY then return 0 end
+  local cx, cy = GetCursorPosition()
+  cx, cy = plainNumber(cx), plainNumber(cy)
+  if not cx or not cy then return 0 end
+  local edit = C.edit
+  local scale = plainNumber(edit and edit.GetEffectiveScale and edit:GetEffectiveScale()) or 1
+  if scale <= 0 then scale = 1 end
+  return math.max(math.abs(cx - d.downX), math.abs(cy - d.downY)) / scale
+end
+
+local function clampToText(pos)
+  local n = #boxText()
+  if pos > n then pos = n end
+  if pos < 0 then pos = 0 end
+  return pos
+end
+
+-- Select from the anchor to the client's latest cursor position.
+local function applyDragSelection(final, d)
+  d = d or C.drag
+  local edit = C.edit
+  if not d or not edit then return end
+  local anchor = d.anchor
+  if anchor == nil then return end
+  local nat = d.nat
+  if nat == nil then nat = plainNumber(edit.GetCursorPosition and edit:GetCursorPosition()) end
+  if nat == nil then return end
+  local a, b = clampToText(anchor), clampToText(nat)
+  if b < a then a, b = b, a end
+  local key = a .. ":" .. b
+  if key == d.last and not final then return end
+  d.last = key
+  d.pending = false
+  if edit.HighlightText then
+    C.dragWriting = true
+    pcall(edit.HighlightText, edit, a, b)
+    C.dragWriting = false
+  end
+  C.sel = (b > a) and { text = boxText(), a = a, b = b } or nil
+end
+
+-- Runs on the popup's OnUpdate only while the left button is held in the box.
+local function dragTick()
+  local d = C.drag
+  local f = C.frame
+  if not d then
+    if f and f.SetScript then f:SetScript("OnUpdate", nil) end
+    return
+  end
+  local isDown = _G and rawget(_G, "IsMouseButtonDown")
+  if type(isDown) == "function" and not isDown("LeftButton") then
+    -- Released outside the box: keep the selection as it is.
+    if d.moved then applyDragSelection(true, d) end
+    C.drag = nil
+    if f and f.SetScript then f:SetScript("OnUpdate", nil) end
+    return
+  end
+  if mouseMovedPx(d) > 4 then
+    d.moved = true
+    applyDragSelection(false, d)
+  end
+end
+
 -- Insert piece into the current note, only when the note box holds the
 -- note it was loaded from (lesson 9: never write an unloaded box).
 local function insertIntoNote(piece, what)
@@ -224,7 +290,12 @@ local function build()
   C.frame = f
   f:SetSize(ns.CHAT_COPY_DEF_W, ns.CHAT_COPY_DEF_H)
   f:SetPoint("CENTER", UIParent, "CENTER", 40, 0)
-  f:SetFrameStrata("DIALOG")
+  -- 0.17.0 in-game fix 1: the main Notes window is DIALOG + toplevel, so a
+  -- DIALOG popup opened under it. Every other Notes popup uses
+  -- FULLSCREEN_DIALOG + SetToplevel(true) + Raise() (Core.lua, NotesEdit.lua,
+  -- GoldSessions.lua, ItemShare.lua).
+  f:SetFrameStrata("FULLSCREEN_DIALOG")
+  if f.SetToplevel then f:SetToplevel(true) end
   f:SetClampedToScreen(true)
   f:EnableMouse(true)
   f:SetMovable(true)
@@ -288,38 +359,44 @@ local function build()
   if edit.SetHyperlinksEnabled then pcall(edit.SetHyperlinksEnabled, edit, false) end
   scroll:SetScrollChild(edit)
   -- Lesson 19: focus only when the player clicks in the box.
+  -- 0.17.0 in-game fix 2: click-and-drag selection, the same way as the main
+  -- note box (0.3.3, lesson 18): the anchor is the client's own cursor right
+  -- after the press, the end is the client's latest cursor while the button
+  -- is held, and HighlightText(min, max) is applied only when the range
+  -- changes. The popup's OnUpdate runs only while a press is held.
   edit:SetScript("OnMouseDown", function(self, btn)
     if btn ~= "LeftButton" then return end
-    self:SetFocus()
-    -- Capture anchor on the next OnCursorChanged (after client moves cursor to click);
-    -- fall back to current cursor position if it already moved before OnMouseDown.
-    C.drag = { pending = true, fallback = plainNumber(self:GetCursorPosition()) }
+    if self.SetFocus and not (self.HasFocus and self:HasFocus()) then self:SetFocus() end
+    local cx, cy
+    if GetCursorPosition then cx, cy = GetCursorPosition() end
+    local anchor = plainNumber(self.GetCursorPosition and self:GetCursorPosition())
+    C.drag = { downX = plainNumber(cx), downY = plainNumber(cy), anchor = anchor,
+      pending = true, nat = anchor, moved = false, last = nil }
     C.sel = nil
+    if f.SetScript then f:SetScript("OnUpdate", dragTick) end
   end)
   edit:SetScript("OnMouseUp", function(self, btn)
     if btn ~= "LeftButton" then return end
-    if not self:HasFocus() then self:SetFocus() end
+    if f.SetScript then f:SetScript("OnUpdate", nil) end
+    if self.SetFocus and not (self.HasFocus and self:HasFocus()) then self:SetFocus() end
     local d = C.drag
+    local wasDrag = d ~= nil and (d.moved or mouseMovedPx(d) > 4) and true or false
+    if wasDrag and not d.moved then d.nat = plainNumber(self:GetCursorPosition()) or d.nat end
     C.drag = nil
-    if d and d.moved then
-      local a = d.anchor ~= nil and d.anchor or d.fallback
-      local now = plainNumber(self:GetCursorPosition())
-      if a and now and now ~= a then C.sel = { text = boxText(), a = a, b = now } end
-    end
+    -- Keep the highlight on release so Cmd/Ctrl+C and Insert into note can use it.
+    if wasDrag then applyDragSelection(true, d) end
   end)
   edit:SetScript("OnCursorChanged", function(self, _, y, _, h)
     local d = C.drag
-    if d then
-      local now = plainNumber(self:GetCursorPosition())
+    -- Our own HighlightText can fire OnCursorChanged; never let it move the anchor.
+    if d and not C.dragWriting then
+      local now = plainNumber(self.GetCursorPosition and self:GetCursorPosition())
       if now then
-        if d.pending then
+        if d.pending and not d.moved and mouseMovedPx(d) <= 4 then
+          d.anchor = now
           d.pending = false
-          d.anchor = now
-        elseif d.anchor == nil then
-          d.anchor = now
-        elseif now ~= d.anchor then
-          d.moved = true
         end
+        d.nat = now
       end
     end
     -- Scroll-follow when moving the cursor with arrow keys.
@@ -335,6 +412,10 @@ local function build()
         C.scroll:SetVerticalScroll(math.max(0, bot - view))
       end
     end
+  end)
+  edit:SetScript("OnEditFocusLost", function()
+    C.drag = nil
+    if f.SetScript then f:SetScript("OnUpdate", nil) end
   end)
   edit:SetScript("OnEscapePressed", function(self)
     self:ClearFocus()
@@ -378,6 +459,8 @@ local function build()
 
   f:SetScript("OnSizeChanged", function() ns.ChatCopy_Layout() end)
   f:SetScript("OnHide", function()
+    C.drag = nil
+    if f.SetScript then f:SetScript("OnUpdate", nil) end
     if C.edit and C.edit.ClearFocus then C.edit:ClearFocus() end
   end)
   if type(UISpecialFrames) == "table" then
@@ -440,6 +523,7 @@ function ns.ChatCopy_Toggle()
     return
   end
   f:Show()
+  if f.Raise then f:Raise() end
   ns.ChatCopy_Layout()
   ns.ChatCopy_Refresh()
 end

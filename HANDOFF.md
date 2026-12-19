@@ -56,6 +56,8 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 
 Copy chat. New files ForeverPriceNotes/ChatCopyLogic.lua (pure logic: secret guard, link/color stripping, ring buffer, source choice, popup layout plan) and ForeverPriceNotes/ChatCopy.lua (Chat button popup, chat event capture). Core.lua adds the Chat button, hides it off the notes view, closes the popup when the window hides or another view shows, and adds ns.Note_ReadyForInsert() so insert never writes an unloaded note. LayoutPlan.lua adds chatBtn left of Share in Layout_NotesPlan. The chat frame is only read (GetNumMessages, GetMessageInfo); CopyToClipboard is never called. Tests: tests/chat_copy/.
 
+In-game testing of 0.17.0 (d943b48) found two bugs, fixed here: the popup opened under the Notes window (now FULLSCREEN_DIALOG + SetToplevel(true), Raise() on open, like the other Notes popups), and click-and-drag did not select text in the popup (now the 0.3.3 note-box drag selection: client cursor anchor, HighlightText while held, final highlight on release; the popup OnUpdate runs only while the button is held). Both still need an in-game check.
+
 In-game checks still owed: the General chat history can be read by an addon on Forever 1.60.1 and returns the lines as shown; Cmd+C copies from the popup text box; Insert into note lands at the last cursor spot; no taint popup.
 
 ## 0.16.0

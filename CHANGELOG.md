@@ -9,6 +9,7 @@ Copy chat: a **Chat** button on the Notes title bar (left of Share, notes view o
 - **Links: Plain** (default) removes color and link codes so the text pastes cleanly outside WoW. **Links: Keep** keeps links and colors so they stay clickable in the note.
 - Lines come from the currently selected chat tab (General by default) (read only). If that cannot be read, Notes uses chat lines it captured itself since login. A line the game hides (secret chat values) shows as "[hidden chat line]" and is counted in the status line.
 - The popup can be moved and resized, and closes with Close, X, Escape, the Chat button again, closing the Notes window, or switching to another view.
+- In-game fixes after testing 0.17.0: the Copy chat popup now opens on top of the Notes window, and click-and-drag selects text in the popup the same way as in the main note box.
 - Tests: python3 tests/chat_copy/chat_copy_check.py ForeverPriceNotes
 
 ## 0.16.0

@@ -45,6 +45,7 @@ do
       f.ClearFocus = function(self) self._focus = false end
       f.HasFocus = function(self) return self._focus == true end
       f.HighlightText = function(self, a, b) self._hl = { a, b } end
+      f.SetToplevel = function(self, v) self._topLevel = v and true or false end
       f.SetCursorPosition = function(self, p) self._cursor = p end
       f.GetCursorPosition = function(self) return self._cursor or 0 end
     end
@@ -508,6 +509,210 @@ do
   local statusTxt = ns._ChatCopy.status:GetText() or ""
   ok("layout", #statusTxt <= 50, "Status line should stay concise for 360px popup: " .. tostring(statusTxt))
   _G.SELECTED_CHAT_FRAME, _G.ChatFrame1 = prevSel, prevCF1
+end
+
+-- 0.17.0 in-game fixes: popup z-order and click-and-drag selection
+do
+  local C = ns._ChatCopy
+  local f, edit = C.frame, C.edit
+  -- popup on top of the main Notes window (DIALOG + toplevel)
+  ok("strata", f:GetFrameStrata() == "FULLSCREEN_DIALOG",
+    "Copy chat popup strata must be FULLSCREEN_DIALOG, got " .. tostring(f:GetFrameStrata()))
+  ok("strata", f._topLevel == true, "Copy chat popup must call SetToplevel(true)")
+  ns.ChatCopy_Close()
+  f._raised = nil
+  ns.ChatCopy_Toggle()
+  ok("strata", f:IsShown() and f._raised == true, "opening the popup must Raise() it")
+  ok("strata", f._scripts.OnUpdate == nil, "no OnUpdate while idle (popup just opened)")
+
+  -- client model for a drag in the box
+  local mouse = { x = 100, y = 100 }
+  local btnDown = true
+  local savedGCP, savedIMBD = _G.GetCursorPosition, _G.IsMouseButtonDown
+  _G.GetCursorPosition = function() return mouse.x, mouse.y end
+  _G.IsMouseButtonDown = function() return btnDown end
+  local focusCalls, hlCalls = 0, {}
+  local echoCursor = nil -- if set, HighlightText fires OnCursorChanged with this cursor
+  local realSetFocus = edit.SetFocus
+  edit.SetFocus = function(self) focusCalls = focusCalls + 1; self._focus = true end
+  edit.HighlightText = function(self, a, b)
+    hlCalls[#hlCalls + 1] = { a, b }
+    self._hl = { a, b }
+    if echoCursor ~= nil then
+      self._cursor = echoCursor
+      if self._scripts.OnCursorChanged then self._scripts.OnCursorChanged(self, 0, 0, 0, 12) end
+    end
+  end
+  local function clientCursor(p)
+    edit._cursor = p
+    if edit._scripts.OnCursorChanged then edit._scripts.OnCursorChanged(edit, 0, 0, 0, 12) end
+  end
+  local function tick()
+    local ou = f._scripts.OnUpdate
+    if ou then ou(f, 0.016) end
+  end
+  local TEXT = "alpha bravo charlie delta echo foxtrot"
+  local function openFresh(focused)
+    ns.ChatCopy_Close()
+    ns.ChatCopy_Toggle()
+    edit:SetText(TEXT)
+    C.sel = nil
+    edit._focus = focused and true or false
+    edit._hl = nil
+    hlCalls, focusCalls = {}, 0
+    mouse.x, mouse.y, btnDown, echoCursor = 100, 100, true, nil
+  end
+  local function down(p) edit._cursor = p; edit._scripts.OnMouseDown(edit, "LeftButton") end
+  local function up(p) if p then edit._cursor = p end; edit._scripts.OnMouseUp(edit, "LeftButton") end
+  local function lastHl() return hlCalls[#hlCalls] end
+  local function hlStr() local h = lastHl(); return h and (tostring(h[1]) .. "," .. tostring(h[2])) or "none" end
+  local function selStr() local s = C.sel; return s and (tostring(s.a) .. "," .. tostring(s.b)) or "nil" end
+
+  -- forward drag: press at 6, client places cursor at 6, drag to 17
+  openFresh(false)
+  down(6)
+  ok("focus", focusCalls == 1 and edit:HasFocus(), "press on an unfocused box focuses it once")
+  ok("drag", f._scripts.OnUpdate ~= nil, "press attaches the drag OnUpdate")
+  clientCursor(6) -- client places the cursor at the press
+  tick()
+  ok("drag", #hlCalls == 0, "no highlight before the mouse moves")
+  mouse.x = 160
+  clientCursor(17)
+  tick()
+  ok("drag", hlStr() == "6,17", "live drag highlights 6..17 via HighlightText, got " .. hlStr())
+  mouse.x = 200
+  clientCursor(24)
+  tick()
+  ok("drag", hlStr() == "6,24", "live drag extends to 6..24, got " .. hlStr())
+  btnDown = false
+  up(24)
+  ok("drag", hlStr() == "6,24" and edit._hl and edit._hl[1] == 6 and edit._hl[2] == 24,
+    "highlight stays 6..24 after release, got " .. hlStr())
+  ok("drag", selStr() == "6,24", "release records C.sel 6..24, got " .. selStr())
+  ok("drag", f._scripts.OnUpdate == nil, "OnUpdate cleared on mouse-up")
+  ok("drag", C.drag == nil, "C.drag cleared on mouse-up")
+  local ins = C.insert
+  local beforeN = #noteInserted
+  ins._scripts.OnClick(ins)
+  ok("drag", noteInserted[beforeN + 1] == TEXT:sub(7, 24), "Insert into note uses the drag selection: " .. tostring(noteInserted[beforeN + 1]))
+
+  -- anchor: the cursor sat at 2 before the press; the client moves it to 6 on the press
+  openFresh(false)
+  down(2)
+  clientCursor(6)
+  mouse.x = 160
+  clientCursor(17)
+  tick()
+  btnDown = false
+  up(17)
+  ok("drag", selStr() == "6,17" and hlStr() == "6,17", "anchor is the client's cursor after the press: sel " .. selStr() .. " hl " .. hlStr())
+
+  -- released before the next frame: mouse-up itself applies the final highlight
+  openFresh(false)
+  down(6)
+  clientCursor(6)
+  mouse.x = 160
+  clientCursor(17)
+  btnDown = false
+  up(17)
+  ok("drag", hlStr() == "6,17" and selStr() == "6,17", "mouse-up applies the final highlight 6..17: sel " .. selStr() .. " hl " .. hlStr())
+
+  -- backward drag while already focused: no second SetFocus
+  openFresh(true)
+  down(24)
+  ok("focus", focusCalls == 0, "press on an already focused box must not call SetFocus again, calls=" .. focusCalls)
+  clientCursor(24)
+  mouse.x = 40
+  clientCursor(6)
+  tick()
+  ok("drag", hlStr() == "6,24", "backward drag highlights 6..24, got " .. hlStr())
+  btnDown = false
+  up(6)
+  ok("drag", selStr() == "6,24", "backward drag records C.sel 6..24, got " .. selStr())
+
+  -- client moved the cursor before OnMouseDown ran: first CursorChanged after the press is the anchor
+  openFresh(false)
+  down(11) -- client already placed it at 11
+  clientCursor(11)
+  mouse.x = 150
+  clientCursor(20)
+  tick()
+  btnDown = false
+  up(20)
+  ok("drag", selStr() == "11,20", "anchor from the press cursor: " .. selStr())
+
+  -- our own HighlightText echo must not move the anchor or the end
+  openFresh(false)
+  down(6)
+  clientCursor(6)
+  echoCursor = 0
+  mouse.x = 160
+  clientCursor(17)
+  tick()
+  tick()
+  btnDown = false
+  up(17)
+  ok("drag", selStr() == "6,17" and hlStr() == "6,17", "HighlightText echo ignored: sel " .. selStr() .. " hl " .. hlStr())
+  echoCursor = nil
+
+  -- a plain click (no movement) selects nothing
+  openFresh(false)
+  down(6)
+  clientCursor(6)
+  btnDown = false
+  up(6)
+  ok("drag", C.sel == nil and #hlCalls == 0, "plain click makes no selection: sel " .. selStr() .. " hl " .. #hlCalls)
+  ok("drag", f._scripts.OnUpdate == nil, "OnUpdate cleared after a plain click")
+
+  -- released outside the box: the tick sees the button up and keeps the selection
+  openFresh(false)
+  down(6)
+  clientCursor(6)
+  mouse.x = 170
+  clientCursor(19)
+  tick()
+  btnDown = false
+  tick()
+  ok("drag", selStr() == "6,19" and hlStr() == "6,19", "release outside keeps 6..19: sel " .. selStr() .. " hl " .. hlStr())
+  ok("drag", C.drag == nil and f._scripts.OnUpdate == nil, "release outside clears C.drag and OnUpdate")
+
+  -- hide and focus loss mid-drag clear C.drag and OnUpdate
+  openFresh(false)
+  down(6)
+  ns.ChatCopy_Close()
+  ok("drag", C.drag == nil and f._scripts.OnUpdate == nil, "OnHide clears C.drag and OnUpdate")
+  openFresh(false)
+  down(6)
+  if edit._scripts.OnEditFocusLost then edit._scripts.OnEditFocusLost(edit) end
+  ok("drag", C.drag == nil and f._scripts.OnUpdate == nil, "OnEditFocusLost clears C.drag and OnUpdate")
+
+  -- secret cursor / mouse values never raise
+  openFresh(false)
+  _G.GetCursorPosition = function() return secret(1), secret(2) end
+  local okD = pcall(function()
+    down(6)
+    clientCursor(6)
+    tick()
+    btnDown = false
+    up(6)
+  end)
+  ok("secret", okD, "secret mouse position raised an error during a press")
+  openFresh(false)
+  _G.GetCursorPosition = function() return mouse.x, mouse.y end
+  local okS3 = pcall(function()
+    edit._cursor = secret(3)
+    edit._scripts.OnMouseDown(edit, "LeftButton")
+    if edit._scripts.OnCursorChanged then edit._scripts.OnCursorChanged(edit, secret(0), secret(0), 0, 12) end
+    mouse.x = 160
+    tick()
+    btnDown = false
+    up(nil)
+  end)
+  ok("secret", okS3, "secret cursor position raised an error during a drag")
+
+  edit.SetFocus = realSetFocus
+  _G.GetCursorPosition, _G.IsMouseButtonDown = savedGCP, savedIMBD
+  ns.ChatCopy_Close()
 end
 
 print(string.format("notes_chat_copy: %d passed, %d failed", passes, fails))

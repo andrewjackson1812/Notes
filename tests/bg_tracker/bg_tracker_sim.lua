@@ -45,6 +45,33 @@ _G.C_MajorFactions = {
 }
 _G.C_DateAndTime = { GetSecondsUntilDailyReset = function() return W.resetIn end }
 _G.GetServerTime = function() return W.serverNow end
+-- characters (per-character state, keyed by GUID)
+W.guid = "Player-1-MAIN"
+_G.UnitGUID = function() return W.guid end
+_G.UnitName = function() return W.charName or "Gabriel", "Arch" end
+_G.GetRealmName = function() return "Arch" end
+-- timers: queued, run by advance()
+local timers = {}
+W.deferTimers = false
+_G.C_Timer = { After = function(sec, fn)
+  if not W.deferTimers and (sec or 0) <= 2 then fn(); return end
+  timers[#timers + 1] = { at = W.serverNow + (sec or 0), fn = fn }
+end }
+local function runTimers(untilT)
+  local ran = true
+  while ran do
+    ran = false
+    for i, tm in ipairs(timers) do
+      if tm.at <= untilT then table.remove(timers, i); tm.fn(); ran = true; break end
+    end
+  end
+end
+local function advance(sec)
+  W.serverNow = W.serverNow + sec
+  W.resetIn = math.max(0, W.resetIn - sec) -- the reset countdown runs down with time
+  runTimers(W.serverNow)
+end
+local function settle() advance(2) end
 _G.InCombatLockdown = function() return W.combat end
 local function seasonTotal() local t = 0; for i = 1, W.level do t = t + LEVEL_COST[i] end; return t + W.earned end
 
@@ -55,7 +82,7 @@ end
 local BGS = {
   wsg = { map = 489, name = "Warsong Gulch", ui = 1460 },
   ab = { map = 529, name = "Arathi Basin", ui = 1461 },
-  di = { map = 2997, name = "Darkspear Islands", ui = 2524 },
+  ds = { map = 2997, name = "Darkspear Islands", ui = 2524 },
   av = { map = 30, name = "Alterac Valley", ui = 1459 },
 }
 local function inside(k)
@@ -107,7 +134,9 @@ local function mkFrame(kind, name)
   function f:RegisterForDrag(...) self.drag = { ... } end
   function f:EnableMouse(v) self.mouse = v and true or false end
   function f:IsMouseEnabled() return self.mouse end
-  function f:StartMoving() self.moving = true end
+  function f:StartMoving() self.moving = true; self.userPlaced = true end
+  function f:SetUserPlaced(v) self.userPlaced = v end
+  function f:IsUserPlaced() return self.userPlaced end
   function f:StopMovingOrSizing() self.moving = false end
   function f:SetSize(w, h) self.w, self.h = w, h end
   function f:GetPoint() return self.savedPoint or "RIGHT", UIParent, "RIGHT", -40, 60 end
@@ -159,6 +188,12 @@ local function lines()
   return table.concat(texts(), " | ")
 end
 local function slash(s) ns.BGTracker_Slash(s) end
+local function me()
+  local ch = DB.bgTracker.chars
+  local c = (type(ch) == "table" and ch[W.guid]) or DB.bgTracker
+  if type(c.rows) ~= "table" then c.rows = {} end
+  return c
+end
 local function registeredCount()
   local n = 0
   for _, f in ipairs(frames) do for _ in pairs(f.events) do n = n + 1 end end
@@ -183,7 +218,7 @@ end
 outside()
 boot()
 ok("show", tracker() ~= nil and tracker():IsShown(), "tracker not shown by default: " .. lines())
-ok("rows", hasLine("BG Tracker") and hasLine("WSG: 0, 0 Rank") and hasLine("AB: 0, 0 Rank") and hasLine("DI: 0, 0 Rank") and hasLine("Total: 0, 0 Rank"),
+ok("rows", hasLine("BG Tracker") and hasLine("WSG: 0, 0 Rank") and hasLine("AB: 0, 0 Rank") and hasLine("DS: 0, 0 Rank") and hasLine("Total: 0, 0 Rank"),
   "default rows wrong: " .. lines())
 ok("style", tracker() and tracker().clamped == true and tracker().movable == true, "tracker not movable/clamped")
 -- frameless: every texture hidden until hover
@@ -211,18 +246,19 @@ ok("wins", hasLine("WSG: 1, 150 Rank"), "WSG win not counted: " .. lines())
 -- AB loss +35
 visit("ab", false, 35)
 ok("wins", hasLine("AB: 0, 35 Rank"), "AB loss RP not counted: " .. lines())
--- DI two wins
-visit("di", true, 150)
-visit("di", true, 150)
-ok("wins", hasLine("DI: 2, 300 Rank"), "DI wins not counted: " .. lines())
+-- DS two wins
+visit("ds", true, 150)
+visit("ds", true, 150)
+ok("wins", hasLine("DS: 2, 300 Rank"), "DS wins not counted: " .. lines())
 ok("total", hasLine("Total: 3, 485 Rank"), "total wrong: " .. lines())
 
 -- AV never shown or counted
 visit("av", true, 0)
 ok("av", not lines():find("AV") and not lines():find("Alterac") and hasLine("Total: 3, 485 Rank"), "AV appeared: " .. lines())
--- AV that somehow gave RP: still not counted anywhere
+-- Tim (Dec 19, 2026): Rank Points that arrive while in AV within 15 minutes of a
+-- WSG/AB/DS match are that match's delayed points and credit it; AV gets no row.
 visit("av", true, 50)
-ok("av", hasLine("Total: 3, 485 Rank") and not lines():find("AV"), "AV RP counted: " .. lines())
+ok("av", hasLine("DS: 2, 350 Rank") and hasLine("Total: 3, 535 Rank") and not lines():find("AV"), "delayed RP arriving in AV not credited to DS: " .. lines())
 
 -- reload inside a finished WSG: repeated PVP_MATCH_COMPLETE must not double count
 inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
@@ -244,30 +280,31 @@ fire("UPDATE_FACTION")
 ok("rp", hasLine("AB: 1, 185 Rank"), "late AB RP not credited: " .. lines())
 
 -- RP outside any BG long after: not attributed
-DB.bgTracker.leftAt = DB.bgTracker.leftAt - 3600
+me().leftAt = (me().leftAt or 0) - 3600
 W.earned = W.earned + 20
 fire("UPDATE_FACTION")
-ok("rp", hasLine("AB: 1, 185 Rank") and hasLine("Total: 5, 635 Rank"), "late non-BG RP misattributed: " .. lines())
+ok("rp", hasLine("AB: 1, 185 Rank") and hasLine("Total: 5, 685 Rank"), "late non-BG RP misattributed: " .. lines())
 
 -- rank up: season total uses points before the rank
-visit("di", false, 0, false)
+visit("ds", false, 0, false)
 local beforeTotal = seasonTotal()
 local need = LEVEL_COST[W.level + 1] - W.earned + 10
 W.level = W.level + 1; W.earned = 10
 local gained = seasonTotal() - beforeTotal
 fire("MAJOR_FACTION_RENOWN_LEVEL_CHANGED", 2800, W.level, W.level - 1)
-ok("rp", gained == need and hasLine("DI: 2, " .. (300 + gained) .. " Rank"), "rank-up RP not credited across the rank boundary (gained " .. gained .. "): " .. lines())
+ok("rp", gained == need and hasLine("DS: 2, " .. (350 + gained) .. " Rank"), "rank-up RP not credited across the rank boundary (gained " .. gained .. "): " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
--- unknown ranked BG shown by name, never a number
+-- another battleground (Battle for Gilneas, map 3005) is never counted and never gets a row
+advance(16 * 60) -- past the 15-minute window of the previous DS
+local beforeGilneas = lines()
 W.map, W.name, W.itype, W.isBG, W.ui = 3005, "Battle for Gilneas", "pvp", true, 0
 W.complete = false
 fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 W.complete = true; W.winner = W.myFaction
 fire("PVP_MATCH_COMPLETE", W.winner, 700)
 W.earned = W.earned + 150; fire("UPDATE_FACTION")
-ok("other", hasLine("Battle for Gilneas: 1, 150 Rank"), "unknown BG not shown by name: " .. lines())
-ok("other", not lines():find("3005"), "raw map id shown: " .. lines())
+ok("other", not lines():find("Gilneas") and not lines():find("3005") and lines() == beforeGilneas, "other BG (Battle for Gilneas) was counted or shown: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
 -- secrets: secret winner, secret faction, secret RP never error or count
@@ -318,9 +355,9 @@ outside()
 
 
 -- stale AV row saved by an older build is dropped and never shown
-DB.bgTracker.rows.av = { wins = 3, rp = 99 }
+me().rows.av = { wins = 3, rp = 99 }
 boot()
-ok("av", not lines():find("AV") and not lines():find("Alterac") and DB.bgTracker.rows.av == nil, "saved AV row kept: " .. lines())
+ok("av", not lines():find("AV") and not lines():find("Alterac") and me().rows.av == nil, "saved AV row kept: " .. lines())
 
 -- Rank Points going down (season change) never subtracts or adds
 local beforeDown = lines()
@@ -330,26 +367,28 @@ fire("UPDATE_FACTION")
 outside(); fire("PLAYER_ENTERING_WORLD")
 ok("rp", lines() == beforeDown, "a Rank Point drop changed the rows: " .. beforeDown .. " -> " .. lines())
 
--- BG with an unreadable name: "Other BG", never the raw map id
+-- BG with an unreadable name: still never counted or shown
+advance(16 * 60)
+local beforeUnnamed = lines()
 W.map, W.name, W.itype, W.isBG, W.ui = 3005, "", "pvp", true, 0
 W.complete = false
 fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 W.complete = true; W.winner = W.myFaction
 fire("PVP_MATCH_COMPLETE", W.winner, 700)
 W.earned = W.earned + 35; fire("UPDATE_FACTION")
-ok("other", hasLine("Other BG: 1, 35 Rank") and not lines():find("3005"), "unnamed BG not shown as Other BG: " .. lines())
+ok("other", not lines():find("Other BG") and not lines():find("3005") and lines() == beforeUnnamed, "unnamed other BG was counted or shown: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
 -- unreadable (secret) result is not final: the next readable event counts the win once
 inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 W.complete = true; W.winner = W.myFaction
-local abBefore = DB.bgTracker.rows.ab and DB.bgTracker.rows.ab.wins or 0
+local abBefore = me().rows.ab and me().rows.ab.wins or 0
 _G.C_PvP.GetActiveMatchWinner = function() return secret(0) end
 fire("PVP_MATCH_COMPLETE", secret(0), 500)
 _G.C_PvP.GetActiveMatchWinner = function() return W.winner end
 fire("PVP_MATCH_COMPLETE", W.winner, 500)
 fire("PVP_MATCH_COMPLETE", W.winner, 500)
-local abAfter = DB.bgTracker.rows.ab and DB.bgTracker.rows.ab.wins or 0
+local abAfter = me().rows.ab and me().rows.ab.wins or 0
 ok("secret", abAfter == abBefore + 1, "unreadable result blocked or doubled the win: " .. abBefore .. " -> " .. abAfter)
 outside(); fire("PLAYER_ENTERING_WORLD")
 
@@ -373,13 +412,13 @@ ok("day", hasLine("AB: 1, 150 Rank"), "same-day reload lost counts: " .. lines()
 -- diagnostic log
 ns.BGLog_Slash("on")
 ok("log", DB.bglog and DB.bglog.on == true, "bglog not on")
-visit("di", true, 150)
+visit("ds", true, 150)
 fire("UPDATE_BATTLEFIELD_SCORE")
 local joined = table.concat(DB.bglog.log, "\n")
 ok("log", joined:find("PVP_MATCH_COMPLETE", 1, true) and joined:find("rpTotal=", 1, true) and joined:find("Darkspear Islands", 1, true),
   "bglog missing events: " .. joined:sub(1, 300))
 local n = #DB.bglog.log
-for i = 1, 400 do fire("UPDATE_BATTLEFIELD_SCORE") end
+for i = 1, 400 do fire("PLAYER_LEAVING_WORLD") end
 ok("log", #DB.bglog.log <= 300, "bglog not capped: " .. #DB.bglog.log)
 ns.BGLog_Slash("clear")
 ok("log", #DB.bglog.log == 0, "bglog clear failed")
@@ -400,6 +439,250 @@ ok("secret", lg:find('if type(info) ~= "table" or B.IsSecret(info) then return n
 
 local src = read(ADDON .. "/BGTracker.lua")
 ok("focus", not src:find("SetFocus", 1, true) and not src:find("EditBox", 1, true), "tracker touches keyboard focus")
+
+
+-- ================================================================ review fixes (Claude, PR #6)
+local function fresh(guid)
+  for k in pairs(DB) do DB[k] = nil end
+  W.guid = guid or "Player-1-MAIN"
+  W.level, W.earned = 8, 100
+  W.deferTimers = false
+  timers = {}
+  outside()
+  printed = {}
+  boot()
+end
+local function gain(n) W.earned = W.earned + n end
+
+-- Must-fix 1 / scenario B: another character's Rank Points are never added.
+fresh()
+visit("wsg", true, 150)
+ok("chars", hasLine("WSG: 1, 150 Rank"), "main WSG: " .. lines())
+outside()
+W.guid = "Player-1-ALT"
+gain(17550)
+boot() -- alt logs in within 15 minutes
+ok("chars", hasLine("WSG: 0, 0 Rank") and hasLine("Total: 0, 0 Rank"), "alt got the main's Rank Points: " .. lines())
+visit("ab", true, 35)
+ok("chars", hasLine("AB: 1, 35 Rank") and hasLine("WSG: 0, 0 Rank"), "alt rows wrong: " .. lines())
+W.guid = "Player-1-MAIN"
+boot()
+ok("chars", hasLine("WSG: 1, 150 Rank") and hasLine("AB: 0, 0 Rank"), "main rows lost after alt: " .. lines())
+-- scenario B variant: main logged out inside WSG
+fresh()
+inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.complete = true; W.winner = W.myFaction
+fire("PVP_MATCH_COMPLETE", W.winner, 500)
+gain(150); fire("UPDATE_FACTION")
+W.guid = "Player-1-ALT"
+gain(9000)
+outside()
+boot()
+ok("chars", hasLine("WSG: 0, 0 Rank") and hasLine("Total: 0, 0 Rank"), "alt credited after main logged out in BG: " .. lines())
+
+-- Must-fix 2 / scenarios A and A2: late RP belongs to the BG it came from.
+fresh()
+inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.complete = true; W.winner = W.myFaction
+fire("PVP_MATCH_COMPLETE", W.winner, 500)
+inside("ab"); gain(150) -- WSG points arrive while loading into AB
+fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+ok("credit_order", hasLine("WSG: 1, 150 Rank") and hasLine("AB: 0, 0 Rank"), "late WSG RP went to AB: " .. lines())
+fresh()
+inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.complete = true; W.winner = W.myFaction
+fire("PVP_MATCH_COMPLETE", W.winner, 500)
+inside("av"); gain(150)
+fire("PLAYER_ENTERING_WORLD")
+ok("credit_order", hasLine("WSG: 1, 150 Rank") and not lines():find("AV"), "late WSG RP lost on entering AV: " .. lines())
+
+-- Must-fix 3 / scenario C: stale baseline after the tracker was off, or a long logout.
+fresh()
+inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+slash("off")
+outside(); gain(1000)
+advance(3600)
+slash("on")
+ok("stale", hasLine("AB: 0, 0 Rank") and hasLine("Total: 0, 0 Rank"), "RP earned while off credited: " .. lines())
+visit("ab", false, 35)
+ok("stale", hasLine("AB: 0, 35 Rank"), "tracking broken after turning back on: " .. lines())
+fresh()
+inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+outside(); gain(3000) -- logged out, RP earned elsewhere much later, login outside
+advance(4 * 3600)
+boot()
+ok("stale", hasLine("AB: 0, 0 Rank"), "stale baseline credited after long logout: " .. lines())
+-- logged out inside AB, login outside much later: stale baseline not credited
+fresh()
+inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+outside(); gain(1000)
+advance(4 * 3600)
+boot()
+ok("stale", hasLine("AB: 0, 0 Rank"), "stale baseline credited after logout inside a BG: " .. lines())
+-- tracker off inside AB, back on 5 minutes later outside: nothing earned while off is credited
+fresh()
+inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+slash("off")
+outside(); gain(300)
+advance(300)
+slash("on")
+ok("stale", hasLine("AB: 0, 0 Rank"), "RP earned while off credited after a short off: " .. lines())
+-- a short logout still credits late RP to the BG just left
+fresh()
+visit("ab", true, 0, true)
+gain(150)
+advance(120)
+boot()
+ok("stale", hasLine("AB: 1, 150 Rank"), "fresh late RP lost across a short logout: " .. lines())
+
+-- Minor 1 / scenario D: one oversized read at a rank-up is not credited.
+fresh()
+inside("ds"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.deferTimers = true
+local trueLevel, trueEarned = W.level, W.earned
+W.level = W.level + 1 -- glitch: new rank with the old points inside it
+fire("MAJOR_FACTION_RENOWN_LEVEL_CHANGED", 2800, W.level, W.level - 1)
+advance(1)
+W.level, W.earned = trueLevel, trueEarned + 150 -- true value
+fire("UPDATE_FACTION")
+advance(5)
+W.deferTimers = false
+ok("jump", hasLine("DS: 0, 150 Rank"), "rank-up glitch read credited: " .. lines())
+
+-- Minor 3: reload where PLAYER_JOINED_PVP_MATCH repeats and IsMatchComplete reads nil.
+fresh()
+inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.complete = true; W.winner = W.myFaction
+fire("PVP_MATCH_COMPLETE", W.winner, 500)
+ok("dedupe", hasLine("WSG: 1, 0 Rank"), "WSG win before reload: " .. lines())
+boot()
+local savedComplete = _G.C_PvP.IsMatchComplete
+_G.C_PvP.IsMatchComplete = function() return nil end
+fire("PLAYER_ENTERING_WORLD")
+fire("PLAYER_JOINED_PVP_MATCH")
+fire("PVP_MATCH_COMPLETE", W.winner, 500)
+_G.C_PvP.IsMatchComplete = savedComplete
+ok("dedupe", hasLine("WSG: 1, 0 Rank"), "reload with joined + nil IsMatchComplete double-counted: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+
+-- Minor 4: relog onto the scoreboard of a finished match, no PVP_MATCH_COMPLETE.
+fresh()
+inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.complete = true; W.winner = W.myFaction
+boot() -- reconnect into the finished match
+fire("PLAYER_ENTERING_WORLD")
+ok("relog", hasLine("AB: 1, 0 Rank"), "relog into finished match lost the win: " .. lines())
+fire("PVP_MATCH_COMPLETE", W.winner, 500)
+ok("relog", hasLine("AB: 1, 0 Rank"), "late PVP_MATCH_COMPLETE after relog double-counted: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+
+-- Minor 5: resetpos, and reset says it clears today's counts.
+fresh()
+tracker().GetPoint = function() return "CENTER", UIParent, "CENTER", 12, 34 end
+tracker().scripts.OnDragStart(tracker())
+tracker().scripts.OnDragStop(tracker())
+ok("pos", DB.bgTracker.pos ~= nil, "drag did not save position")
+ok("pos", tracker().userPlaced == false, "frame left user-placed after drag (layout-local.txt)")
+visit("wsg", true, 150)
+slash("resetpos")
+ok("resetpos", DB.bgTracker.pos == nil and tracker().point and tracker().point[1] == "RIGHT", "resetpos did not restore the default spot")
+ok("resetpos", hasLine("WSG: 1, 150 Rank"), "resetpos cleared counts: " .. lines())
+printed = {}
+slash("help?")
+ok("resetpos", table.concat(printed, " "):find("reset clears today's counts", 1, true) ~= nil, "usage line does not say reset clears today's counts")
+
+-- Minor 6: score updates and outside reputation gains do not flood the log.
+fresh()
+ns.BGLog_Slash("on")
+inside("wsg"); fire("PLAYER_ENTERING_WORLD")
+local n0 = #DB.bglog.log
+for i = 1, 50 do fire("UPDATE_BATTLEFIELD_SCORE") end
+ok("log", #DB.bglog.log - n0 <= 1, "score updates flooded the log: " .. (#DB.bglog.log - n0))
+outside(); fire("PLAYER_ENTERING_WORLD")
+n0 = #DB.bglog.log
+for i = 1, 50 do fire("UPDATE_FACTION") end
+ok("log", #DB.bglog.log - n0 <= 1, "outside UPDATE_FACTION flooded the log: " .. (#DB.bglog.log - n0))
+ns.BGLog_Slash("off")
+
+-- Minor 7: dead code removed.
+local lgSrc = read(ADDON .. "/BGTrackerLogic.lua")
+local uiSrc = read(ADDON .. "/BGTracker.lua")
+ok("dead", not lgSrc:find("ENTRY_GRACE", 1, true) and not uiSrc:find("enteredAt", 1, true), "dead ENTRY_GRACE / enteredAt still present")
+
+-- Tim (Dec 19, 2026): only WSG, AB and DS. Other BG win + RP: no row, nothing counted.
+fresh()
+local beforeOther = lines()
+W.map, W.name, W.itype, W.isBG, W.ui = 3005, "Battle for Gilneas", "pvp", true, 0
+W.complete = false
+fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.complete = true; W.winner = W.myFaction
+fire("PVP_MATCH_COMPLETE", W.winner, 700)
+gain(150); fire("UPDATE_FACTION")
+outside(); fire("PLAYER_ENTERING_WORLD")
+ok("only3", lines() == beforeOther and not lines():find("Gilneas"), "other BG counted: " .. lines())
+local nRows = 0
+for _, x in ipairs(texts()) do if x:find(" Rank$") then nRows = nRows + 1 end end
+ok("only3", nRows == 4, "expected exactly WSG, AB, DS and Total rows, got " .. nRows .. ": " .. lines())
+-- only WSG, AB, DS rows exist in saved data
+visit("wsg", true, 150)
+local onlyKnown = true
+for k in pairs(me().rows) do if k ~= "wsg" and k ~= "ab" and k ~= "ds" then onlyKnown = false end end
+ok("only3", onlyKnown, "saved rows contain a key other than wsg/ab/ds")
+
+-- Delayed RP from DS arriving after zoning into AV still credit DS; AV never counted.
+fresh()
+inside("ds"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.complete = true; W.winner = W.myFaction
+fire("PVP_MATCH_COMPLETE", W.winner, 500)
+inside("av")
+fire("PLAYER_ENTERING_WORLD")
+gain(150); fire("UPDATE_FACTION")
+ok("av_late", hasLine("DS: 1, 150 Rank") and not lines():find("AV"), "DS RP arriving in AV lost or AV counted: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+-- Delayed RP arriving after leaving AV, within 15 minutes of leaving DS.
+fresh()
+inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.complete = true; W.winner = W.myFaction
+fire("PVP_MATCH_COMPLETE", W.winner, 500)
+inside("av"); fire("PLAYER_ENTERING_WORLD")
+outside(); fire("PLAYER_ENTERING_WORLD")
+gain(150); fire("UPDATE_FACTION")
+ok("av_late", hasLine("WSG: 1, 150 Rank"), "WSG RP arriving after AV lost: " .. lines())
+-- Delayed RP into another untracked BG (Battle for Gilneas) credit the previous AB.
+fresh()
+inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.complete = true; W.winner = W.myFaction
+fire("PVP_MATCH_COMPLETE", W.winner, 500)
+W.map, W.name, W.itype, W.isBG, W.ui = 3005, "Battle for Gilneas", "pvp", true, 0
+fire("PLAYER_ENTERING_WORLD")
+gain(150); fire("UPDATE_FACTION")
+ok("av_late", hasLine("AB: 1, 150 Rank") and not lines():find("Gilneas"), "AB RP arriving in another BG lost: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+
+-- Minor 2: missing Rank Point API says so once.
+fresh()
+local savedMF = _G.C_MajorFactions
+_G.C_MajorFactions = nil
+printed = {}
+inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+fire("UPDATE_FACTION"); settle()
+local warned = 0
+for _, m in ipairs(printed) do if tostring(m):find("Rank Points could not be read", 1, true) then warned = warned + 1 end end
+ok("rpapi", warned == 1, "missing Rank Point API warning count " .. warned)
+_G.C_MajorFactions = savedMF
+outside()
+
+-- Nit 3: idle rollover at the daily reset without any event.
+fresh()
+visit("wsg", true, 150)
+ok("day", hasLine("WSG: 1, 150 Rank"), "pre-reset: " .. lines())
+W.deferTimers = true
+boot()
+advance(W.resetIn + 1)
+W.resetIn = 80000
+advance(10)
+W.deferTimers = false
+ok("day", hasLine("WSG: 0, 0 Rank"), "idle daily reset did not clear rows: " .. lines())
 
 print(string.format("bg_tracker_sim: %d passed, %d failed", passes, fails))
 os.exit(fails == 0 and 0 or 1)

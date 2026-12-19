@@ -10,24 +10,35 @@ REPO = os.path.dirname(os.path.abspath(ADDON.rstrip("/")))
 L, U, C, S = "BGTrackerLogic.lua", "BGTracker.lua", "Core.lua", "SettingsLogic.lua"
 
 MUTANTS = [
-    ("av_counted", [(L, 'if map == B.AV.map or ui == B.AV.ui or name == B.AV.name:lower() then return "av", nil, "av" end',
-                    'if false then return "av", nil, "av" end')]),
-    ("av_row_kept", [(L, 'if type(key) == "string" and key ~= "av" and type(r) == "table" then', 'if type(key) == "string" and type(r) == "table" then')]),
-    ("no_reload_dedupe", [(U, '  if t.counted then\n    logSnapshot("match:dup")\n    return\n  end', '  if false then\n    return\n  end')]),
-    ("loss_counts_win", [(U, 'and win == true then\n    B.AddWin', 'and win ~= nil then\n    B.AddWin')]),
+    ("av_counted", [(L, 'then return nil, nil, "untracked" end -- Alterac Valley', 'then return "av", "AV", "ranked" end -- Alterac Valley'),
+                    (U, '  if S.curKind == "ranked" then\n    key, label = S.curKey, S.curLabel', '  if S.curKind == "ranked" or S.curKind == "untracked" then\n    key, label = "wsg", "WSG"')]),
+    ("av_row_kept", [(L, '      if B.IsRanked(key) and type(r) == "table" then', '      if type(key) == "string" and type(r) == "table" then')]),
+    ("no_reload_dedupe", [(U, '  if c.counted then\n    logSnapshot("match:dup")\n    return false\n  end', '  if false then\n    return false\n  end')]),
+    ("loss_counts_win", [(U, 'and win == true then\n    changed = B.AddWin', 'and win ~= nil then\n    changed = B.AddWin')]),
     ("rp_ignores_rank_base", [(L, '    before = plainNumber(callPlain(totalForLevel, B.RANK_FACTION_ID, level))', '    before = 0')]),
-    ("late_rp_never_expires", [(U, '(not t.leftAt or clock() - t.leftAt <= B.PENDING_SECONDS)', 'true')]),
+    ("late_rp_never_expires", [(U, '(not c.leftAt or clock() - c.leftAt <= B.PENDING_SECONDS)', 'true')]),
     ("secret_not_guarded", [(L, 'function B.Plain(v)\n  if B.IsSecret(v) then return nil end', 'function B.Plain(v)')]),
-    ("unreadable_result_final", [(U, '  if win == nil and (kind == "ranked" or kind == "other") then', '  if false then')]),
+    ("unreadable_result_final", [(U, '  if win == nil and (kind == "ranked") then', '  if false then')]),
     ("off_keeps_events", [(U, '  if t and t.shown then for _, e in ipairs(TRACK_EVENTS) do want[e] = true end end', '  if t then for _, e in ipairs(TRACK_EVENTS) do want[e] = true end end')]),
     ("no_day_rollover", [(L, '  t.rows = {}\n  t.day = dayKey\n  return true', '  t.day = dayKey\n  return true')]),
     ("locked_takes_mouse", [(U, '  local passThrough = (t and t.locked) or inCombat()', '  local passThrough = false')]),
     ("background_always_shown", [(U, '  fill(hoverBG, 0, 0, 0, 0.35)\n  hoverBG:Hide()', '  fill(hoverBG, 0, 0, 0, 0.35)')]),
     ("pos_not_saved", [(U, '  if type(point) == "string" and x and y then t.pos = { point', '  if false then t.pos = { point')]),
-    ("unknown_bg_as_number", [(L, '  return "bg:unknown", "Other BG", "other"', '  return "bg:" .. tostring(map), tostring(map), "other"')]),
+    ("other_bg_ranked", [(L, '    return nil, nil, "untracked"\n  end\n  return nil, nil, "none"', '    return "bg:other", "Other BG", "ranked"\n  end\n  return nil, nil, "none"')]),
     ("log_uncapped", [(L, '  while #l.log > max do table.remove(l.log, 1) end', '')]),
     ("no_settings_entry", [(S, 'id = "pn_bgtracker"', 'id = "pn_bgtracker_x"')]),
     ("no_slash", [(C, 'elseif cmd == "bgtracker" or cmd == "bg" then', 'elseif cmd == "bgtracker_x" then')]),
+    # Review fixes (Claude, PR #6)
+    ('shared_character_state', [(U, '  return B.Char(t, key)\n', '  return B.Char(t, "shared")\n')]),
+    ('credit_after_switch', [(U, '  if newVisit then\n    -- Credit anything earned since the last read to the previous place first,\n    -- while S.cur* and c.lastBG still describe it.\n    creditDelta(c, "enter", { freshOnly = freshOnly })\n  elseif freshOnly then\n    creditDelta(c, how, { freshOnly = true })\n  end\n', '  if false then\n  elseif freshOnly then\n    creditDelta(c, how, { freshOnly = true })\n  end\n'), (U, '  c.visitKey = key\n  c.lastBG, c.lastBGLabel, c.leftAt = key, label, nil\n', '  c.visitKey = key\n  if newVisit then creditDelta(c, "enter", { freshOnly = freshOnly }) end\n  c.lastBG, c.lastBGLabel, c.leftAt = key, label, nil\n')]),
+    ('off_keeps_visit_state', [(U, '    if wasShown then clearVisit(c) end\n', '')]),
+    ('no_stale_baseline_guard', [(U, '  if opts.freshOnly then\n    local at', '  if false then\n    local at')]),
+    ('no_jump_cap', [(U, '  if delta > B.RP_JUMP_CAP then', '  if false then')]),
+    ('joined_is_new_visit', [(U, '  local sameVisit = wasIn and prevKey == key', '  local sameVisit = wasIn and prevKey == key and how ~= "joined"')]),
+    ('no_relog_finished_count', [(U, '  else\n    countFinishedIfNeeded(c)\n  end', '  end')]),
+    ('no_resetpos', [(U, '  elseif arg == "resetpos" then', '  elseif arg == "resetpos_x" then')]),
+    ('score_log_unthrottled', [(U, '    if sig == S.scoreSig then return end', '')]),
+    ("av_clears_previous", [(U, '    if wasIn and c.lastBG and B.IsRanked(prevKey) then c.leftAt = c.leftAt or clock() end', '    c.lastBG, c.lastBGLabel, c.leftAt = nil, nil, nil')]),
 ]
 
 def run(addon):

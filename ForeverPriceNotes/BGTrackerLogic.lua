@@ -16,15 +16,17 @@ B.RANK_FACTION_ID = 2800 -- Forever Camelot PVPRankFrame.lua: PVP_RANK_POINTS_FA
 B.LOG_MAX = 300
 B.LOG_VERSION = 1
 B.PENDING_SECONDS = 15 * 60 -- a BG left this long ago no longer receives Rank Points
-B.ENTRY_GRACE = 120        -- seconds after entering a BG that the entry baseline may still move
+B.RP_JUMP_CAP = 1500       -- one read that raises the season total by more than this is ignored and logged
+B.COALESCE_SECONDS = 1     -- Rank Point reads after UPDATE_FACTION / renown changes wait this long
+B.RESET_SLACK = 5          -- seconds after the daily reset before the idle rollover timer refreshes
 
 -- Forever Map.csv (InstanceType 3) ids and Forever UiMap 1.60.1 type-6 ids.
 B.KNOWN = {
   wsg = { label = "WSG", name = "Warsong Gulch", map = 489, ui = 1460, order = 1 },
   ab  = { label = "AB",  name = "Arathi Basin",  map = 529, ui = 1461, order = 2 },
-  di  = { label = "DI",  name = "Darkspear Islands", map = 2997, ui = 2524, order = 3 },
+  ds  = { label = "DS",  name = "Darkspear Islands", map = 2997, ui = 2524, order = 3 },
 }
-B.ORDER = { "wsg", "ab", "di" }
+B.ORDER = { "wsg", "ab", "ds" }
 B.AV = { name = "Alterac Valley", map = 30, ui = 1459 }
 
 -- ---------------------------------------------------------------- secret-safe reads
@@ -78,28 +80,29 @@ local function lower(s)
 end
 
 -- info: { map = instanceID, name = instance name, ui = uiMapID, instanceType = string, isBG = bool }
--- Returns key, label, kind where kind is "ranked", "av", "other" or "none".
+-- Returns key, label, kind where kind is "ranked", "untracked" (AV or any other BG) or "none".
 function B.Identify(info)
   if type(info) ~= "table" then return nil, nil, "none" end
   local map = plainNumber(info.map)
   local ui = plainNumber(info.ui)
   local name = lower(info.name)
-  if map == B.AV.map or ui == B.AV.ui or name == B.AV.name:lower() then return "av", nil, "av" end
+  if map == B.AV.map or ui == B.AV.ui or name == B.AV.name:lower() then return nil, nil, "untracked" end -- Alterac Valley: never counted, never a row
   for _, key in ipairs(B.ORDER) do
     local k = B.KNOWN[key]
     if map == k.map or ui == k.ui or name == k.name:lower() then return key, k.label, "ranked" end
   end
   local itype = lower(info.instanceType)
   local isBG = plainBool(info.isBG)
-  local inBG = (itype == "pvp") or (isBG == true)
-  if not inBG then return nil, nil, "none" end
-  local shown = plainString(info.name)
-  if shown and shown:match("%S") then
-    shown = shown:gsub("^%s+", ""):gsub("%s+$", "")
-    return "bg:" .. shown:lower(), shown, "other"
+  if (itype == "pvp") or (isBG == true) then
+    -- Any other battleground (Battle for Gilneas, ...): never counted, never a row.
+    return nil, nil, "untracked"
   end
-  -- A battleground whose name cannot be read: never show a raw number.
-  return "bg:unknown", "Other BG", "other"
+  return nil, nil, "none"
+end
+
+-- Only the three ranked battlegrounds (WSG, AB, DS) are ever counted or shown.
+function B.IsRanked(key)
+  return type(key) == "string" and B.KNOWN[key] ~= nil
 end
 
 function B.LabelFor(key, saved)
@@ -120,6 +123,51 @@ local function num(v, d)
   return math.floor(v)
 end
 
+local function normalizeRows(src)
+  local rows = {}
+  if type(src) == "table" then
+    for key, r in pairs(src) do
+      if key == "di" then key = "ds" end -- earlier 0.18.0 key for Darkspear Islands
+      if B.IsRanked(key) and type(r) == "table" then
+        rows[key] = { wins = num(r.wins, 0), rp = num(r.rp, 0) }
+      end
+    end
+  end
+  return rows
+end
+
+local CHAR_FIELDS = { "day", "baseline", "baselineAt", "lastBG", "lastBGLabel", "leftAt", "inBG", "visitKey", "counted" }
+
+-- One character's saved counts and visit state.
+function B.NormalizeChar(c)
+  if type(c) ~= "table" then c = {} end
+  if type(c.day) ~= "string" then c.day = nil end
+  c.rows = normalizeRows(c.rows)
+  if c.lastBG == "di" then c.lastBG, c.lastBGLabel = "ds", "DS" end
+  if not B.IsRanked(c.lastBG) then c.lastBG, c.lastBGLabel, c.leftAt = nil, nil, nil end
+  c.lastBGLabel = c.lastBG and B.KNOWN[c.lastBG].label or nil
+  if c.visitKey == "di" then c.visitKey = "ds" end
+  if type(c.visitKey) ~= "string" then c.visitKey = nil end
+  c.leftAt = tonumber(c.leftAt)
+  c.baseline = tonumber(c.baseline)
+  c.baselineAt = tonumber(c.baselineAt)
+  c.counted = c.counted == true
+  c.inBG = c.inBG == true
+  return c
+end
+
+-- The key of the character playing now: the player GUID, else name-realm.
+function B.CharKey()
+  local guid = plainString(callPlain(_G.UnitGUID, "player"))
+  if guid and guid ~= "" then return guid end
+  local name = plainString(callPlain(_G.UnitName, "player"))
+  local realm = plainString(callPlain(_G.GetRealmName))
+  if name and name ~= "" then return name .. "-" .. (realm or "") end
+  return nil
+end
+
+-- Shared (account-wide) settings: shown, locked, pos. Counts and visit state are per
+-- character in t.chars[charKey], because Rank Points are per character.
 function B.Normalize(db)
   if type(db) ~= "table" then return nil end
   local t = db.bgTracker
@@ -134,25 +182,34 @@ function B.Normalize(db)
   else
     t.pos = nil
   end
-  if type(t.day) ~= "string" then t.day = nil end
-  local rows = {}
-  if type(t.rows) == "table" then
-    for key, r in pairs(t.rows) do
-      if type(key) == "string" and key ~= "av" and type(r) == "table" then
-        rows[key] = { wins = num(r.wins, 0), rp = num(r.rp, 0),
-          label = (type(r.label) == "string" and not B.KNOWN[key]) and r.label or nil }
-      end
+  if type(t.chars) ~= "table" then t.chars = {} end
+  -- 0.18.0 before the review fixes kept rows and visit state at the top level (account-wide).
+  -- Rows move to the character that loads first; the shared baseline is dropped, never credited.
+  if t.rows ~= nil or t.baseline ~= nil or t.inBG ~= nil then
+    local key = B.CharKey()
+    if key and t.chars[key] == nil and type(t.rows) == "table" then
+      t.chars[key] = { day = t.day, rows = t.rows }
     end
+    for _, f in ipairs(CHAR_FIELDS) do t[f] = nil end
+    t.rows = nil
   end
-  t.rows = rows
-  if type(t.lastBG) ~= "string" or t.lastBG == "av" then t.lastBG, t.lastBGLabel, t.leftAt = nil, nil, nil end
-  if type(t.visitKey) ~= "string" then t.visitKey = nil end
-  t.leftAt = tonumber(t.leftAt)
-  t.baseline = tonumber(t.baseline)
-  t.counted = t.counted == true
-  t.inBG = t.inBG == true
+  for key, c in pairs(t.chars) do
+    if type(key) == "string" then t.chars[key] = B.NormalizeChar(c) else t.chars[key] = nil end
+  end
   db.bgTracker = t
   return t
+end
+
+-- This character's state inside the normalized tracker table t.
+function B.Char(t, key)
+  if type(t) ~= "table" then return nil end
+  key = key or B.CharKey()
+  if not key then return nil end
+  if type(t.chars) ~= "table" then t.chars = {} end
+  local c = t.chars[key]
+  if type(c) ~= "table" then c = B.NormalizeChar({}); t.chars[key] = c end
+  if type(c.rows) ~= "table" then c.rows = {} end
+  return c, key
 end
 
 -- ---------------------------------------------------------------- daily reset
@@ -194,7 +251,7 @@ function B.RollDay(t, dayKey)
 end
 
 function B.ResetToday(t)
-  if t then t.rows = {} end
+  if t then t.rows = {}; end
 end
 
 -- ---------------------------------------------------------------- rows
@@ -209,7 +266,7 @@ local function row(t, key, label)
 end
 
 function B.AddWin(t, key, label)
-  if not t or not key or key == "av" then return false end
+  if not t or not B.IsRanked(key) then return false end
   local r = row(t, key, label)
   r.wins = r.wins + 1
   return true
@@ -217,13 +274,13 @@ end
 
 function B.AddRP(t, key, label, amount)
   amount = tonumber(amount)
-  if not t or not key or key == "av" or not amount or amount <= 0 then return false end
+  if not t or not B.IsRanked(key) or not amount or amount <= 0 then return false end
   local r = row(t, key, label)
   r.rp = r.rp + math.floor(amount)
   return true
 end
 
--- Ordered display rows: WSG, AB, DI, then any other BG seen today (by label).
+-- Ordered display rows: WSG, AB, DS, then Total. No other battleground is ever shown.
 function B.DisplayRows(t)
   local out = {}
   local rows = (t and type(t.rows) == "table") and t.rows or {}
@@ -232,17 +289,6 @@ function B.DisplayRows(t)
     local r = rows[key] or { wins = 0, rp = 0 }
     out[#out + 1] = { key = key, text = B.RowText(B.KNOWN[key].label, r.wins, r.rp) }
     tw, tr = tw + (r.wins or 0), tr + (r.rp or 0)
-  end
-  local extra = {}
-  for key, r in pairs(rows) do
-    if not B.KNOWN[key] and key ~= "av" and type(r) == "table" then
-      extra[#extra + 1] = { key = key, label = B.LabelFor(key, r), wins = r.wins or 0, rp = r.rp or 0 }
-    end
-  end
-  table.sort(extra, function(a, b) if a.label == b.label then return a.key < b.key end return a.label < b.label end)
-  for _, e in ipairs(extra) do
-    out[#out + 1] = { key = e.key, text = B.RowText(e.label, e.wins, e.rp) }
-    tw, tr = tw + e.wins, tr + e.rp
   end
   return out, B.RowText("Total", tw, tr), tw, tr
 end

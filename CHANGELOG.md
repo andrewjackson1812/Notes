@@ -2,11 +2,13 @@
 
 ## 0.18.0 (19 Dec 2026): daily BG Tracker
 
-- New Questie-style floating **BG Tracker**: frameless text on the screen with a gold "BG Tracker" header and one line per ranked battleground, in the form `WSG: 1, 150 Rank`, plus `AB`, `DI` (Darkspear Islands), a thin divider and a gold `Total` line. Another battleground that gives Rank Points is shown by its own name, never a number. Alterac Valley is never shown and never counted.
+- New Questie-style floating **BG Tracker**: frameless text on the screen with a gold "BG Tracker" header and one line per ranked battleground, in the form `WSG: 1, 150 Rank`, plus `AB`, `DS` (Darkspear Islands), a thin divider and a gold `Total` line. Only WSG, AB and DS are counted or shown. Alterac Valley and any other battleground are never shown and never counted (Tim, 19 Dec 2026: "AV is not to be counted", "WSG AB DS").
 - Counts today's wins (when the match ends and your side won) and today's Rank Points (the change in your Rank Points season total, major faction 2800) for each battleground. Losses add their Rank Points too.
 - A reload inside a finished battleground does not count the win twice. Counts reset at the server daily reset and survive /reload and logout.
 - Drag it anywhere with the left mouse button. It shows a faint dark tint and gold edge only while the mouse is over it. `/pnotes bgtracker lock` stops dragging and lets clicks pass through; it is also click-through in combat.
-- On/off from the Settings tab ("BG Tracker", "BG Tracker locked in place") or `/pnotes bgtracker [on|off|lock|unlock|reset]`. Off hides it and unregisters its events.
+- On/off from the Settings tab ("BG Tracker", "BG Tracker locked in place") or `/pnotes bgtracker [on|off|lock|unlock|reset|resetpos]`. `reset` clears today's counts; `resetpos` moves it back to its starting spot. Off hides it and unregisters its events.
+- Fixes after Claude's review of PR #6: counts and the Rank Points baseline are kept per character; Rank Points that arrive while loading into the next battleground go to the battleground they came from; turning the tracker off, or a login more than 15 minutes after the last Rank Points read, never credits a stale baseline; one Rank Points jump over 1,500 is ignored and logged.
+- Limits: Rank Points from a WSG, AB or DS match that arrive within 15 minutes of leaving it are credited to that battleground even if you went into Alterac Valley or another battleground meanwhile; Rank Points from any other source in that 15-minute window are also credited to it. A disconnect that lasts past the end of a match and puts you outside cannot count that win. If the server daily reset time cannot be read, the day changes at local midnight instead.
 - `/pnotes bglog on|off|clear`: read-only diagnostic log of battleground and Rank Point events, for checking exact timing in game.
 - New files: `ForeverPriceNotes/BGTrackerLogic.lua`, `ForeverPriceNotes/BGTracker.lua`. Tests: `python3 tests/bg_tracker/bg_tracker_check.py ForeverPriceNotes`.
 - The version shows as "Notes 0.18.0".

@@ -137,11 +137,12 @@ L.ENTRIES = {
   { id = "pn_bgtracker", group = "pn", label = "BG Tracker", via = "pn", kind = "onoff",
     cmd = "bgtracker", slash = "/pnotes bgtracker on|off", key = "bgTracker.shown", def = true,
     help = "A small Questie-style list on your screen with today's wins and Rank Points for each ranked battleground "
-      .. "(WSG, AB, DI) and a total. Drag it anywhere. Alterac Valley is not counted. Default: on." },
+      .. "(WSG, AB, DS) and a total. Drag it anywhere. Alterac Valley and any other battleground are not counted. Default: on." },
   { id = "pn_bgtracker_lock", group = "pn", label = "BG Tracker locked in place", via = "pn", kind = "pair",
     cmd = "bgtracker", onWord = "lock", offWord = "unlock", slash = "/pnotes bgtracker lock|unlock", key = "bgTracker.locked", def = false,
     help = "Stops the BG Tracker from being dragged by accident. While locked it lets clicks pass through. "
-      .. "Default: off (unlocked)." },
+      .. "While unlocked (the default) it takes mouse clicks over its area outside combat, so lock it once it is placed "
+      .. "if clicks under it should reach the world. Default: off (unlocked)." },
   { id = "pn_gold", group = "pn", label = "Gold tracker (session running)", via = "pn", kind = "onoff",
     cmd = "gold", slash = "/pnotes gold on|off", key = "gold.on", def = false,
     help = "On starts a gold session: coin looted, vendor and auction value of loot, and gold per hour. Off "

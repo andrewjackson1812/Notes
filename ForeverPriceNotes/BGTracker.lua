@@ -14,11 +14,16 @@ local frame, hoverBG, hoverEdges, header, divider, totalFS
 local rowFS = {}
 local registered = {}
 local dragging = false
+local root        -- normalized ForeverPriceNotesDB.bgTracker (Normalize runs at Init and on slash changes)
+local logDB       -- normalized ForeverPriceNotesDB.bglog
 
 local S = {
   curKey = nil, curLabel = nil, curKind = "none",  -- BG the player is in now (session only)
-  enteredAt = nil,
-  matchWinner = nil,
+  charKey = nil,      -- character whose state is loaded (GUID, else name-realm)
+  rpWarned = false,   -- one chat line when Rank Points cannot be read in a ranked BG
+  scoreSig = nil,     -- last logged UPDATE_BATTLEFIELD_SCORE winner/complete
+  rpLogged = nil,     -- last logged rpTotal for UPDATE_FACTION outside a BG
+  resetToken = 0,     -- idle daily-reset timer generation
 }
 
 local TRACK_EVENTS = {
@@ -41,12 +46,36 @@ local function getDB()
   return db
 end
 
-local function state()
-  return B.Normalize(getDB())
+local function state(force)
+  local db = getDB()
+  if type(db) ~= "table" then return nil end
+  if force or not root or db.bgTracker ~= root then
+    root = B.Normalize(db)
+    logDB = nil
+  end
+  return root
 end
 
 local function logState()
-  return B.LogDB(getDB())
+  local db = getDB()
+  if type(db) ~= "table" then return nil end
+  if not logDB or db.bglog ~= logDB then logDB = B.LogDB(db) end
+  return logDB
+end
+
+-- This character's counts and visit state. Rank Points are per character, and the
+-- saved variables are account-wide, so each character keeps its own.
+local function charState(t)
+  t = t or state()
+  if not t then return nil end
+  local key = B.CharKey()
+  if not key then return nil end
+  if S.charKey and S.charKey ~= key then
+    -- Another character is playing now: nothing from the old session place carries over.
+    S.curKey, S.curLabel, S.curKind = nil, nil, "none"
+  end
+  S.charKey = key
+  return B.Char(t, key)
 end
 
 local function inCombat()
@@ -117,85 +146,119 @@ local function logSnapshot(tag, extra)
     "complete=" .. B.LogValue(B.CallPlain(C.IsMatchComplete)),
     "rpTotal=" .. B.LogValue(total), "rank=" .. B.LogValue(level), "rpInRank=" .. B.LogValue(earned),
   }
-  local t = state()
-  if t then
-    parts[#parts + 1] = "lastBG=" .. B.LogValue(t.lastBG)
-    parts[#parts + 1] = "baseline=" .. B.LogValue(t.baseline)
-    parts[#parts + 1] = "counted=" .. B.LogValue(t.counted)
+  local c = charState()
+  if c then
+    parts[#parts + 1] = "lastBG=" .. B.LogValue(c.lastBG)
+    parts[#parts + 1] = "baseline=" .. B.LogValue(c.baseline)
+    parts[#parts + 1] = "counted=" .. B.LogValue(c.counted)
   end
   if extra then parts[#parts + 1] = extra end
   B.LogAdd(l, stamp(), tag, table.concat(parts, " "))
+  return total, B.CallPlain(C.GetActiveMatchWinner), B.CallPlain(C.IsMatchComplete), info
+end
+
+-- Frequent events are logged only when something they report changed, so the capped
+-- log keeps the entry and match-end lines.
+local function logEvent(event, a1, a2)
+  local l = logState()
+  if not l or not l.on then return end
+  if event == "UPDATE_BATTLEFIELD_SCORE" then
+    local C = type(_G.C_PvP) == "table" and _G.C_PvP or {}
+    local sig = B.LogValue(B.CallPlain(C.GetActiveMatchWinner)) .. "/" .. B.LogValue(B.CallPlain(C.IsMatchComplete))
+    if sig == S.scoreSig then return end
+    S.scoreSig = sig
+  elseif event == "UPDATE_FACTION" then
+    local info = readInstance()
+    local _, _, kind = B.Identify(info)
+    if kind == "none" then
+      local total = readTotal()
+      if total ~= nil and total == S.rpLogged then return end
+      S.rpLogged = total
+    end
+  end
+  local extra
+  if event == "PVP_MATCH_COMPLETE" then
+    extra = "argWinner=" .. B.LogValue(a1) .. " argDuration=" .. B.LogValue(a2)
+  end
+  logSnapshot("ev:" .. tostring(event), extra)
 end
 
 -- ---------------------------------------------------------------- counting
 local refresh -- forward
 
-local function rollDay(t)
-  B.RollDay(t, readDayKey())
+local function rollDay(c)
+  local key, secs = readDayKey()
+  local rolled = B.RollDay(c, key)
+  return rolled, secs
+end
+
+local function setBaseline(c, total)
+  c.baseline = total
+  c.baselineAt = total ~= nil and clock() or nil
+  c.jumpFrom = nil
+end
+
+local function warnNoRP()
+  if S.rpWarned then return end
+  if S.curKind == "ranked" then
+    S.rpWarned = true
+    say("BG Tracker: Rank Points could not be read (C_MajorFactions). Rank numbers stay 0; /pnotes bglog on records what the client returns.")
+  end
 end
 
 -- Credit a positive Rank Point change to the BG it belongs to.
-local function creditDelta(t, why)
+-- opts.freshOnly: only credit when the baseline was read within PENDING_SECONDS (login, turning on).
+-- Returns true when a row changed.
+local function creditDelta(c, why, opts)
+  opts = opts or {}
   local total = readTotal()
-  if total == nil then return end
-  local base = tonumber(t.baseline)
-  if base == nil then t.baseline = total; return end
+  if total == nil then warnNoRP(); return false end
+  local base = tonumber(c.baseline)
+  if base == nil then setBaseline(c, total); return false end
+  if opts.freshOnly then
+    local at = tonumber(c.baselineAt)
+    local age = at and (clock() - at) or nil
+    if not age or age < 0 or age > B.PENDING_SECONDS then
+      setBaseline(c, total)
+      logSnapshot("rebase:stale:" .. tostring(why), "age=" .. tostring(age or "none"))
+      return false
+    end
+  end
+  local changed = false
   local delta = total - base
-  t.baseline = total
-  if delta <= 0 then return end
+  if delta > B.RP_JUMP_CAP then
+    if c.jumpFrom == nil then
+      -- First oversized read: keep the old baseline in case this read is a transient
+      -- rank-up glitch (new rank with the old points inside it).
+      c.jumpFrom = base
+      logSnapshot("jump:held:" .. tostring(why), "delta=" .. tostring(delta))
+      return false
+    end
+    -- Still oversized on the next read: rebase without crediting.
+    logSnapshot("jump:rebase:" .. tostring(why), "delta=" .. tostring(delta))
+    setBaseline(c, total)
+    return false
+  end
+  c.jumpFrom = nil
+  c.baseline = total
+  c.baselineAt = clock()
+  if delta <= 0 then return false end
   local key, label
-  if S.curKind == "ranked" or S.curKind == "other" then
+  if S.curKind == "ranked" then
     key, label = S.curKey, S.curLabel
-  elseif S.curKind == "av" then
-    key = nil -- Alterac Valley: never counted
-  elseif t.lastBG and (not t.leftAt or clock() - t.leftAt <= B.PENDING_SECONDS) then
-    key, label = t.lastBG, t.lastBGLabel
+  elseif c.lastBG and (not c.leftAt or clock() - c.leftAt <= B.PENDING_SECONDS) then
+    key, label = c.lastBG, c.lastBGLabel
   end
-  if key then B.AddRP(t, key, label, delta) end
+  if key then changed = B.AddRP(c, key, label, delta) or changed end
   logSnapshot("credit:" .. tostring(why), "delta=" .. tostring(delta) .. " to=" .. tostring(key or "none"))
+  return changed
 end
 
-local function enterWorld(t, how)
-  local info = readInstance()
-  local key, label, kind = B.Identify(info)
-  local wasIn = t.inBG
-  local prevKey = t.visitKey
-  if kind == "none" then
-    if wasIn and t.lastBG then t.leftAt = t.leftAt or clock() end
-    S.curKey, S.curLabel, S.curKind = nil, nil, "none"
-    t.inBG = false
-    t.visitKey = nil
-    -- Rank Points credited after leaving still go to the last BG (pending window).
-    creditDelta(t, "left")
-    return
-  end
-  -- A reload or login inside the same BG is the same visit (saved t.inBG / t.visitKey).
-  local newVisit = (not wasIn) or (prevKey ~= key) or how == "joined"
-  S.curKey, S.curLabel, S.curKind = key, label, kind
-  S.enteredAt = clock()
-  t.inBG = true
-  t.visitKey = key
-  if kind == "av" then
-    t.lastBG, t.lastBGLabel, t.leftAt = nil, nil, nil
-  else
-    t.lastBG, t.lastBGLabel, t.leftAt = key, label, nil
-  end
-  if newVisit then
-    -- New visit: a finished match from an earlier visit no longer blocks counting.
-    local C = type(_G.C_PvP) == "table" and _G.C_PvP or {}
-    local complete = B.CallPlain(C.IsMatchComplete)
-    if complete ~= true then t.counted = false end
-    -- Baseline: credit anything earned since the last read to the previous BG first.
-    creditDelta(t, "enter")
-    local total = readTotal()
-    if total ~= nil then t.baseline = total end
-  end
-end
-
-local function matchComplete(t, winnerArg)
-  if t.counted then
+-- Count a finished match once. winnerArg is the PVP_MATCH_COMPLETE argument, if any.
+local function matchComplete(c, winnerArg)
+  if c.counted then
     logSnapshot("match:dup")
-    return
+    return false
   end
   local info = readInstance()
   local key, label, kind = B.Identify(info)
@@ -208,16 +271,81 @@ local function matchComplete(t, winnerArg)
   local mine = B.CallPlain(_G.GetBattlefieldArenaFaction)
   local win = B.IsWin(winner, mine)
   -- A result that cannot be read (secret) is not final: a later readable event may count it.
-  if win == nil and (kind == "ranked" or kind == "other") then
+  if win == nil and (kind == "ranked") then
     logSnapshot("match:unreadable", "bg=" .. tostring(key or "none"))
-    return
+    return false
   end
-  t.counted = true
-  if (kind == "ranked" or kind == "other") and win == true then
-    B.AddWin(t, key, label)
+  c.counted = true
+  local changed = false
+  if (kind == "ranked") and win == true then
+    changed = B.AddWin(c, key, label) or false
   end
   logSnapshot("match", "win=" .. B.LogValue(win) .. " bg=" .. tostring(key or "none"))
-  creditDelta(t, "match")
+  changed = creditDelta(c, "match") or changed
+  return changed
+end
+
+-- Relog or reload onto the scoreboard of a finished match: PVP_MATCH_COMPLETE may not
+-- fire again, so count it here when the match is complete and the winner is readable.
+local function countFinishedIfNeeded(c)
+  if c.counted then return false end
+  local C = type(_G.C_PvP) == "table" and _G.C_PvP or {}
+  if B.CallPlain(C.IsMatchComplete) ~= true then return false end
+  return matchComplete(c, nil)
+end
+
+-- how: "world" (PLAYER_ENTERING_WORLD), "joined" (PLAYER_JOINED_PVP_MATCH),
+-- "login" (Init) or "on" (turned on). The last two only credit a fresh baseline.
+local function enterWorld(c, how)
+  local info = readInstance()
+  local key, label, kind = B.Identify(info)
+  local wasIn = c.inBG
+  local prevKey = c.visitKey
+  local freshOnly = (how == "login" or how == "on")
+  if kind == "none" or kind == "untracked" then
+    -- Outside, or in Alterac Valley / another untracked battleground: nothing here is
+    -- counted, but delayed Rank Points from the previous WSG/AB/DS still go to it.
+    if wasIn and c.lastBG and B.IsRanked(prevKey) then c.leftAt = c.leftAt or clock() end
+    -- Credit while the last BG is still known; Rank Points credited after leaving
+    -- still go to the last BG (pending window).
+    creditDelta(c, "left", { freshOnly = freshOnly })
+    S.curKey, S.curLabel, S.curKind = nil, nil, "none"
+    if kind == "untracked" then
+      S.curKey, S.curLabel, S.curKind = nil, nil, "untracked"
+      c.inBG = true
+      c.visitKey = "untracked:" .. tostring(info.map or info.name or "?")
+    else
+      S.curKey, S.curLabel, S.curKind = nil, nil, "none"
+      c.inBG = false
+      c.visitKey = nil
+    end
+    return
+  end
+  -- A reload or login inside the same BG is the same visit (saved c.inBG / c.visitKey),
+  -- even when PLAYER_JOINED_PVP_MATCH fires again on the reload.
+  local sameVisit = wasIn and prevKey == key
+  local newVisit = not sameVisit
+  if how == "joined" and not sameVisit then newVisit = true end
+  if newVisit then
+    -- Credit anything earned since the last read to the previous place first,
+    -- while S.cur* and c.lastBG still describe it.
+    creditDelta(c, "enter", { freshOnly = freshOnly })
+  elseif freshOnly then
+    creditDelta(c, how, { freshOnly = true })
+  end
+  S.curKey, S.curLabel, S.curKind = key, label, kind
+  c.inBG = true
+  c.visitKey = key
+  c.lastBG, c.lastBGLabel, c.leftAt = key, label, nil
+  if newVisit then
+    -- New visit: a finished match from an earlier visit no longer blocks counting.
+    local C = type(_G.C_PvP) == "table" and _G.C_PvP or {}
+    if B.CallPlain(C.IsMatchComplete) ~= true then c.counted = false end
+    local total = readTotal()
+    if total ~= nil then setBaseline(c, total) elseif c.baseline == nil then warnNoRP() end
+  else
+    countFinishedIfNeeded(c)
+  end
 end
 
 -- ---------------------------------------------------------------- frame
@@ -262,6 +390,7 @@ local function applyMouse()
   local passThrough = (t and t.locked) or inCombat()
   if passThrough and dragging then
     pcall(frame.StopMovingOrSizing, frame)
+    if frame.SetUserPlaced then pcall(frame.SetUserPlaced, frame, false) end
     dragging = false
   end
   frame:EnableMouse(not passThrough)
@@ -307,6 +436,7 @@ local function build()
   f:SetFrameStrata("MEDIUM")
   if f.SetClampedToScreen then f:SetClampedToScreen(true) end
   f:SetMovable(true)
+  if f.SetDontSavePosition then pcall(f.SetDontSavePosition, f, true) end
   f:EnableMouse(true)
   f:RegisterForDrag("LeftButton")
   place(f)
@@ -351,6 +481,8 @@ local function build()
   f:SetScript("OnDragStop", function(self)
     local was = dragging
     pcall(self.StopMovingOrSizing, self)
+    -- StartMoving marks the frame user-placed; only bgTracker.pos decides where it goes.
+    if self.SetUserPlaced then pcall(self.SetUserPlaced, self, false) end
     dragging = false
     if was then savePos(self); place(self) end
   end)
@@ -359,17 +491,20 @@ local function build()
   return f
 end
 
+local scheduleReset -- forward
+
 refresh = function()
   local t = state()
   if not t then return end
-  rollDay(t)
+  local c = charState(t)
+  if c then rollDay(c) end
   if not t.shown then
     if frame then frame:Hide() end
     return
   end
   local f = build()
   if not f then return end
-  local rows, totalText = B.DisplayRows(t)
+  local rows, totalText = B.DisplayRows(c)
   local y = -(PAD + HEADER_H)
   local widest = strWidth(header)
   for i, r in ipairs(rows) do
@@ -407,6 +542,24 @@ refresh = function()
 end
 ns.BGTracker_Refresh = refresh
 
+-- Idle rollover: refresh shortly after the server daily reset even with no events.
+scheduleReset = function()
+  local T = _G.C_Timer
+  if type(T) ~= "table" or type(T.After) ~= "function" then return end
+  local D = _G.C_DateAndTime
+  local secs = type(D) == "table" and B.CallPlain(D.GetSecondsUntilDailyReset) or nil
+  secs = tonumber(secs)
+  if not secs or secs < 0 then return end
+  S.resetToken = S.resetToken + 1
+  local token = S.resetToken
+  pcall(T.After, secs + B.RESET_SLACK, function()
+    if token ~= S.resetToken then return end
+    local t = state()
+    if t and t.shown then refresh() end
+    scheduleReset()
+  end)
+end
+
 -- ---------------------------------------------------------------- events
 local function wantedEvents()
   local want = {}
@@ -432,45 +585,94 @@ local function syncEvents()
   if next(registered) == nil and ev.UnregisterAllEvents then pcall(ev.UnregisterAllEvents, ev) end
 end
 
+-- Rank Point reads after UPDATE_FACTION / renown changes are coalesced: one read
+-- B.COALESCE_SECONDS later, so a transient rank-up read is not credited.
+local rpPending = false
+local function settleRP()
+  rpPending = false
+  local t = state()
+  if not t or not t.shown then return end
+  local c = charState(t)
+  if not c then return end
+  rollDay(c)
+  local changed = creditDelta(c, "settled")
+  if c.jumpFrom ~= nil then
+    -- An oversized jump was held: read once more before deciding to rebase.
+    local T = _G.C_Timer
+    if type(T) == "table" and type(T.After) == "function" then
+      pcall(T.After, B.COALESCE_SECONDS, function()
+        local c2 = charState()
+        if c2 and c2.jumpFrom ~= nil then
+          local ch = creditDelta(c2, "jumpRecheck")
+          if ch then refresh() end
+        end
+      end)
+    end
+  end
+  if changed then refresh() end
+end
+
+local function queueRP()
+  local T = _G.C_Timer
+  if type(T) ~= "table" or type(T.After) ~= "function" then settleRP(); return end
+  if rpPending then return end
+  rpPending = true
+  local ok = pcall(T.After, B.COALESCE_SECONDS, settleRP)
+  if not ok then settleRP() end
+end
+
 local function onEvent(_, event, a1, a2)
   local t = state()
   if not t then return end
-  local l = logState()
-  if l and l.on then
-    local extra
-    if event == "PVP_MATCH_COMPLETE" then
-      extra = "argWinner=" .. B.LogValue(a1) .. " argDuration=" .. B.LogValue(a2)
-    end
-    logSnapshot("ev:" .. tostring(event), extra)
-  end
+  logEvent(event, a1, a2)
   if not t.shown then return end
-  rollDay(t)
+  local c = charState(t)
+  if not c then return end
+  local rolled = rollDay(c)
+  local changed = rolled
   if event == "PLAYER_ENTERING_WORLD" then
-    enterWorld(t, false)
+    enterWorld(c, "world")
+    changed = true
   elseif event == "PLAYER_JOINED_PVP_MATCH" then
-    enterWorld(t, "joined")
+    enterWorld(c, "joined")
+    changed = true
   elseif event == "PVP_MATCH_COMPLETE" then
-    matchComplete(t, a1)
+    matchComplete(c, a1)
+    changed = true
   elseif event == "UPDATE_FACTION" or event == "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" then
     if a1 ~= nil and event == "MAJOR_FACTION_RENOWN_LEVEL_CHANGED" then
       local id = B.PlainNumber(a1)
-      if id ~= nil and id ~= B.RANK_FACTION_ID then return end
+      if id ~= nil and id ~= B.RANK_FACTION_ID then
+        if changed then refresh() end
+        return
+      end
     end
-    -- Right after entering, the first read can still be settling: move the baseline instead.
-      creditDelta(t, event)
+    queueRP()
+    if changed then refresh() end
+    return
   elseif event == "PLAYER_REGEN_DISABLED" or event == "PLAYER_REGEN_ENABLED" then
     applyMouse()
     return
   end
-  refresh()
+  -- Refresh only when a row or the day changed, or on a visit/match event.
+  if changed then refresh() end
 end
 
 -- ---------------------------------------------------------------- slash
--- /pnotes bgtracker [on|off|lock|unlock|reset]
+local function clearVisit(c)
+  if not c then return end
+  c.inBG = false
+  c.visitKey = nil
+  c.baseline, c.baselineAt, c.jumpFrom = nil, nil, nil
+end
+
+-- /pnotes bgtracker [on|off|lock|unlock|reset|resetpos]
 function ns.BGTracker_Slash(rest)
-  local t = state()
+  local t = state(true)
   if not t then say("The BG Tracker is not ready yet."); return end
+  local c = charState(t)
   local arg = (type(rest) == "string" and rest:match("^(%S*)") or ""):lower()
+  local wasShown = t.shown
   if arg == "" then
     t.shown = not t.shown
   elseif arg == "on" then
@@ -481,31 +683,35 @@ function ns.BGTracker_Slash(rest)
     t.locked = true
   elseif arg == "unlock" then
     t.locked = false
-  elseif arg == "reset" then
-    B.ResetToday(t)
+  elseif arg == "reset" or arg == "clear" then
+    B.ResetToday(c)
     say("BG Tracker: today's counts cleared.")
+  elseif arg == "resetpos" then
+    t.pos = nil
+    if frame then place(frame) end
+    say("BG Tracker moved back to its starting spot.")
   else
-    say("Use /pnotes bgtracker on|off|lock|unlock|reset")
+    say("Use /pnotes bgtracker on|off|lock|unlock|reset|resetpos (reset clears today's counts; resetpos moves it back)")
   end
   if not t.shown then
+    -- Turning off: forget the visit and the baseline, so turning it on later never
+    -- credits Rank Points earned while it was off.
+    if wasShown then clearVisit(c) end
     if frame then
       if dragging then pcall(frame.StopMovingOrSizing, frame); dragging = false end
       showHover(false)
       frame:Hide()
     end
-  else
+  elseif not wasShown and (arg == "" or arg == "on") then
     -- Turning on: read where the player is and refresh right away.
-    if arg == "" or arg == "on" then
-      rollDay(t)
-      enterWorld(t, false)
-    end
+    if c then rollDay(c); enterWorld(c, "on") end
   end
   syncEvents()
   refresh()
   if arg == "" or arg == "on" or arg == "off" then
     say("BG Tracker " .. (t.shown and "on" or "off") .. ".")
   elseif arg == "lock" or arg == "unlock" then
-    say("BG Tracker " .. (t.locked and "locked (click-through)" or "unlocked") .. ".")
+    say("BG Tracker " .. (t.locked and "locked (click-through)" or "unlocked (it takes mouse clicks; lock it to let clicks pass through)") .. ".")
   end
 end
 
@@ -518,7 +724,7 @@ function ns.BGLog_Slash(rest)
     l.on = true
     syncEvents()
     logSnapshot("logOn", "v=" .. tostring(ns.VERSION))
-    say("BG log on (" .. tostring(l.max or B.LOG_MAX) .. " entries kept; written on /reload). Play one BG to the end, then /reload.")
+    say("BG log on (" .. tostring(l.max or B.LOG_MAX) .. " entries kept; written on /reload). Play one BG to the end, then /reload. Compare rpTotal= with the season total on the Rank frame.")
   elseif arg == "off" then
     logSnapshot("logOff")
     l.on = false
@@ -534,17 +740,20 @@ end
 
 function ns.BGTracker_Init(a)
   api = a or {}
-  local t = state()
+  root, logDB = nil, nil
+  local t = state(true)
   if not t then return end
   logState()
   ev = CreateFrame("Frame")
   ev:SetScript("OnEvent", onEvent)
   syncEvents()
-  rollDay(t)
-  if t.shown then
-    enterWorld(t, true)
+  local c = charState(t)
+  if c then rollDay(c) end
+  if t.shown and c then
+    enterWorld(c, "login")
     refresh()
   end
+  if t.shown then scheduleReset() end
 end
 
 -- Test/diagnostic view of what is registered (never used by the UI).

@@ -1,11 +1,11 @@
 # Notes (ForeverPriceNotes) 0.18.0: handoff notes
 
-Key-free. This replaces the 0.15.0 handoff.
+Key-free.
 
 ## Current state
 
 - Version **0.18.0** (Interface 16001). Previous version: 0.17.0 (PR #5, not merged).
-- In game: not yet checked for 0.16.0. Leave the pull request unmerged until that review.
+- In game: 0.18.0 is not installed or checked in game yet. Leave pull requests #5 and #6 unmerged until the in-game screenshot checks pass.
 
 ## What the addon does
 
@@ -82,46 +82,75 @@ Combat loads fail closed. Map, More menu, item level drag, tier date text, and t
 
 ## 0.18.0
 
-Daily BG Tracker. Branch `cursor/notes-0180-bg-tracker`, based on 0.17.0 (`d962f91`, PR #5). Not installed anywhere yet: Claude review first, then Tim's OK before any Mac install.
+Daily BG Tracker. Pull request #6, branch `cursor/notes-0180-bg-tracker-d24b` (reviewed head `84d954e`), based on 0.17.0 (`d962f91`, pull request #5, branch `cursor/notes-0170-chat-copy-80f6`). The local working branch is `cursor/notes-0180-bg-tracker`. Not installed anywhere yet: Claude reviewed `84d954e`, the fixes below follow that review, then Tim's OK is needed before any Mac install.
 
 ### Changes since 0.17.0
 
 - New `ForeverPriceNotes/BGTrackerLogic.lua` (pure logic) and `ForeverPriceNotes/BGTracker.lua` (frame, events, slash commands). Both are listed in the TOC after `TravelArrow.lua`.
-- `Core.lua`: `/pnotes bgtracker` (alias `/pnotes bg`) and `/pnotes bglog` dispatch, two help lines, and `ns.BGTracker_Init` on ADDON_LOADED.
+- `Core.lua`: `/pnotes bgtracker` (alias `/pnotes bg`) and `/pnotes bglog` dispatch, two help lines, and `ns.BGTracker_Init`, called inside pcall in the `ADDON_LOADED` handler of Core.lua (the block that starts with `if event ~= "ADDON_LOADED" or name ~= addonName then return end`).
 - `SettingsLogic.lua`: Settings entries `pn_bgtracker` (on/off) and `pn_bgtracker_lock` (lock/unlock).
 - Version 0.18.0 in the TOC and `Logic.lua` (`ns.VERSION`).
 - `tests/chat_copy/notes_chat_copy_sim.lua`: the version check now compares `Logic.lua` with the TOC version instead of the fixed text 0.17.0.
 - New tests: `tests/bg_tracker/bg_tracker_sim.lua` and `tests/bg_tracker/bg_tracker_check.py`.
 
+### Only WSG, AB and DS (Tim, 19 Dec 2026: "AV is not to be counted", "WSG AB DS")
+
+- Counted and shown: WSG = Warsong Gulch (Forever `Map.csv` ID 489, UiMap 1460), AB = Arathi Basin (529, 1461), DS = Darkspear Islands (2997, 2524). The Darkspear Islands row is labeled `DS`.
+- Never counted and never given a row: Alterac Valley (map 30, UiMap 1459) and every other battleground (`instanceType` "pvp" or `C_PvP.IsBattleground()`), for example Battle for Gilneas (map 3005). Saved rows with any other key are dropped on load; an old `di` key is renamed `ds`.
+- If Rank Points from a finished WSG, AB or DS match arrive after zoning into Alterac Valley, another battleground, or outside, they still go to that WSG, AB or DS within 15 minutes of leaving it.
+
+### Fixes after Claude's review of PR #6
+
+- Per character: counts, day, baseline and visit state are kept in `bgTracker.chars[<player GUID>]` (name-realm if the GUID cannot be read). Another character's Rank Points are never credited. `shown`, `locked` and `pos` stay account-wide.
+- Credit order: on a new visit, Rank Points earned since the last read are credited while the previous place is still current; only then is the new battleground set and the new baseline taken.
+- Stale baseline: turning the tracker off clears `inBG`, `visitKey`, `baseline` and `baselineAt`. On login or turning on, a change is credited only if the baseline was read within 15 minutes (`PENDING_SECONDS`); otherwise the baseline is reset without crediting.
+- One Rank Points jump over 1,500 (`RP_JUMP_CAP`) is held and logged; if the next read is still that high it is rebased without crediting. Reads after `UPDATE_FACTION` / `MAJOR_FACTION_RENOWN_LEVEL_CHANGED` are coalesced for 1 second.
+- A repeated `PLAYER_JOINED_PVP_MATCH` on the same saved visit is not a new visit, so a reload cannot count a win twice even if `IsMatchComplete()` reads nil.
+- Relog onto the scoreboard of a finished match: if the match is complete and the winner is readable, the win is counted once.
+- `/pnotes bgtracker resetpos` moves the frame back to its starting spot; `reset` says it clears today's counts.
+- The diagnostic log writes `UPDATE_BATTLEFIELD_SCORE` only when winner or complete changes, and `UPDATE_FACTION` outside battlegrounds only when the Rank Points total changes.
+- Removed unused `B.ENTRY_GRACE`, `S.enteredAt` and the wrong comment about the entry baseline.
+- Normalize runs at Init and on slash commands, not on every event; `UPDATE_FACTION` redraws only when a row or the day changed; a timer refreshes the list shortly after the daily reset while idle; dragging no longer marks the frame user-placed (`SetUserPlaced(false)`, `SetDontSavePosition(true)`).
+
+### Rank Points formula (Forever `Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PVPRankFrame.lua`, client 1.60.1.71346)
+
+```lua
+local PVP_RANK_POINTS_FACTION_ID = 2800;                                                    -- line 1
+local totalRepForCurrentRank = C_MajorFactions.GetTotalReputationForRenownLevel(factionID, rankLevel);  -- line 146
+local myTotalRep = totalRepForCurrentRank + rankPoints;                                     -- line 147
+```
+
+`rankPoints` is `progressionInfo.renownReputationEarned` (line 138). So `GetTotalReputationForRenownLevel(2800, level)` is the total needed to reach the current rank, and the season total is that plus the points inside the rank. This matches `B.SeasonTotal`. In game, compare the bglog `rpTotal=` with the season total on the Rank frame. If the Rank Points API is missing, the tracker prints one chat line while in WSG, AB or DS.
+
 ### Look and controls
 
 - Frame `ForeverPriceNotesBGTracker` on UIParent. No background or border; on mouse hover only, a dark tint (black 0.35) and a faint gold edge (1 px). Hidden again on mouse leave.
-- Gold `GameFontNormal` header `BG Tracker`. White `GameFontHighlight` rows with a black drop shadow (1, -1): `WSG: <wins>, <rank> Rank`, `AB: ...`, `DI: ...`, then a thin gold divider and a gold `Total: <wins>, <rank> Rank`.
-- Rows: WSG = Warsong Gulch (map 489, UiMap 1460), AB = Arathi Basin (529, 1461), DI = Darkspear Islands (2997, 2524). Alterac Valley (map 30, UiMap 1459, name "Alterac Valley") is never shown or counted. Any other battleground (`instanceType` "pvp" or `C_PvP.IsBattleground()`) is shown by its instance name; if the name cannot be read it shows "Other BG", never an id.
-- Left-drag anywhere, clamped to the screen. Position saved in `bgTracker.pos` as `{ point, relPoint, x, y }` (same pattern as the quest tracker).
-- Locked, or in combat: the frame ignores the mouse (click-through), like the waypoint arrow.
+- Gold `GameFontNormal` header `BG Tracker`. White `GameFontHighlight` rows with a black drop shadow (1, -1): `WSG: <wins>, <rank> Rank`, `AB: ...`, `DS: ...`, then a thin gold divider and a gold `Total: <wins>, <rank> Rank`.
+- Left-drag anywhere, clamped to the screen. Position saved in `bgTracker.pos` as `{ point, relPoint, x, y }`.
+- Locked, or in combat: the frame ignores the mouse (click-through). Unlocked (the default), it takes mouse clicks over its area outside combat.
 - Default position: right side of the screen. Default: on, unlocked.
 
 ### Slash commands
 
-- `/pnotes bgtracker` toggles on/off. `/pnotes bgtracker on|off|lock|unlock|reset` (`reset` clears today's counts).
+- `/pnotes bgtracker` toggles on/off. `/pnotes bgtracker on|off|lock|unlock|reset|resetpos` (`reset` clears today's counts for this character; `resetpos` moves it back).
 - `/pnotes bglog on|off|clear`: diagnostic log, off by default.
 - Settings tab: "BG Tracker" and "BG Tracker locked in place" run the same commands.
 
 ### SavedVariables (`ForeverPriceNotesDB`)
 
-- `bgTracker.shown` (bool, default true), `bgTracker.locked` (bool, default false), `bgTracker.pos` ({point, relPoint, x, y}).
-- `bgTracker.day`: day key, `r<server time of next daily reset>` from `C_DateAndTime.GetSecondsUntilDailyReset()` + `GetServerTime()` (within 5 minutes counts as the same day), or `d<YYYY-MM-DD>` local date if that API is missing.
-- `bgTracker.rows[key] = { wins, rp, label }`, key `wsg`, `ab`, `di` or `bg:<lower name>`.
-- `bgTracker.baseline`: last read Rank Points season total (points before the current rank + points inside it).
-- `bgTracker.lastBG`, `bgTracker.lastBGLabel`, `bgTracker.leftAt`: last non-AV battleground and when it was left (Rank Points credited up to 15 minutes after leaving).
-- `bgTracker.counted`: this match's result was already handled (reload dedupe). `bgTracker.inBG`, `bgTracker.visitKey`: current visit, so a reload inside the same battleground is the same visit.
+- `bgTracker.shown` (bool, default true), `bgTracker.locked` (bool, default false), `bgTracker.pos` ({point, relPoint, x, y}): account-wide.
+- `bgTracker.chars[charKey]`, one table per character:
+  - `day`: day key, `r<server time of next daily reset>` from `C_DateAndTime.GetSecondsUntilDailyReset()` + `GetServerTime()` (within 5 minutes counts as the same day), or `d<YYYY-MM-DD>` local date if that API is missing.
+  - `rows[key] = { wins, rp }`, key `wsg`, `ab` or `ds` only.
+  - `baseline`, `baselineAt`: last read Rank Points season total and when it was read.
+  - `lastBG`, `lastBGLabel`, `leftAt`: last WSG, AB or DS and when it was left (Rank Points credited up to 15 minutes after leaving).
+  - `counted`: this match's result was already handled (reload dedupe). `inBG`, `visitKey`: current visit, so a reload inside the same battleground is the same visit.
 - `bglog = { ver = 1, on, seq, max = 300, log = { lines } }`: capped diagnostic log.
 
 ### Counting rules
 
-- Wins: on `PVP_MATCH_COMPLETE`, a win when the winner equals `GetBattlefieldArenaFaction()` (Forever `PVPMatchResults.lua` logic). Counted once per match; `counted` is saved, so a repeated event after /reload does not count again. A new visit clears `counted` only when the match is not complete. An unreadable (secret) result is not final.
-- Rank Points: on `UPDATE_FACTION`, `MAJOR_FACTION_RENOWN_LEVEL_CHANGED`, `PVP_MATCH_COMPLETE`, entering and leaving, the positive change of the season total is credited to the battleground the player is in, or to the last one if left within 15 minutes. While in Alterac Valley nothing is credited. Entering a battleground credits earlier changes first, then sets the baseline.
+- Wins: on `PVP_MATCH_COMPLETE`, a win when the winner equals `GetBattlefieldArenaFaction()` (Forever `PVPMatchResults.lua` logic). Counted once per match; `counted` is saved. A new visit clears `counted` only when the match is not complete. An unreadable (secret) result is not final. Only WSG, AB and DS wins count.
+- Rank Points: the positive change of the season total is credited to the WSG, AB or DS the player is in, or to the last one if left within 15 minutes, including while in Alterac Valley, another battleground, or outside. On a new visit, earlier changes are credited to the previous place before the new battleground and baseline are set.
 - Every event payload and API result goes through `issecretvalue`.
 
 ### Not yet confirmed in game (lesson 0)
@@ -130,11 +159,12 @@ Daily BG Tracker. Branch `cursor/notes-0180-bg-tracker`, based on 0.17.0 (`d962f
 - Whether `GetInstanceInfo()` `instanceID` equals the Map.csv ids, and the `instanceType` string in a battleground.
 - Whether `PVP_MATCH_COMPLETE` fires again after a reload, and whether `PLAYER_JOINED_PVP_MATCH` fires on a reload.
 - Whether `GetBattlefieldArenaFaction()` is readable by addons in Forever.
+- Whether a rank-up read can briefly show the new rank with the old points inside it (the 1,500 jump guard covers it).
 - Use `/pnotes bglog on`, play one battleground to the end, `/reload`, then read `ForeverPriceNotesDB.bglog`.
 
 ### How to test
 
-- `python3 tests/bg_tracker/bg_tracker_check.py ForeverPriceNotes` (sim plus 17 red mutants).
+- `python3 tests/bg_tracker/bg_tracker_check.py ForeverPriceNotes` (sim plus red mutants).
 - `python3 tests/chat_copy/chat_copy_check.py ForeverPriceNotes`.
 - `/workspace/wow_addon_checks/run_all.sh ForeverPriceNotes`.
-- In game: `/pnotes bgtracker` shows the list; play WSG, AB or DI and check the row after the match; `/reload` in the finished battleground and check no double count; drag, lock, unlock; Settings switches.
+- In game: `/pnotes bgtracker` shows WSG, AB, DS and Total; play WSG, AB or DS and check the row after the match; `/reload` in the finished battleground and check no double count; play AV and check nothing changes; drag, lock, unlock, resetpos; Settings switches.

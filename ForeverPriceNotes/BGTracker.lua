@@ -705,6 +705,7 @@ function ns.BGTracker_Slash(rest)
   elseif not wasShown and (arg == "" or arg == "on") then
     -- Turning on: read where the player is and refresh right away.
     if c then rollDay(c); enterWorld(c, "on") end
+    scheduleReset()
   end
   syncEvents()
   refresh()

@@ -202,6 +202,7 @@ function B.NormalizeChar(c)
   c.inBG = c.inBG == true
   c.otherAt = tonumber(c.otherAt)
   c.otherDone = c.otherDone == true
+  c.dropFrom = tonumber(c.dropFrom)
   return c
 end
 

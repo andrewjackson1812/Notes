@@ -198,6 +198,8 @@ local function setBaseline(c, total)
   c.baseline = total
   c.baselineAt = total ~= nil and clock() or nil
   c.jumpFrom, c.dropHeld = nil, nil
+  -- A drop high-water mark only matters while the baseline is below it.
+  if c.dropFrom and (total == nil or total >= c.dropFrom) then c.dropFrom = nil end
 end
 
 local function jumpCap(t)
@@ -235,7 +237,12 @@ local function creditDelta(c, why, opts)
   end
   local changed = false
   local delta = total - base
-  if delta > jumpCap(t) then
+  -- After a drop rebase, dropFrom is the higher total from before the drop. A read back
+  -- at or below it is a return, never a jump; above it, the jump is measured from it.
+  local jumpRef = base
+  local dropFrom = tonumber(c.dropFrom)
+  if dropFrom and dropFrom > jumpRef then jumpRef = dropFrom end
+  if total - jumpRef > jumpCap(t) then
     c.dropHeld = nil
     if c.jumpFrom == nil then
       -- First oversized read: keep the old baseline in case this read is a transient
@@ -246,6 +253,7 @@ local function creditDelta(c, why, opts)
     end
     -- Still oversized on the next read: rebase without crediting.
     logSnapshot("jump:rebase:" .. tostring(why), "delta=" .. tostring(delta))
+    c.dropFrom = nil
     setBaseline(c, total)
     return false
   end
@@ -259,8 +267,27 @@ local function creditDelta(c, why, opts)
       return false
     end
     logSnapshot("drop:rebase:" .. tostring(why), "delta=" .. tostring(delta))
+    -- Remember the higher total from before the drop: if the low read was a glitch and
+    -- the true total comes back, only what goes above it is a real gain (round 3 minor 2).
+    if not dropFrom or base > dropFrom then c.dropFrom = base end
     setBaseline(c, total)
     return false
+  end
+  if dropFrom then
+    if total <= dropFrom then
+      -- Still at or below the total from before the drop: nothing is credited. The
+      -- baseline follows the read, so a real drop's later gains count from here.
+      c.jumpFrom, c.dropHeld = nil, nil
+      c.baseline = total
+      c.baselineAt = clock()
+      if total == dropFrom then c.dropFrom = nil end
+      if delta > 0 then logSnapshot("drop:return:" .. tostring(why), "delta=" .. tostring(delta) .. " below=" .. tostring(dropFrom)) end
+      return false
+    end
+    -- Above the total from before the drop: credit only the part above it.
+    delta = total - dropFrom
+    c.dropFrom = nil
+    logSnapshot("drop:above:" .. tostring(why), "credited=" .. tostring(delta))
   end
   c.jumpFrom, c.dropHeld = nil, nil
   c.baseline = total
@@ -338,6 +365,15 @@ local function enterWorld(c, how)
   local wasIn = c.inBG
   local prevKey = c.visitKey
   local freshOnly = (how == "login" or how == "on")
+  -- Leaving Alterac Valley or another untracked battleground (to the outside, to a ranked
+  -- battleground, or to a different untracked one) forgets the previous WSG/AB/DS, so a
+  -- reward paid on leaving it or just after can never land on that WSG/AB/DS (round 3 minor 1).
+  local prevUntracked = wasIn and type(prevKey) == "string" and prevKey:sub(1, 10) == "untracked:"
+  local function forgetAfterUntracked()
+    if prevUntracked then
+      c.lastBG, c.lastBGLabel, c.leftAt = nil, nil, nil
+    end
+  end
   if kind == "none" or kind == "untracked" then
     -- Outside, or in Alterac Valley / another untracked battleground: nothing here is
     -- counted, but delayed Rank Points from the previous WSG/AB/DS still go to it.
@@ -349,6 +385,7 @@ local function enterWorld(c, how)
       local sameOther = wasIn and prevKey == visit
       S.curKey, S.curLabel, S.curKind = nil, nil, "untracked"
       if not sameOther then
+        forgetAfterUntracked()
         c.otherAt, c.otherDone = clock(), false
         c.counted = false
       elseif c.otherAt == nil then
@@ -365,6 +402,7 @@ local function enterWorld(c, how)
       c.inBG = false
       c.visitKey = nil
       c.otherAt, c.otherDone = nil, nil
+      forgetAfterUntracked()
     end
     -- Credit after the place is known, so the untracked-battleground limits apply.
     creditDelta(c, "left", { freshOnly = freshOnly })
@@ -377,6 +415,7 @@ local function enterWorld(c, how)
   if newVisit then
     -- Credit anything earned since the last read to the previous place first,
     -- while S.cur* and c.lastBG still describe it.
+    forgetAfterUntracked()
     creditDelta(c, "enter", { freshOnly = freshOnly })
   elseif freshOnly then
     creditDelta(c, how, { freshOnly = true })
@@ -390,6 +429,9 @@ local function enterWorld(c, how)
     -- New visit: a finished match from an earlier visit no longer blocks counting.
     local C = type(_G.C_PvP) == "table" and _G.C_PvP or {}
     if B.CallPlain(C.IsMatchComplete) ~= true then c.counted = false end
+    -- A new ranked battleground starts fresh: a drop high-water mark from an earlier
+    -- visit (for example a real season change drop) no longer holds back its gains.
+    c.dropFrom = nil
     local total = readTotal()
     if total ~= nil then setBaseline(c, total) elseif c.baseline == nil then warnNoRP() end
   else
@@ -733,13 +775,13 @@ local function clearVisit(c)
   if not c then return end
   c.inBG = false
   c.visitKey = nil
-  c.baseline, c.baselineAt, c.jumpFrom, c.dropHeld = nil, nil, nil, nil
+  c.baseline, c.baselineAt, c.jumpFrom, c.dropHeld, c.dropFrom = nil, nil, nil, nil, nil
   -- Also forget the last battleground, so nothing earned later can be credited to it.
   c.lastBG, c.lastBGLabel, c.leftAt = nil, nil, nil
   c.otherAt, c.otherDone = nil, nil
 end
 
--- /pnotes bgtracker [on|off|lock|unlock|reset|resetpos]
+-- /pnotes bgtracker [on|off|lock|unlock|reset|resetpos|cap [<n>|reset]]
 function ns.BGTracker_Slash(rest)
   local t = state(true)
   if not t then say("The BG Tracker is not ready yet."); return end
@@ -767,8 +809,30 @@ function ns.BGTracker_Slash(rest)
     t.pos = nil
     if frame then place(frame) end
     say("BG Tracker moved back to its starting spot.")
+  elseif arg == "cap" then
+    -- /pnotes bgtracker cap [ <n> | reset | default ]: the Rank Points jump cap (bgTracker.rpJumpCap).
+    local val = (type(rest) == "string" and rest:match("^%s*%S+%s+(%S+)") or ""):lower()
+    local custom = tonumber(t.rpJumpCap)
+    if val == "" then
+      if custom and custom > 0 then
+        say("BG Tracker Rank Points jump cap: " .. tostring(custom) .. " (custom; default " .. tostring(B.RP_JUMP_CAP) .. "). /pnotes bgtracker cap <n>|reset")
+      else
+        say("BG Tracker Rank Points jump cap: " .. tostring(B.RP_JUMP_CAP) .. " (default). /pnotes bgtracker cap <n>|reset")
+      end
+    elseif val == "reset" or val == "default" then
+      t.rpJumpCap = nil
+      say("BG Tracker Rank Points jump cap reset to the default " .. tostring(B.RP_JUMP_CAP) .. ".")
+    else
+      local n = tonumber(val)
+      if n and n == n and n > 0 and n < math.huge and n == math.floor(n) then
+        t.rpJumpCap = n
+        say("BG Tracker Rank Points jump cap set to " .. tostring(n) .. ".")
+      else
+        say("BG Tracker Rank Points jump cap not changed: use a whole number above 0, or reset. /pnotes bgtracker cap <n>|reset")
+      end
+    end
   else
-    say("Use /pnotes bgtracker on|off|lock|unlock|reset|resetpos (reset clears today's counts; resetpos moves it back)")
+    say("Use /pnotes bgtracker on|off|lock|unlock|reset|resetpos|cap [<n>|reset] (reset clears today's counts; resetpos moves it back; cap sets the Rank Points jump cap)")
   end
   if not t.shown then
     -- Turning off: forget the visit and the baseline, so turning it on later never

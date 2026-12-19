@@ -30,10 +30,10 @@ MUTANTS = [
     ("no_slash", [(C, 'elseif cmd == "bgtracker" or cmd == "bg" then', 'elseif cmd == "bgtracker_x" then')]),
     # Review fixes (Claude, PR #6)
     ('shared_character_state', [(U, '  return B.Char(t, key)\n', '  return B.Char(t, "shared")\n')]),
-    ('credit_after_switch', [(U, '  if newVisit then\n    -- Credit anything earned since the last read to the previous place first,\n    -- while S.cur* and c.lastBG still describe it.\n    creditDelta(c, "enter", { freshOnly = freshOnly })\n  elseif freshOnly then\n    creditDelta(c, how, { freshOnly = true })\n  end\n', '  if false then\n  elseif freshOnly then\n    creditDelta(c, how, { freshOnly = true })\n  end\n'), (U, '  c.visitKey = key\n  c.lastBG, c.lastBGLabel, c.leftAt = key, label, nil\n', '  c.visitKey = key\n  if newVisit then creditDelta(c, "enter", { freshOnly = freshOnly }) end\n  c.lastBG, c.lastBGLabel, c.leftAt = key, label, nil\n')]),
+    ('credit_after_switch', [(U, '  if newVisit then\n    -- Credit anything earned since the last read to the previous place first,\n    -- while S.cur* and c.lastBG still describe it.\n    forgetAfterUntracked()\n    creditDelta(c, "enter", { freshOnly = freshOnly })\n  elseif freshOnly then\n    creditDelta(c, how, { freshOnly = true })\n  end\n', '  if false then\n  elseif freshOnly then\n    creditDelta(c, how, { freshOnly = true })\n  end\n'), (U, '  c.visitKey = key\n  c.lastBG, c.lastBGLabel, c.leftAt = key, label, nil\n', '  c.visitKey = key\n  if newVisit then creditDelta(c, "enter", { freshOnly = freshOnly }) end\n  c.lastBG, c.lastBGLabel, c.leftAt = key, label, nil\n')]),
     ('off_keeps_visit_state', [(U, '    if wasShown then clearVisit(c) end\n', '')]),
     ('no_stale_baseline_guard', [(U, '  if opts.freshOnly then\n    local at', '  if false then\n    local at')]),
-    ('no_jump_cap', [(U, '  if delta > jumpCap(t) then', '  if false then')]),
+    ('no_jump_cap', [(U, '  if total - jumpRef > jumpCap(t) then', '  if false then')]),
     ('joined_is_new_visit', [(U, '  local sameVisit = wasIn and prevKey == key', '  local sameVisit = wasIn and prevKey == key and how ~= "joined"')]),
     ('no_relog_finished_count', [(U, '  else\n    countFinishedIfNeeded(c)\n  end', '  end')]),
     ('no_resetpos', [(U, '  elseif arg == "resetpos" then', '  elseif arg == "resetpos_x" then')]),
@@ -49,6 +49,12 @@ MUTANTS = [
     ('low_read_taken_at_once', [(U, '  if delta < 0 then\n', '  if false then\n')]),
     ('idle_timer_while_off', [(U, '  if not t0 or not t0.shown then return end -- off: no idle timer\n', '')]),
     ('jump_cap_not_configurable', [(U, '  local v = t and tonumber(t.rpJumpCap)\n', '  local v = nil\n')]),
+    # Round 3 review fixes (Claude, PR #6 R3)
+    ('leaving_untracked_keeps_last_bg', [(U, '  local function forgetAfterUntracked()\n    if prevUntracked then', '  local function forgetAfterUntracked()\n    if false then')]),
+    ('drop_rebase_forgets_high_water', [(U, '    if not dropFrom or base > dropFrom then c.dropFrom = base end\n', '')]),
+    ('drop_return_credited_in_full', [(U, '  if dropFrom then\n    if total <= dropFrom then', '  if false then\n    if total <= dropFrom then')]),
+    ('no_cap_slash', [(U, '  elseif arg == "cap" then\n', '  elseif arg == "cap_x" then\n')]),
+    ('cap_slash_accepts_bad_input', [(U, 'n > 0 and n < math.huge and n == math.floor(n) then', 'n ~= nil then')]),
 ]
 
 def run(addon):

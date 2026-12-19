@@ -82,7 +82,7 @@ Combat loads fail closed. Map, More menu, item level drag, tier date text, and t
 
 ## 0.18.0
 
-Daily BG Tracker. Pull request #6, branch `cursor/notes-0180-bg-tracker-d24b` (first reviewed at head `84d954e`, round 2 reviewed at head `c5cf51b`), based on 0.17.0 (`d962f91`, pull request #5, branch `cursor/notes-0170-chat-copy-80f6`). The local working branch is `cursor/notes-0180-bg-tracker`. Not installed anywhere yet: the fixes below follow Claude's round 1 review of `84d954e` and round 2 review of `c5cf51b`; the head to install is the commit with the round 2 fixes (on top of `c5cf51b`), after Claude re-checks it and Tim OKs the Mac install.
+Daily BG Tracker. Pull request #6, branch `cursor/notes-0180-bg-tracker-d24b` (first reviewed at head `84d954e`, round 2 reviewed at head `c5cf51b`), based on 0.17.0 (`d962f91`, pull request #5, branch `cursor/notes-0170-chat-copy-80f6`). The local working branch is `cursor/notes-0180-bg-tracker`. Not installed anywhere yet: the fixes below follow Claude's round 1 review of `84d954e` and round 2 review of `c5cf51b`; round 2 fixes are commit `824b063`; Claude's round 3 review approved `824b063` for Mac testing with two minor items and one note left, and Tim asked for all of them to be fixed. The head to install is the commit with the round 3 fixes (on top of `824b063`), after Claude re-checks it and Tim OKs the Mac install.
 
 ### Changes since 0.17.0
 
@@ -116,11 +116,20 @@ Daily BG Tracker. Pull request #6, branch `cursor/notes-0180-bg-tracker-d24b` (f
 
 - Must-fix 1: turning the tracker off (slash or Settings) now also clears `lastBG`, `lastBGLabel`, `leftAt`, `otherAt` and `otherDone`. Backstop: outside, or inside an untracked battleground, Rank Points go to `lastBG` only when `leftAt` is set and within 15 minutes; never when `leftAt` is nil.
 - Must-fix 2: records stay keyed by the player GUID. Once a GUID is read it is remembered in `bgTracker.charIds[<name-realm>]`. If the GUID cannot be read at `ADDON_LOADED` (fresh login), Init does not touch character state; the day rollover and the login read (`enterWorld(c, "login")` with the 15-minute stale-baseline check) run on `PLAYER_LOGIN`, or on the first event where the GUID is readable, or on the first `PLAYER_ENTERING_WORLD`. `PLAYER_LOGIN` is registered for this. A record saved under the name-realm key is folded into the GUID record (`B.MergeNameRealm`). If the GUID is late again in a later session, the remembered GUID is used, so no second record appears.
-- Minor 1: inside Alterac Valley or another untracked battleground, delayed Rank Points credit the previous WSG, AB or DS only within `OTHER_BG_GRACE` (2 minutes) after entering it, and never after that battleground fires `PVP_MATCH_COMPLETE` (or a reload there finds `IsMatchComplete()` true). After leaving it, the normal 15-minute window from `leftAt` applies again.
+- Minor 1: inside Alterac Valley or another untracked battleground, delayed Rank Points credit the previous WSG, AB or DS only within `OTHER_BG_GRACE` (2 minutes) after entering it, and never after that battleground fires `PVP_MATCH_COMPLETE` (or a reload there finds `IsMatchComplete()` true). After leaving it, the normal 15-minute window from `leftAt` applies again. (Changed by the round 3 fix below: leaving it now forgets the previous WSG, AB or DS.)
 - Minor 2: the 1,500 jump cap (`B.RP_JUMP_CAP`) is a guess; no Forever maximum single-match Rank Points gain is documented. `bgTracker.rpJumpCap` (a positive number in `ForeverPriceNotesDB`) overrides it. In game, read the bglog `credit:` lines (`delta=`) to see real single gains, and raise the cap if a real WSG, AB or DS gain is above it.
 - Minor 3: one read below the baseline is held (`drop:held`), like a large positive jump. If the next read is back at or above the baseline, nothing is lost; only if it is still lower is the baseline rebased (`drop:rebase`).
 - Nit 1: the idle daily-reset timer is armed only while the tracker is on; turning it off cancels it, and it is not re-armed while off.
 - Nit 2: removed the duplicate `S.cur*` assignments and the repeated `newVisit` line in `enterWorld`, the unused `B.LabelFor` (with its dead `bg:` branch) and the dead label code in `row()`.
+
+### Fixes after Claude's round 3 review of PR #6 (head `824b063`)
+
+Tim, 19 Dec 2026: "i want it all fixed".
+
+- Minor 1: leaving Alterac Valley or another untracked battleground (to the outside, to a WSG, AB or DS, or to a different untracked battleground) now also clears `lastBG`, `lastBGLabel` and `leftAt`, before the Rank Points read on that zone change. A reward paid on leaving it, or by an `UPDATE_FACTION` just after, can no longer land on the previous WSG, AB or DS. Inside the untracked battleground the round 2 limits still apply (first 2 minutes, before its own match completes), so late WSG points while loading into AV still go to WSG. Late points after leaving WSG, AB or DS straight to the outside still credit it for 15 minutes.
+- Minor 2: when a low read is still low on the 1-second recheck and the baseline is rebased down (`drop:rebase`), the total from before the drop is saved as `dropFrom` (per character, survives /reload). While the total is at or below `dropFrom`, a rise moves the baseline but credits nothing (`drop:return`). When the total goes above `dropFrom`, only the part above it is credited (`drop:above`), and `dropFrom` is cleared. `dropFrom` is also cleared when it is no longer below the baseline, when turning the tracker off, and when a new WSG, AB or DS visit starts (so a real drop, such as a season change, does not hold back the next match). The jump cap is measured from `dropFrom` while it is set.
+- Note 3: `/pnotes bgtracker cap` prints the current Rank Points jump cap and whether it is the default or custom. `/pnotes bgtracker cap <n>` sets `bgTracker.rpJumpCap` to a whole number above 0. `/pnotes bgtracker cap reset` or `/pnotes bgtracker cap default` removes it and restores the 1,500 default. Anything else (text, 0, negative, fractions, infinity) is refused with a message and changes nothing. The `cap` command never toggles the tracker.
+- Tests: `tests/bg_tracker` now has 128 sim checks and 41 red mutants, including Claude's round 3 scenarios (WSG win +150, Gilneas, leave Gilneas, +200 stays `WSG: 1, 150 Rank`; DS low read 500 below for 3 seconds, then the true +150 stays `DS: 0, 150 Rank`). Three older checks were changed to match the new rules: the delayed-points-in-AV check now reads inside that same AV visit before leaving it; "RP arriving after leaving AV" now expects no WSG credit; after a real drop, a gain that stays below the total from before the drop is no longer credited, and the part above it is.
 
 ### Rank Points formula (Forever `Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PVPRankFrame.lua`, client 1.60.1.71346)
 
@@ -142,7 +151,7 @@ local myTotalRep = totalRepForCurrentRank + rankPoints;                         
 
 ### Slash commands
 
-- `/pnotes bgtracker` toggles on/off. `/pnotes bgtracker on|off|lock|unlock|reset|resetpos` (`reset` clears today's counts for this character; `resetpos` moves it back).
+- `/pnotes bgtracker` toggles on/off. `/pnotes bgtracker on|off|lock|unlock|reset|resetpos` (`reset` clears today's counts for this character; `resetpos` moves it back). `/pnotes bgtracker cap [<n>|reset|default]` shows, sets or resets the Rank Points jump cap.
 - `/pnotes bglog on|off|clear`: diagnostic log, off by default.
 - Settings tab: "BG Tracker" and "BG Tracker locked in place" run the same commands.
 
@@ -156,6 +165,7 @@ local myTotalRep = totalRepForCurrentRank + rankPoints;                         
   - `lastBG`, `lastBGLabel`, `leftAt`: last WSG, AB or DS and when it was left (Rank Points credited up to 15 minutes after leaving).
   - `counted`: this match's result was already handled (reload dedupe). `inBG`, `visitKey`: current visit, so a reload inside the same battleground is the same visit.
   - `otherAt`, `otherDone`: when the current Alterac Valley or other untracked battleground was entered, and whether its match completed.
+  - `dropFrom`: after a drop rebase, the Rank Points total from before the drop; rises up to it are not credited.
 - `bgTracker.charIds[<name-realm>] = <player GUID>`: remembers each character's GUID for sessions where it cannot be read at `ADDON_LOADED`.
 - `bgTracker.rpJumpCap` (optional number): overrides the 1,500 Rank Points jump cap.
 - `bglog = { ver = 1, on, seq, max = 300, log = { lines } }`: capped diagnostic log.

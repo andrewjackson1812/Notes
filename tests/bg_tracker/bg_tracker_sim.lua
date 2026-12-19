@@ -253,14 +253,16 @@ ok("wins", hasLine("DS: 2, 300 Rank"), "DS wins not counted: " .. lines())
 ok("total", hasLine("Total: 3, 485 Rank"), "total wrong: " .. lines())
 
 -- AV never shown or counted
-visit("av", true, 0)
+inside("av"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 ok("av", not lines():find("AV") and not lines():find("Alterac") and hasLine("Total: 3, 485 Rank"), "AV appeared: " .. lines())
 -- Tim (Dec 19, 2026): Rank Points that arrive while in AV within 15 minutes of a
 -- WSG/AB/DS match are that match's delayed points and credit it; AV gets no row.
 -- (R2 minor 1: only before AV's own PVP_MATCH_COMPLETE, so the 50 arrive while AV runs.)
-inside("av"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+-- (R3 minor 1: checked inside that same AV visit, before leaving it.)
 W.earned = W.earned + 50; fire("UPDATE_FACTION"); settle()
 ok("av", hasLine("DS: 2, 350 Rank") and hasLine("Total: 3, 535 Rank") and not lines():find("AV"), "delayed RP arriving in AV not credited to DS: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+ok("av", not lines():find("AV") and not lines():find("Alterac"), "AV appeared: " .. lines())
 
 -- reload inside a finished WSG: repeated PVP_MATCH_COMPLETE must not double count
 inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
@@ -641,7 +643,7 @@ fire("PLAYER_ENTERING_WORLD")
 gain(150); fire("UPDATE_FACTION")
 ok("av_late", hasLine("DS: 1, 150 Rank") and not lines():find("AV"), "DS RP arriving in AV lost or AV counted: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
--- Delayed RP arriving after leaving AV, within 15 minutes of leaving DS.
+-- R3 minor 1: RP arriving after leaving AV, within 15 minutes of leaving WSG, is not credited to WSG.
 fresh()
 inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 W.complete = true; W.winner = W.myFaction
@@ -649,7 +651,7 @@ fire("PVP_MATCH_COMPLETE", W.winner, 500)
 inside("av"); fire("PLAYER_ENTERING_WORLD")
 outside(); fire("PLAYER_ENTERING_WORLD")
 gain(150); fire("UPDATE_FACTION")
-ok("av_late", hasLine("WSG: 1, 150 Rank"), "WSG RP arriving after AV lost: " .. lines())
+ok("av_late", hasLine("WSG: 1, 0 Rank"), "RP arriving after leaving AV credited to WSG: " .. lines())
 -- Delayed RP into another untracked BG (Battle for Gilneas) credit the previous AB.
 fresh()
 inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
@@ -824,7 +826,7 @@ W.earned = keepEarned + 150
 fire("UPDATE_FACTION"); advance(5)
 W.deferTimers = false
 ok("lowread", hasLine("DS: 0, 150 Rank"), "brief low read lost the real gain: " .. lines())
--- a real drop (still lower on the next read) rebases
+-- a real drop (still lower on the next read) rebases, remembering the higher total (R3 minor 2)
 fresh()
 inside("ds"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 W.deferTimers = true
@@ -835,7 +837,10 @@ ok("lowread", me().dropHeld == nil or me().dropHeld == false, "real drop still h
 W.earned = W.earned + 40
 fire("UPDATE_FACTION"); advance(5)
 W.deferTimers = false
-ok("lowread", hasLine("DS: 0, 40 Rank"), "real drop not rebased, or later gain lost: " .. lines())
+ok("lowread", hasLine("DS: 0, 0 Rank"), "gain below the total from before the drop was credited: " .. lines())
+W.earned = W.earned + 30 -- back to 10 above the total from before the drop
+fire("UPDATE_FACTION"); advance(5)
+ok("lowread", hasLine("DS: 0, 10 Rank") and me().dropFrom == nil, "gain above the total from before the drop not credited in part: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
 -- R2 nit 1: no idle daily-reset timer while the tracker is off.
@@ -857,6 +862,116 @@ slash("on")
 -- R2 nit 2: dead label code removed.
 local lg2 = read(ADDON .. "/BGTrackerLogic.lua")
 ok("dead", not lg2:find("LabelFor", 1, true) and not lg2:find('"bg:"', 1, true), "dead B.LabelFor still present")
+
+-- R3 minor 1: WSG win +150, enter Gilneas, leave Gilneas, delayed +200 -> WSG stays 1, 150.
+fresh()
+visit("wsg", true, 150)
+advance(60)
+W.map, W.name, W.itype, W.isBG, W.ui = 3005, "Battle for Gilneas", "pvp", true, 0
+W.complete = false
+fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+advance(150)
+W.complete = true; W.winner = W.myFaction
+fire("PVP_MATCH_COMPLETE", W.winner, 150)
+outside(); fire("PLAYER_ENTERING_WORLD") -- Gilneas reward paid with the zone-out
+gain(200); fire("UPDATE_FACTION"); settle()
+ok("r3_other_leave", hasLine("WSG: 1, 150 Rank"), "Gilneas RP paid on leaving Gilneas credited to WSG: " .. lines())
+-- same, reward arriving with an UPDATE_FACTION just after leaving Gilneas
+fresh()
+visit("wsg", true, 150)
+advance(60)
+W.map, W.name, W.itype, W.isBG, W.ui = 3005, "Battle for Gilneas", "pvp", true, 0
+W.complete = false
+fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+advance(150)
+outside(); fire("PLAYER_ENTERING_WORLD")
+advance(5)
+gain(200); fire("UPDATE_FACTION"); settle()
+ok("r3_other_leave", hasLine("WSG: 1, 150 Rank"), "Gilneas RP just after leaving Gilneas credited to WSG: " .. lines())
+-- leaving AV: same rule
+fresh()
+visit("wsg", true, 150)
+inside("av"); fire("PLAYER_ENTERING_WORLD")
+advance(150)
+outside(); fire("PLAYER_ENTERING_WORLD")
+gain(200); fire("UPDATE_FACTION"); settle()
+ok("r3_other_leave", hasLine("WSG: 1, 150 Rank"), "RP after leaving AV credited to WSG: " .. lines())
+-- Gilneas left straight into the next AB: the Gilneas reward does not land on the old WSG
+fresh()
+visit("wsg", true, 150)
+advance(60)
+W.map, W.name, W.itype, W.isBG, W.ui = 3005, "Battle for Gilneas", "pvp", true, 0
+W.complete = false
+fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+advance(150)
+inside("ab"); gain(200); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+ok("r3_other_leave", hasLine("WSG: 1, 150 Rank"), "Gilneas RP on entering AB credited to WSG: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+-- late WSG RP after leaving WSG to the outside (no untracked BG) still credit WSG
+fresh()
+visit("wsg", true, 0)
+advance(30)
+gain(150); fire("UPDATE_FACTION"); settle()
+ok("r3_other_leave", hasLine("WSG: 1, 150 Rank"), "late WSG RP outside lost: " .. lines())
+
+-- R3 minor 2: DS inside, a read 500 below for 3 seconds, then the true +150 -> DS 0, 150.
+fresh()
+inside("ds"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.deferTimers = true
+local r3Level, r3Earned = W.level, W.earned
+W.earned = W.earned - 500
+fire("UPDATE_FACTION"); advance(1) -- settled read holds the drop
+advance(1)                        -- recheck still low: rebased
+advance(2)                        -- low for 3 seconds in all
+W.earned = r3Earned + 150
+fire("UPDATE_FACTION"); advance(5)
+W.deferTimers = false
+ok("r3_lowread", hasLine("DS: 0, 150 Rank"), "low read lasting 3 seconds overcounted on return: " .. lines())
+-- same with a reload while the read is low
+fresh()
+inside("ds"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.deferTimers = true
+r3Earned = W.earned
+W.earned = W.earned - 500
+fire("UPDATE_FACTION"); advance(1); advance(1)
+boot(); fire("PLAYER_ENTERING_WORLD")
+advance(2)
+W.earned = r3Earned + 150
+fire("UPDATE_FACTION"); advance(5)
+W.deferTimers = false
+ok("r3_lowread", hasLine("DS: 0, 150 Rank"), "low read across a reload overcounted on return: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+
+-- R3 note 3: /pnotes bgtracker cap
+fresh()
+printed = {}
+slash("cap")
+ok("cap_slash", #printed > 0 and printed[#printed]:find("1500 (default)", 1, true) ~= nil, "cap without argument did not print the default: " .. tostring(printed[#printed]))
+slash("cap 300")
+ok("cap_slash", DB.bgTracker.rpJumpCap == 300, "cap 300 not saved: " .. tostring(DB.bgTracker.rpJumpCap))
+printed = {}
+slash("cap")
+ok("cap_slash", printed[#printed]:find("300 (custom", 1, true) ~= nil, "cap did not print the custom value: " .. tostring(printed[#printed]))
+inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.deferTimers = true
+gain(400); fire("UPDATE_FACTION"); advance(5)
+W.deferTimers = false
+ok("cap_slash", hasLine("AB: 0, 0 Rank"), "cap set by slash not used: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+for _, bad in ipairs({ "abc", "0", "-5", "12.5", "1e999", "5x" }) do
+  printed = {}
+  slash("cap " .. bad)
+  ok("cap_slash", DB.bgTracker.rpJumpCap == 300 and printed[#printed]:find("not changed", 1, true) ~= nil, "bad cap input accepted: " .. bad .. " -> " .. tostring(DB.bgTracker.rpJumpCap))
+end
+ok("cap_slash", DB.bgTracker.shown == true, "cap command toggled the tracker")
+slash("cap reset")
+ok("cap_slash", DB.bgTracker.rpJumpCap == nil, "cap reset did not restore the default")
+slash("cap 250")
+slash("cap default")
+ok("cap_slash", DB.bgTracker.rpJumpCap == nil, "cap default did not restore the default")
+printed = {}
+slash("cap")
+ok("cap_slash", printed[#printed]:find("1500 (default)", 1, true) ~= nil, "cap after reset did not print the default: " .. tostring(printed[#printed]))
 
 print(string.format("bg_tracker_sim: %d passed, %d failed", passes, fails))
 os.exit(fails == 0 and 0 or 1)

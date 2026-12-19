@@ -1,4 +1,13 @@
-# Notes 0.16.0
+# Notes 0.17.0
+
+## 0.17.0 (18 Dec 2026): copy chat
+
+- **Chat** button on the Notes title bar, left of Share (notes view only). It opens the Copy chat popup with the most recent chat lines (up to 200) in a text box you can select in. **Select All**, then Cmd+C (Mac) or Ctrl+C, copies them. There is no Copy button because addons cannot use the clipboard.
+- **Insert into note** inserts the selected text, or all of it, at the cursor in the current note. **Insert line** inserts the line the cursor is on. Nothing is inserted unless the note box holds the note it was loaded from.
+- **Links: Plain** removes color and link codes for pasting outside WoW. **Links: Keep** keeps links and colors for the note. Battle.net names (`|K...|k`) show as `?` in Plain mode.
+- Lines are read from the currently selected chat tab (General by default). If that cannot be read, Notes uses chat lines it captured since login. Hidden (secret) lines show as "[hidden chat line]".
+- The version shows as "Notes 0.17.0".
+
 
 ## 0.16.0 (12 Dec 2026): crafting materials and recipe sources
 

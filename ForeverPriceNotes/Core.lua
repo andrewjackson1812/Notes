@@ -4072,7 +4072,8 @@ local function installMinimap()
         GameTooltip:AddLine("Left-click: open notes", 1, 1, 1)
         GameTooltip:AddLine("Shift+click: gold sessions", 1, 1, 1)
         GameTooltip:AddLine("Drag: move", 1, 1, 1)
-        GameTooltip:AddLine("Right-click: hide (/pnotes minimap to show)", 1, 1, 1)
+        -- 0.18.0: right-click opens the minimap menu (BG Tracker on/off, hide button).
+        GameTooltip:AddLine("Right-click: menu (BG Tracker on/off)", 1, 1, 1)
         GameTooltip:AddLine("Or type /pnotes", 1, 1, 1)
       end
       GameTooltip:Show()
@@ -4088,16 +4089,28 @@ local function installMinimap()
       end
       button = safe(button)
       if button == "RightButton" then
-        if db then db.minimapHide = true end
-        self:Hide()
-        say("minimap button hidden; /pnotes minimap to show")
+        -- 0.18.0: right-click opens the minimap menu (BGTracker.lua). "Hide minimap button"
+        -- in that menu does what right-click did before. If the menu is unavailable,
+        -- right-click still hides the button.
+        if not (ns.MinimapMenu_Toggle and ns.MinimapMenu_Toggle(self)) then self.fpnHideSelf() end
         return
       end
+      if ns.MinimapMenu_Close then ns.MinimapMenu_Close() end
       if isShiftClick() then
         ns.Sessions_Open()
         return
       end
       toggleWindow()
+    end)
+    btn.fpnHideSelf = function()
+      if db then db.minimapHide = true end
+      btn:Hide()
+      say("minimap button hidden; /pnotes minimap to show")
+    end
+
+    btn:SetScript("OnMouseDown", function(_, button)
+      -- 0.18.0: a right press while the minimap menu is open closes it (no reopen on mouse up).
+      if ns.MinimapMenu_OwnerMouseDown then ns.MinimapMenu_OwnerMouseDown(safe(button)) end
     end)
 
     btn:SetScript("OnDragStart", function(self)

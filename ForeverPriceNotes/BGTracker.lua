@@ -909,3 +909,233 @@ function ns.BGTracker_RegisteredEvents()
   table.sort(out)
   return out
 end
+
+-- ---------------------------------------------------------------- minimap right-click menu (0.18.0)
+-- Tim, 19 Dec 2026: "I want to right click the Notes mini map icon, and see the option to turn on/off bg tracker".
+-- Right-click on the Notes minimap button used to hide the button. It now opens this small menu of our own
+-- frames (never a Blizzard dropdown, own color textures, no template), with:
+--   "BG Tracker: On" / "BG Tracker: Off"  (the current state; a click toggles it through the same
+--                                          ns.BGTracker_Slash("") path that /pnotes bgtracker uses)
+--   "Hide minimap button"                (the old right-click action, kept as a menu option)
+-- Closes on: picking an item, a second right-click on the button, a click outside (GLOBAL_MOUSE_DOWN,
+-- registered only while shown), Escape (listed in UISpecialFrames, appended), and when the button hides.
+-- Never takes keyboard focus (no edit box) and calls no protected API.
+local MM_NAME = "ForeverPriceNotesMinimapMenu"
+local MM_W, MM_ROW_H, MM_PAD = 176, 20, 6
+local mm, mmRows, mmDismiss, mmOwner, mmClosedByOwner = nil, {}, nil, nil, false
+
+local function mmPlain(v)
+  if B.IsSecret and B.IsSecret(v) then return nil end
+  return v
+end
+
+local function mmShown()
+  local t = state()
+  return (t and t.shown) == true
+end
+
+function ns.BGTracker_IsShown()
+  return mmShown()
+end
+
+local function mmOver(f)
+  if not f or type(_G.MouseIsOver) ~= "function" then return false end
+  local ok, v = pcall(_G.MouseIsOver, f)
+  return ok and mmPlain(v) == true
+end
+
+local function mmClose()
+  if mm and mm:IsShown() then mm:Hide() end
+end
+
+local function mmListen(on)
+  if not mmDismiss then return end
+  if on then
+    pcall(mmDismiss.RegisterEvent, mmDismiss, "GLOBAL_MOUSE_DOWN")
+  else
+    pcall(mmDismiss.UnregisterEvent, mmDismiss, "GLOBAL_MOUSE_DOWN")
+  end
+end
+
+local function mmItems()
+  return {
+    { id = "bgtracker", label = "BG Tracker: " .. (mmShown() and "On" or "Off"), on = mmShown() },
+    { id = "hide", label = "Hide minimap button" },
+  }
+end
+
+local function mmPaint()
+  for i, it in ipairs(mmItems()) do
+    local row = mmRows[i]
+    row.fpnId = it.id
+    row.fs:SetText(it.label)
+    if row.fs.SetTextColor then
+      if it.id == "bgtracker" and it.on then
+        pcall(row.fs.SetTextColor, row.fs, 0.3, 1, 0.3)
+      else
+        pcall(row.fs.SetTextColor, row.fs, 1, 1, 1)
+      end
+    end
+  end
+end
+
+local function mmPick(id)
+  local owner = mmOwner
+  mmClose()
+  if id == "bgtracker" then
+    -- Same toggle path as /pnotes bgtracker with no argument (and the Settings row).
+    ns.BGTracker_Slash("")
+  elseif id == "hide" then
+    if owner and owner.fpnHideSelf then owner.fpnHideSelf() end
+  end
+end
+
+-- Keep the menu on screen: move it left/up when it would run past the right/bottom edge.
+local function mmPlace(owner)
+  mm:ClearAllPoints()
+  local cx, cy
+  if type(_G.GetCursorPosition) == "function" then
+    local ok, x, y = pcall(_G.GetCursorPosition)
+    if ok then cx, cy = tonumber(mmPlain(x)), tonumber(mmPlain(y)) end
+  end
+  local scale = 1
+  if _G.UIParent and _G.UIParent.GetEffectiveScale then
+    local ok, s = pcall(_G.UIParent.GetEffectiveScale, _G.UIParent)
+    s = ok and tonumber(mmPlain(s)) or nil
+    if s and s > 0 then scale = s end
+  end
+  if cx and cy and _G.UIParent then
+    cx, cy = cx / scale, cy / scale
+    local sw = _G.UIParent.GetWidth and tonumber(mmPlain(_G.UIParent:GetWidth())) or nil
+    local sh = _G.UIParent.GetHeight and tonumber(mmPlain(_G.UIParent:GetHeight())) or nil
+    local w, h = mm:GetWidth() or MM_W, mm:GetHeight() or 0
+    if not (sw and sw > 0) then sw = nil end
+    if not (sh and sh > 0) then sh = nil end
+    if sw and cx + w > sw then cx = math.max(0, sw - w) end
+    if sh and cy > sh then cy = sh end
+    if cy - h < 0 then cy = h end
+    if cx < 0 then cx = 0 end
+    mm:SetPoint("TOPLEFT", _G.UIParent, "BOTTOMLEFT", cx, cy)
+  elseif owner then
+    mm:SetPoint("TOPLEFT", owner, "BOTTOMLEFT", 0, 0)
+  end
+end
+
+local function mmBuild(owner)
+  if mm then return mm end
+  local f = CreateFrame("Frame", MM_NAME, _G.UIParent)
+  local items = mmItems()
+  f:SetWidth(MM_W)
+  f:SetHeight(2 * MM_PAD + #items * MM_ROW_H)
+  if f.SetFrameStrata then pcall(f.SetFrameStrata, f, "FULLSCREEN_DIALOG") end
+  if f.SetClampedToScreen then pcall(f.SetClampedToScreen, f, true) end
+  if f.EnableMouse then f:EnableMouse(true) end
+  f:Hide()
+  local border = f:CreateTexture(nil, "BACKGROUND")
+  border:SetAllPoints(f)
+  fill(border, 0.45, 0.38, 0.2, 1)
+  local bg = f:CreateTexture(nil, "BORDER")
+  bg:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+  bg:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+  fill(bg, 0.08, 0.08, 0.10, 0.97)
+  for i = 1, #items do
+    local row = CreateFrame("Button", nil, f)
+    row:SetHeight(MM_ROW_H)
+    row:SetPoint("TOPLEFT", f, "TOPLEFT", MM_PAD, -MM_PAD - (i - 1) * MM_ROW_H)
+    row:SetPoint("TOPRIGHT", f, "TOPRIGHT", -MM_PAD, -MM_PAD - (i - 1) * MM_ROW_H)
+    if row.RegisterForClicks then pcall(row.RegisterForClicks, row, "LeftButtonUp", "RightButtonUp") end
+    local hl = row:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(row)
+    fill(hl, 1, 1, 1, 0.12)
+    local fs = row:CreateFontString(nil, "OVERLAY")
+    fontObject(fs, "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", row, "LEFT", 6, 0)
+    if fs.SetJustifyH then fs:SetJustifyH("LEFT") end
+    row.fs = fs
+    row:SetScript("OnClick", function(self)
+      if self.fpnId then mmPick(self.fpnId) end
+    end)
+    mmRows[i] = row
+  end
+  mmDismiss = CreateFrame("Frame")
+  mmDismiss:SetScript("OnEvent", function(_, event, button)
+    if event ~= "GLOBAL_MOUSE_DOWN" or not f:IsShown() then return end
+    if mmOver(f) then return end
+    -- A right press on the minimap button itself: remember it, so the right-click that
+    -- follows (OnClick on mouse up) closes the menu instead of opening it again.
+    -- A left press must not leave that flag set, or the next right-click cannot open.
+    local btn = mmPlain(button)
+    mmClosedByOwner = (btn == nil or btn == "RightButton") and mmOver(mmOwner)
+    mmClose()
+  end)
+  f:SetScript("OnShow", function() mmListen(true) end)
+  f:SetScript("OnHide", function() mmListen(false) end)
+  if owner and owner.HookScript then
+    pcall(owner.HookScript, owner, "OnHide", function() mmClose() end)
+  end
+  if type(_G.UISpecialFrames) == "table" then
+    local present = false
+    for i = 1, #_G.UISpecialFrames do
+      if _G.UISpecialFrames[i] == MM_NAME then present = true end
+    end
+    if not present then _G.UISpecialFrames[#_G.UISpecialFrames + 1] = MM_NAME end
+  end
+  mm = f
+  return f
+end
+
+-- Right-button press on the minimap button (Core.lua OnMouseDown). If the menu is open, this press
+-- closes it, and the right-click that follows on mouse up must not open it again.
+function ns.MinimapMenu_OwnerMouseDown(button)
+  if button ~= nil and button ~= "RightButton" then return end
+  if mm and mm:IsShown() then
+    mmClosedByOwner = true
+    mmClose()
+  end
+end
+
+-- Called by the Notes minimap button on right-click (Core.lua). Returns true when handled;
+-- false lets Core.lua fall back to the old right-click action (hide the button).
+function ns.MinimapMenu_Toggle(owner)
+  if not owner then return false end
+  local ok, err = pcall(function()
+    mmOwner = owner
+    local f = mmBuild(owner)
+    if mmClosedByOwner then
+      mmClosedByOwner = false
+      mmClose()
+      return
+    end
+    if f:IsShown() then
+      mmClose()
+      return
+    end
+    mmPaint()
+    mmPlace(owner)
+    f:Show()
+    if ns.RaiseMenu then ns.RaiseMenu(f) end
+  end)
+  if not ok then
+    say("Notes minimap menu failed: " .. tostring(err))
+    return false
+  end
+  return true
+end
+
+function ns.MinimapMenu_IsShown()
+  return (mm and mm:IsShown()) == true
+end
+
+function ns.MinimapMenu_Close()
+  -- Left-click on the button closes the menu through this path. Clear the right-click
+  -- reopen guard so a later right-click can open the menu again.
+  mmClosedByOwner = false
+  mmClose()
+end
+
+-- Test view of the menu's item labels (never used by the UI).
+function ns.MinimapMenu_Labels()
+  local out = {}
+  for i, row in ipairs(mmRows) do if row.fs then out[i] = row.fs:GetText() end end
+  return out
+end

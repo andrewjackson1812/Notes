@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Notes 0.18.0 BG Tracker check: runs bg_tracker_sim.lua on the addon and proves
-each red mutant fails (exit 1 with at least one FAIL line)."""
+each red mutant fails (exit 1 with at least one FAIL line). Also runs
+minimap_menu_sim.lua (right-click menu on the Notes minimap button) and its red mutants."""
 import os, shutil, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -57,9 +58,58 @@ MUTANTS = [
     ('cap_slash_accepts_bad_input', [(U, 'n > 0 and n < math.huge and n == math.floor(n) then', 'n ~= nil then')]),
 ]
 
-def run(addon):
-    p = subprocess.run(["lua5.1", SIM, "--addon", addon], capture_output=True, text=True)
+MENU_SIM = os.path.join(HERE, "minimap_menu_sim.lua")
+B = "BGTracker.lua"
+
+MENU_MUTANTS = [
+    ("right_click_still_hides", [(C, 'if not (ns.MinimapMenu_Toggle and ns.MinimapMenu_Toggle(self)) then self.fpnHideSelf() end', 'self.fpnHideSelf()')]),
+    ("menu_toggle_noop", [(B, '    ns.BGTracker_Slash("")\n  elseif id == "hide" then', '  elseif id == "hide" then')]),
+    ("menu_sets_shown_directly", [(B, '    ns.BGTracker_Slash("")\n  elseif id == "hide" then', '    local t = state()\n    if t then t.shown = not t.shown end\n  elseif id == "hide" then')]),
+    ("state_label_fixed", [(B, 'label = "BG Tracker: " .. (mmShown() and "On" or "Off")', 'label = "BG Tracker: On"')]),
+    ("pick_keeps_menu_open", [(B, '  local owner = mmOwner\n  mmClose()\n', '  local owner = mmOwner\n')]),
+    ("no_outside_close", [(B, '    if mmOver(f) then return end\n    -- A right press', '    if true then return end\n    -- A right press')]),
+    ("second_right_reopens", [(B, '  if mmClosedByOwner then\n      mmClosedByOwner = false', '  if false then\n      mmClosedByOwner = false'),
+                              (B, '  if mm and mm:IsShown() then\n    mmClosedByOwner = true', '  if false then\n    mmClosedByOwner = true')]),
+    ("hide_option_removed", [(B, '    { id = "hide", label = "Hide minimap button" },\n', '')]),
+    ("not_in_special_frames", [(B, '    if not present then _G.UISpecialFrames[#_G.UISpecialFrames + 1] = MM_NAME end\n', '')]),
+    ("no_screen_clamp", [(B, '    if sw and cx + w > sw then cx = math.max(0, sw - w) end\n', ''),
+                         (B, '    if cy - h < 0 then cy = h end\n', '')]),
+    ("uses_blizzard_dropdown", [(B, 'local mm, mmRows, mmDismiss, mmOwner, mmClosedByOwner = nil, {}, nil, nil, false\n', 'local mm, mmRows, mmDismiss, mmOwner, mmClosedByOwner = nil, {}, nil, nil, false\nlocal _dd = _G.UIDropDownMenu\n')]),
+    ("tooltip_old_hint", [(C, 'GameTooltip:AddLine("Right-click: menu (BG Tracker on/off)", 1, 1, 1)', 'GameTooltip:AddLine("Right-click: hide (/pnotes minimap to show)", 1, 1, 1)')]),
+]
+
+def run(addon, sim=SIM):
+    p = subprocess.run(["lua5.1", sim, "--addon", addon], capture_output=True, text=True)
     return p.returncode, p.stdout + p.stderr
+
+def mutants(lst, sim, label):
+    bad = 0
+    for name, edits in lst:
+        tmp = tempfile.mkdtemp(prefix="bgt_")
+        try:
+            addon = stage(tmp)
+            applied = True
+            for fn, a, b in edits:
+                p = os.path.join(addon, fn)
+                s = open(p, encoding="utf-8").read()
+                if a not in s:
+                    applied = False
+                    break
+                open(p, "w", encoding="utf-8").write(s.replace(a, b, 1))
+            if not applied:
+                print(f"{label} red mutant {name}: NOT APPLIED (pattern missing)")
+                bad += 1
+                continue
+            rc, out = run(addon, sim)
+            kinds = sorted({line.split("]")[0][6:] for line in out.splitlines() if line.startswith("FAIL [")})
+            if rc != 0 and kinds:
+                print(f"{label} red mutant {name} -> [{', '.join(kinds)}] fails as expected")
+            else:
+                print(f"{label} red mutant {name}: NOT CAUGHT (rc={rc})")
+                bad += 1
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+    return bad
 
 def stage(tmp):
     dst = os.path.join(tmp, "repo")
@@ -100,7 +150,16 @@ def main():
             shutil.rmtree(tmp, ignore_errors=True)
     n = len(MUTANTS)
     print(f"bg_tracker_check: {'PASS' if bad == 0 else 'FAIL'} ({n - bad}/{n} red mutants fail as expected)")
-    return 0 if bad == 0 else 1
+    rc, out = run(ADDON, MENU_SIM)
+    print(out.strip())
+    mbad = 0
+    if rc != 0:
+        print("minimap_menu_check: FAIL (clean addon)")
+        mbad += 1
+    mbad += mutants(MENU_MUTANTS, MENU_SIM, "minimap")
+    m = len(MENU_MUTANTS)
+    print(f"minimap_menu_check: {'PASS' if mbad == 0 else 'FAIL'} ({m - mbad}/{m} red mutants fail as expected)")
+    return 0 if bad == 0 and mbad == 0 else 1
 
 if __name__ == "__main__":
     sys.exit(main())

@@ -154,6 +154,7 @@ local myTotalRep = totalRepForCurrentRank + rankPoints;                         
 - `/pnotes bgtracker` toggles on/off. `/pnotes bgtracker on|off|lock|unlock|reset|resetpos` (`reset` clears today's counts for this character; `resetpos` moves it back). `/pnotes bgtracker cap [<n>|reset|default]` shows, sets or resets the Rank Points jump cap.
 - `/pnotes bglog on|off|clear`: diagnostic log, off by default.
 - Settings tab: "BG Tracker" and "BG Tracker locked in place" run the same commands.
+- Right-click the Notes minimap button: menu (own frames, `ForeverPriceNotesMinimapMenu` in BGTracker.lua, `ns.MinimapMenu_Toggle` called from the Core.lua minimap OnClick) with "BG Tracker: On" / "BG Tracker: Off" (calls `ns.BGTracker_Slash("")`, the same toggle as `/pnotes bgtracker`) and "Hide minimap button" (the old right-click action, `btn.fpnHideSelf`). Closes on a choice, a second right-click (button OnMouseDown -> `ns.MinimapMenu_OwnerMouseDown`), outside click (GLOBAL_MOUSE_DOWN while shown), Escape (UISpecialFrames), or when the button hides. If the menu fails, right-click falls back to hiding the button.
 
 ### SavedVariables (`ForeverPriceNotesDB`)
 
@@ -190,6 +191,8 @@ local myTotalRep = totalRepForCurrentRank + rankPoints;                         
 ### How to test
 
 - `python3 tests/bg_tracker/bg_tracker_check.py ForeverPriceNotes` (sim plus red mutants).
+  - The same command also runs `tests/bg_tracker/minimap_menu_sim.lua` (minimap right-click menu) and its red mutants.
 - `python3 tests/chat_copy/chat_copy_check.py ForeverPriceNotes`.
 - `/workspace/wow_addon_checks/run_all.sh ForeverPriceNotes`.
 - In game: `/pnotes bgtracker` shows WSG, AB, DS and Total; play WSG, AB or DS and check the row after the match; `/reload` in the finished battleground and check no double count; play AV and check nothing changes; drag, lock, unlock, resetpos; Settings switches.
+  - Right-click the Notes minimap button: the menu opens with the BG Tracker state; click it to turn the tracker off and on; second right-click, outside click and Escape close it; "Hide minimap button" hides the button (`/pnotes minimap` shows it again); left-click and Shift+click still work.

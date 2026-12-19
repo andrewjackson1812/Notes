@@ -358,12 +358,16 @@ local function insertIntoNote()
   local text = r and r.insertText
   if type(text) ~= "string" or text == "" then return end
   local ins = hooks().insertNote
+  local okIns
   if ins then
-    ins(text)
-    return
+    okIns = ins(text)
+  elseif ns.Note_InsertAtCursor then
+    okIns = ns.Note_InsertAtCursor(text)
   end
-  if ns.Note_InsertAtCursor then
-    ns.Note_InsertAtCursor(text)
+  -- 0.17.0: Note_InsertAtCursor refuses (returns false) instead of cutting text
+  -- when the note would go over 20000 letters.
+  if okIns == false then
+    say("Note is full")
   end
 end
 

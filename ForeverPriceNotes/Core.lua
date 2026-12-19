@@ -731,10 +731,12 @@ local function rememberNoteCursor(_reason)
 end
 S.rememberNoteCursor = rememberNoteCursor
 
+ns.NOTE_MAX_LETTERS = 20000
+
 function ns.Note_InsertAtCursor(piece)
-  if type(piece) ~= "string" or piece == "" then return end
+  if type(piece) ~= "string" or piece == "" then return false, 0 end
   local edit = S.edit
-  if not edit then return end
+  if not edit then return false end
   if edit.HasFocus and edit:HasFocus() then
     rememberNoteCursor("insert-focused")
   end
@@ -750,9 +752,14 @@ function ns.Note_InsertAtCursor(piece)
     pos = #text
   end
   if not ns.noteInsertAt or not ns.noteInsertPadding then
-    return
+    return false
   end
   local padded, at = ns.noteInsertPadding(text, pos, piece)
+  local limit = ns.NOTE_MAX_LETTERS or 20000
+  local room = math.max(0, limit - #text)
+  if #text + #padded > limit then
+    return false, room
+  end
   local usedInsert = false
   if edit.SetCursorPosition and edit.Insert then
     local okc = pcall(edit.SetCursorPosition, edit, at)
@@ -778,6 +785,19 @@ function ns.Note_InsertAtCursor(piece)
   end
   -- SetFocus is returned from the Insert button's OnMouseUp in Calc.lua
   -- (lesson 19 / no_autofocus: only from a mouse-up/down handler).
+  return true, math.max(0, limit - (#text + #padded))
+end
+
+-- 0.17.0: the note box holds the note it was loaded from (lesson 9), and the
+-- notes view is showing, so Copy chat may insert into it.
+function ns.Note_ReadyForInsert()
+  if not S.edit or not db then return false end
+  if S.win and S.win.IsShown and not S.win:IsShown() then return false end
+  if ns.Views_NotesCovered and ns.Views_NotesCovered() then return false end
+  local tab = currentTab()
+  if not tab or S.loadedTabId == nil or tab.id ~= S.loadedTabId then return false end
+  local text = S.edit.GetText and safe(S.edit:GetText())
+  return type(text) == "string"
 end
 
 -- 0.3.35 (GB-41): open the Share to chat dialog on the current note.
@@ -807,6 +827,14 @@ function S.paintShareBtn()
   S.shareBtn:SetShown(not other)
 end
 
+-- 0.17.0: Chat shows where Share shows; leaving the notes view closes its popup.
+function S.paintChatBtn()
+  if not S.chatBtn then return end
+  local other = ns.Views_NotesCovered()
+  S.chatBtn:SetShown(not other)
+  if other and ns.ChatCopy_Close then ns.ChatCopy_Close() end
+end
+
 -- 0.7.0: the fixed tabs right to left (the order layoutTabs chains them), each with the view it opens.
 function S.fixedTabList()
   local out = {}
@@ -834,6 +862,7 @@ local function layoutTabs()
   -- again as a second copy of the old last tab, and offered it in More. Only the buttons for real tabs take part.
   local nTabs = math.min(#S.tabButtons, #((db and db.tabs) or {}))
   if S.paintShareBtn then S.paintShareBtn() end
+  if S.paintChatBtn then S.paintChatBtn() end
   local winW = safe(S.win:GetWidth()) or 520
   winW = tonumber(winW) or 520
   local plusW = 24
@@ -1962,6 +1991,7 @@ local function buildWindow()
     if ns.Map_HideMenus then ns.Map_HideMenus() end
     if ns.NotesEdit_CloseMenu then ns.NotesEdit_CloseMenu("owner") end
     saveCurrentText()
+    if ns.ChatCopy_Close then ns.ChatCopy_Close() end -- 0.17.0
     saveLayout()
   end)
   win:SetScript("OnSizeChanged", function()
@@ -2065,6 +2095,13 @@ local function buildWindow()
   end, "Share this note, a section, your selection or a quest chain to chat (preview first)")
   shareBtn:SetPoint("TOPRIGHT", bisBtn, "TOPLEFT", -4, 0)
   S.shareBtn = shareBtn
+
+  -- 0.17.0: Copy chat popup (notes view only, left of Share).
+  local chatBtn = chromeButton("ForeverPriceNotesChatBtn", ns.LAYOUT_CHAT_BTN_W or 44, "Chat", function()
+    if ns.ChatCopy_Toggle then ns.ChatCopy_Toggle() end
+  end, "Copy chat: show recent chat lines so you can select and copy them, or insert them into this note")
+  chatBtn:SetPoint("TOPRIGHT", shareBtn, "TOPLEFT", -4, 0)
+  S.chatBtn = chatBtn
 
   -- + button (new tab)
   local plus = CreateFrame("Button", "ForeverPriceNotesNewTab", win)
@@ -3087,7 +3124,8 @@ local function buildWindow()
       layout = function() layoutTabs() end,
       rememberNoteCursor = rememberNoteCursor,
       insertNote = function(text)
-        ns.Note_InsertAtCursor(text)
+        -- 0.17.0: pass back false, room when the note would go over 20000 letters.
+        return ns.Note_InsertAtCursor(text)
       end,
     })
   end
@@ -3115,6 +3153,7 @@ local function buildWindow()
         end
         if S.paintQuestTab then S.paintQuestTab(qshown) end
         if S.paintShareBtn then S.paintShareBtn() end
+        if S.paintChatBtn then S.paintChatBtn() end
         if S.title and S.title.SetText then
           if qshown then
             S.title:SetText("Notes - Quests")
@@ -3141,6 +3180,7 @@ local function buildWindow()
         if shown then ns.Views_HideOthers("Sessions") end -- 0.3.48: one place (Logic.lua)
         if S.paintGoldTab then S.paintGoldTab(shown) end
         if S.paintShareBtn then S.paintShareBtn() end
+        if S.paintChatBtn then S.paintChatBtn() end
         if S.title and S.title.SetText then
           if shown then
             S.title:SetText("Notes - Gold sessions")
@@ -3174,6 +3214,7 @@ local function buildWindow()
         if on then ns.Views_HideOthers("Mining") end -- 0.3.48: one place (Logic.lua)
         if S.paintMiningTab then S.paintMiningTab(on) end
         if S.paintShareBtn then S.paintShareBtn() end
+        if S.paintChatBtn then S.paintChatBtn() end
         if S.title and S.title.SetText then
           if on then
             S.title:SetText("Notes - Mining")
@@ -3201,6 +3242,7 @@ local function buildWindow()
         end
         if S.paintAHTab then S.paintAHTab(on) end
         if S.paintShareBtn then S.paintShareBtn() end
+        if S.paintChatBtn then S.paintChatBtn() end
         if S.title and S.title.SetText then
           if on then
             S.title:SetText("Notes - AH")
@@ -3227,6 +3269,7 @@ local function buildWindow()
         if on then ns.Views_HideOthers("Prof") end -- 0.3.48: one place (Logic.lua)
         if S.paintProfTab then S.paintProfTab(on) end
         if S.paintShareBtn then S.paintShareBtn() end
+        if S.paintChatBtn then S.paintChatBtn() end
         if S.title and S.title.SetText then
           if on then
             S.title:SetText("Notes - Professions")
@@ -3260,6 +3303,7 @@ local function buildWindow()
         end
         if S.paintSettingsTab then S.paintSettingsTab(on) end
         if S.paintShareBtn then S.paintShareBtn() end
+        if S.paintChatBtn then S.paintChatBtn() end
         if S.title and S.title.SetText then
           if on then
             S.title:SetText("Notes - Settings")
@@ -3288,6 +3332,7 @@ local function buildWindow()
         end
         if S.paintGearTab then S.paintGearTab(on) end
         if S.paintShareBtn then S.paintShareBtn() end
+        if S.paintChatBtn then S.paintChatBtn() end
         if S.title and S.title.SetText then
           if on then
             S.title:SetText("Notes - Gear Plan")
@@ -3316,6 +3361,7 @@ local function buildWindow()
         end
         if S.paintTierTab then S.paintTierTab(on) end
         if S.paintShareBtn then S.paintShareBtn() end
+        if S.paintChatBtn then S.paintChatBtn() end
         if S.title and S.title.SetText then
           if on then
             S.title:SetText("Notes - Tier")
@@ -3344,6 +3390,7 @@ local function buildWindow()
         end
         if S.paintPvpTab then S.paintPvpTab(on) end
         if S.paintShareBtn then S.paintShareBtn() end
+        if S.paintChatBtn then S.paintChatBtn() end
         if S.title and S.title.SetText then
           if on then
             S.title:SetText("Notes - PvP")
@@ -4530,6 +4577,16 @@ frame:SetScript("OnEvent", function(self, event, ...)
       say = say,
     })
     if not okT then say("Waypoint arrow failed to start: " .. tostring(errT)) end
+  end
+  if ns.ChatCopy_Init then
+    ns.ChatCopy_Init({
+      say = say,
+      noteReady = function() return ns.Note_ReadyForInsert() end,
+      insertNote = function(text)
+        if not ns.Note_ReadyForInsert() then return false end
+        return ns.Note_InsertAtCursor(text)
+      end,
+    })
   end
   installLinkHooks()
   installMinimap()

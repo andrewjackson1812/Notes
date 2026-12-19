@@ -1,10 +1,10 @@
-# Notes (ForeverPriceNotes) 0.16.0: handoff notes
+# Notes (ForeverPriceNotes) 0.17.0: handoff notes
 
 Key-free. This replaces the 0.15.0 handoff.
 
 ## Current state
 
-- Version **0.16.0** (Interface 16001). Previous release: 0.15.0.
+- Version **0.17.0** (Interface 16001). Previous release: 0.16.0.
 - In game: not yet checked for 0.16.0. Leave the pull request unmerged until that review.
 
 ## What the addon does
@@ -52,6 +52,14 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › versions
 - WoW › Claude
 
+## 0.17.0
+
+Copy chat. New files ForeverPriceNotes/ChatCopyLogic.lua (pure logic: secret guard, link/color stripping, ring buffer, source choice, popup layout plan) and ForeverPriceNotes/ChatCopy.lua (Chat button popup, chat event capture). Core.lua adds the Chat button, hides it off the notes view, closes the popup when the window hides or another view shows, and adds ns.Note_ReadyForInsert() so insert never writes an unloaded note. LayoutPlan.lua adds chatBtn left of Share in Layout_NotesPlan. The chat frame is only read (GetNumMessages, GetMessageInfo); CopyToClipboard is never called. Tests: tests/chat_copy/.
+
+In-game testing of 0.17.0 (d943b48) found two bugs, fixed here: the popup opened under the Notes window (now FULLSCREEN_DIALOG + SetToplevel(true), Raise() on open, like the other Notes popups), and click-and-drag did not select text in the popup (now the 0.3.3 note-box drag selection: client cursor anchor, HighlightText while held, final highlight on release; the popup OnUpdate runs only while the button is held). Both still need an in-game check.
+
+In-game checks still owed: the General chat history can be read by an addon on Forever 1.60.1 and returns the lines as shown; Cmd+C copies from the popup text box; Insert into note lands at the last cursor spot; no taint popup.
+
 ## 0.16.0
 
 Crafting mats on the Professions tab, and more named recipe sources. `ForeverPriceNotes_ProfDBReagents` loads out of combat only, and only when a mats toggle is on. Opening Professions during combat loads the mats when combat ends, and only if that tab and the window are still open. Settings: "Show crafting mats on Professions tab" and "Show mats in tooltip" (`profShowMats`, `profMatsTip`). A `+N` vendor token means N more vendors and is attached to the vendor line. 2,296 recipes = 2,058 verified + 238 held (207 conflicts, 3 client-only, 27 with no data, 1 non-craft). The held indexes are in `ForeverPriceNotes_ProfDBReagentHeld`. The open profession window fills them. Counts are per craft. See `CHANGELOG.md`.
@@ -69,3 +77,5 @@ Combat loads fail closed. Map, More menu, item level drag, tier date text, and t
 - Last number: fixes, wording, and polish only.
 - Middle number: anything new (feature, tab, setting), once per release; the last number then resets to 0.
 - First number: stays 0 until the addon is finished.
+
+- `tests/chat_copy/notes_chat_copy_sim.lua` loads `ui_frame_harness.lua` from `WOW_ADDON_CHECKS_ROOT` (default `/workspace/wow_addon_checks/lua/ui_frame_harness.lua`).

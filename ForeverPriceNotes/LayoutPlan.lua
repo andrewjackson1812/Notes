@@ -22,6 +22,7 @@ ns.LAYOUT_CALC_BTN_H = 18
 ns.LAYOUT_BIS_BTN_W = 40
 ns.LAYOUT_MAP_BTN_W = 76 -- 0.3.49: "Map: On" / "Map: Off" (was 48 for "Map" / "Notes")
 ns.LAYOUT_SHARE_BTN_W = 50 -- 0.3.35 Share (notes view only)
+ns.LAYOUT_CHAT_BTN_W = 44 -- 0.17.0 Chat (copy chat, notes view only)
 ns.LAYOUT_CALC_W = 360
 ns.LAYOUT_FOOTER_H = 42
 ns.LAYOUT_GRIP = 18
@@ -1200,6 +1201,9 @@ function ns.Layout_NotesPlan(winW, winH, state)
     if r.name == "bisBtn" then
       plan.rects[#plan.rects + 1] = { name = "shareBtn", x = r.x - 4 - ns.LAYOUT_SHARE_BTN_W, y = r.y,
         w = ns.LAYOUT_SHARE_BTN_W, h = r.h, role = "filter", label = "Share" }
+      -- 0.17.0: Chat sits left of Share on the notes view only.
+      plan.rects[#plan.rects + 1] = { name = "chatBtn", x = r.x - 4 - ns.LAYOUT_SHARE_BTN_W - 4 - ns.LAYOUT_CHAT_BTN_W,
+        y = r.y, w = ns.LAYOUT_CHAT_BTN_W, h = r.h, role = "filter", label = "Chat" }
       break
     end
   end

@@ -1,0 +1,514 @@
+-- Notes 0.17.0 copy chat check. Usage: lua5.1 notes_chat_copy_sim.lua --addon <ForeverPriceNotes dir>
+-- Findings: [secret] [strip] [ring] [source] [format] [line] [selection] [plan] [autofocus]
+--           [focus] [close] [insert] [clipboard] [taint] [button] [layout] [version]
+local here = arg[0]:match("^(.*)/[^/]+$") or "."
+local A = {}
+do local i = 1 while i <= #arg do A[arg[i]:gsub("^%-%-", "")] = arg[i + 1]; i = i + 2 end end
+local ADDON = assert(A.addon, "--addon")
+local H = dofile((os.getenv("WOW_ADDON_CHECKS_ROOT") or "/workspace/wow_addon_checks") .. "/lua/ui_frame_harness.lua")
+local fails, passes = 0, 0
+local function ok(kind, cond, msg)
+  if cond then passes = passes + 1 else fails = fails + 1; print("FAIL [" .. kind .. "] " .. tostring(msg)) end
+end
+local function read(p) local f = io.open(p, "r"); if not f then return nil end local s = f:read("*a"); f:close(); return s end
+
+-- secret values: a table marked secret; issecretvalue recognizes it
+local SECRETS = setmetatable({}, { __mode = "k" })
+local function secret(s) local t = setmetatable({ s = s }, { __tostring = function() error("secret used as string") end,
+  __concat = function() error("secret concatenated") end, __eq = function() error("secret compared") end })
+  SECRETS[t] = true; return t end
+
+local listeners = {}
+local chatReads = { n = 0 }
+local chatFrame
+local noteInserted = {}
+local noteReady = true
+
+local function stubs()
+  _G.issecretvalue = function(v) return SECRETS[v] == true end
+  _G.UISpecialFrames = _G.UISpecialFrames or {}
+  _G.CopyToClipboard = function() error("CopyToClipboard called") end
+end
+
+H.install(1280, 800)
+stubs()
+-- record focus state (the kit stubs ignore it)
+do
+  local cf = _G.CreateFrame
+  _G.CreateFrame = function(...)
+    local f = cf(...)
+    if type(f) == "table" and not f._fpnFocusWrapped then
+      f._fpnFocusWrapped = true
+      f.SetAutoFocus = function(self, v) self._autoFocus = v and true or false end
+      f.IsAutoFocus = function(self) return self._autoFocus ~= false end
+      f.SetFocus = function(self) self._focus = true end
+      f.ClearFocus = function(self) self._focus = false end
+      f.HasFocus = function(self) return self._focus == true end
+      f.HighlightText = function(self, a, b) self._hl = { a, b } end
+      f.SetCursorPosition = function(self, p) self._cursor = p end
+      f.GetCursorPosition = function(self) return self._cursor or 0 end
+    end
+    return f
+  end
+end
+local ns = {}
+assert(loadfile(ADDON .. "/ChatCopyLogic.lua"))("ForeverPriceNotes", ns)
+
+------------------------------------------------------------------ logic
+-- strip
+local S = ns.ChatCopy_Strip
+ok("strip", S("|cffa335ee|Hitem:1234:0|h[Thorium Bar]|h|r x2") == "[Thorium Bar] x2", "item link strip: " .. S("|cffa335ee|Hitem:1234:0|h[Thorium Bar]|h|r x2"))
+ok("strip", S("|cffffff00|Hquest:2773:40|h[The Mithril Kid]|h|r") == "[The Mithril Kid]", "quest link strip")
+ok("strip", S("|cnIQ1:Plain|r and |cff00ff00green|r") == "Plain and green", "color strip: " .. S("|cnIQ1:Plain|r and |cff00ff00green|r"))
+ok("strip", S("a || b") == "a | b", "escaped pipe")
+ok("strip", S("|TInterface\\Icons\\x:0|t icon") == " icon", "texture strip: " .. S("|TInterface\\Icons\\x:0|t icon"))
+ok("strip", S("say |cff|x") == "say |cff|x", "lone pipe kept")
+ok("strip", ns.ChatCopy_Join({ "a|cff00ff00b|r", "c" }, true) == "a|cff00ff00b|r\nc", "keep codes joins")
+ok("strip", ns.ChatCopy_Join({ "|cff00ff00b|r", "c" }, false) == "b\nc", "plain joins")
+
+-- ring cap
+local ring = ns.ChatCopy_RingNew(5)
+for i = 1, 12 do ns.ChatCopy_RingPush(ring, "line " .. i) end
+ok("ring", #ring.lines == 5 and ring.lines[1] == "line 8" and ring.lines[5] == "line 12", "ring cap keeps the newest 5")
+
+-- secret handling in events
+local okS, line, hidden = pcall(ns.ChatCopy_FormatEvent, "CHAT_MSG_SAY", secret("hi"), "Bob")
+ok("secret", okS, "secret text raised an error: " .. tostring(line))
+ok("secret", line == ns.CHAT_COPY_SECRET_LINE and hidden == true, "secret text -> placeholder")
+local okS2
+okS2, line, hidden = pcall(ns.ChatCopy_FormatEvent, "CHAT_MSG_WHISPER", "hi", secret("Bob"))
+ok("secret", okS2, "secret sender raised an error")
+ok("secret", line == ns.CHAT_COPY_SECRET_LINE and hidden == true, "secret sender -> placeholder")
+line = ns.ChatCopy_FormatEvent("CHAT_MSG_SAY", "hello", "Bob-Realm")
+ok("format", line == "[Say] Bob: hello", "say format: " .. tostring(line))
+line = ns.ChatCopy_FormatEvent("CHAT_MSG_CHANNEL", "wtb", "Ann", "Trade")
+ok("format", line == "[Trade] Ann: wtb", "channel format: " .. tostring(line))
+line = ns.ChatCopy_FormatEvent("CHAT_MSG_LOOT", "You receive loot: x", "Ann")
+ok("format", line == "You receive loot: x", "loot format")
+line = ns.ChatCopy_FormatEvent("CHAT_MSG_WHISPER_INFORM", "yo", "Cy")
+ok("format", line == "[To] To Cy: yo", "inform format: " .. tostring(line))
+local r2 = ns.ChatCopy_RingNew(3)
+ns.ChatCopy_RingPush(r2, ns.CHAT_COPY_SECRET_LINE, true)
+ns.ChatCopy_RingPush(r2, "a") ns.ChatCopy_RingPush(r2, "b") ns.ChatCopy_RingPush(r2, "c")
+ok("ring", r2.hidden == 0 and #r2.lines == 3, "hidden count drops when the placeholder leaves the ring")
+
+-- chat frame reading
+local function mkFrame(msgs, failNum)
+  return {
+    GetNumMessages = function() if failNum then error("nope") end return #msgs end,
+    GetMessageInfo = function(_, i) chatReads.n = chatReads.n + 1; return msgs[i], 1, 1, 1 end,
+  }
+end
+local lines, hid, okf = ns.ChatCopy_ReadFrame(mkFrame({ "one", "two", secret("x"), "four" }), 200)
+ok("secret", okf and #lines == 4 and lines[3] == ns.CHAT_COPY_SECRET_LINE and hid == 1, "secret history line -> placeholder")
+lines = ns.ChatCopy_ReadFrame(mkFrame({ "1", "2", "3", "4", "5" }), 2)
+ok("source", #lines == 2 and lines[1] == "4" and lines[2] == "5", "history keeps the newest lines")
+local _, _, okE = ns.ChatCopy_ReadFrame(mkFrame({ "1" }, true), 5)
+ok("source", okE == false, "GetNumMessages error -> not ok")
+local _, _, okM = ns.ChatCopy_ReadFrame({}, 5)
+ok("source", okM == false, "missing methods -> not ok")
+local _, _, okS = ns.ChatCopy_ReadFrame(nil, 5)
+ok("source", okS == false, "no frame -> not ok")
+local rb = ns.ChatCopy_RingNew(10)
+ns.ChatCopy_RingPush(rb, "cap1")
+local l, _, src = ns.ChatCopy_Collect(mkFrame({ "hist" }), rb, 10)
+ok("source", src == "chat" and l[1] == "hist", "history preferred")
+l, _, src = ns.ChatCopy_Collect(mkFrame({}), rb, 10)
+ok("source", src == "captured" and l[1] == "cap1", "empty history -> ring")
+l, _, src = ns.ChatCopy_Collect(mkFrame({ secret("s") }), rb, 10)
+ok("source", src == "chat" and l[1] == ns.CHAT_COPY_SECRET_LINE, "all-secret history stays placeholder, no crash")
+l, _, src = ns.ChatCopy_Collect(mkFrame({}, true), rb, 10)
+ok("source", src == "captured", "history error -> ring")
+
+-- line at cursor / selection
+local T = "aa\nbbb\n\ncc"
+ok("line", ns.ChatCopy_LineAt(T, 0) == "aa", "line at 0")
+ok("line", ns.ChatCopy_LineAt(T, 2) == "aa", "line at end of first")
+ok("line", ns.ChatCopy_LineAt(T, 4) == "bbb", "line in second")
+ok("line", ns.ChatCopy_LineAt(T, 7) == "", "blank line")
+ok("line", ns.ChatCopy_LineAt(T, 99) == "cc", "past end")
+ok("selection", ns.ChatCopy_Selection("abcdef", { text = "abcdef", a = 4, b = 1 }) == "bcd", "selection reversed drag")
+ok("selection", ns.ChatCopy_Selection("abcdef", { text = "abc", a = 1, b = 2 }) == nil, "stale selection ignored")
+ok("selection", ns.ChatCopy_Selection("abcdef", { text = "abcdef", a = 2, b = 2 }) == nil, "empty selection")
+
+-- popup plan
+for _, sz in ipairs({ { 360, 240 }, { 480, 340 }, { 700, 500 }, { 1000, 800 }, { 300, 100 } }) do
+  local p = ns.ChatCopy_Plan(sz[1], sz[2])
+  local iss = ns.ChatCopy_PlanIssues(p)
+  ok("plan", #iss == 0, "popup " .. sz[1] .. "x" .. sz[2] .. ": " .. table.concat(iss, "; "))
+end
+
+------------------------------------------------------------------ title bar
+local LP = read(ADDON .. "/LayoutPlan.lua") or ""
+local nsL = {}
+local okLP = pcall(function() assert(loadfile(ADDON .. "/LayoutPlan.lua"))("ForeverPriceNotes", nsL) end)
+ok("layout", okLP and nsL.Layout_NotesPlan ~= nil, "LayoutPlan loads")
+if okLP and nsL.Layout_NotesPlan then
+  local function ov(a, b) return a.x < b.x + b.w and b.x < a.x + a.w and a.y < b.y + b.h and b.y < a.y + a.h end
+  for w = 480, 1400, 10 do
+    for _, mv in ipairs({ false, true }) do
+      local plan = nsL.Layout_NotesPlan(w, 440, { mapVisible = mv, showMap = mv })
+      local chat, title, share
+      for _, r in ipairs(plan.rects) do
+        if r.name == "chatBtn" then chat = r elseif r.name == "titleText" then title = r elseif r.name == "shareBtn" then share = r end
+      end
+      ok("button", chat ~= nil, "chatBtn in notes plan at " .. w)
+      if chat then
+        for _, r in ipairs(plan.rects) do
+          if r ~= chat and r.name ~= "window" and r.name ~= "titleBar" and ov(chat, r) then
+            ok("button", false, "chatBtn overlaps " .. tostring(r.name) .. " at width " .. w)
+          end
+        end
+        if title then
+          local gap = chat.x - (title.x + title.w)
+          ok("button", gap >= 6, string.format("chatBtn gap to title %.0f at width %d", gap, w))
+        end
+        if share then ok("button", chat.x + chat.w <= share.x, "chatBtn left of Share at " .. w) end
+      end
+    end
+  end
+end
+
+------------------------------------------------------------------ UI
+local src = read(ADDON .. "/ChatCopy.lua") or ""
+local function callsCopy(s) for line in (s .. "\n"):gmatch("(.-)\n") do if not line:match("^%s*%-%-") and line:find("CopyToClipboard", 1, true) then return true end end return false end
+ok("clipboard", not callsCopy(src), "CopyToClipboard used")
+ok("clipboard", not src:find('"Copy"') and not src:find('"Paste"'), "fake Copy/Paste button")
+ok("taint", not src:find("ChatFrame%d*[:.]Set") and not src:find("ChatFrame1%.%w+%s*="), "writes to a ChatFrame")
+ok("taint", not src:find("hooksecurefunc", 1, true) and not src:find("OnKeyDown", 1, true) and not src:find("OnKeyUp", 1, true), "hooks or key scripts")
+local core = read(ADDON .. "/Core.lua") or ""
+ok("insert", core:find("function ns.Note_ReadyForInsert") ~= nil and core:find("S.loadedTabId == nil or tab.id ~= S.loadedTabId then return false end") ~= nil,
+  "insert guard on the loaded note missing")
+
+local toc = read(ADDON .. "/ForeverPriceNotes.toc") or ""
+ok("version", toc:find("ChatCopyLogic.lua", 1, true) and toc:find("ChatCopy.lua", 1, true), "toc lists ChatCopy files")
+local logic = read(ADDON .. "/Logic.lua") or ""
+ok("version", logic:find('ns.VERSION = "0.17.0"', 1, true) and toc:find("## Version: 0.17.0", 1, true), "version 0.17.0")
+
+chatFrame = mkFrame({ "|cff00ff00Loot|r one", "|cffa335ee|Hitem:1234|h[Thorium Bar]|h|r", secret("hidden"), "four" })
+_G.ChatFrame1 = chatFrame
+local okUI, err = pcall(function() assert(loadfile(ADDON .. "/ChatCopy.lua"))("ForeverPriceNotes", ns) end)
+ok("layout", okUI, "ChatCopy.lua loads: " .. tostring(err))
+if okUI then
+  ns.ChatCopy_Init({ say = function() end, noteReady = function() return noteReady end,
+    insertNote = function(t) noteInserted[#noteInserted + 1] = t end })
+  ns.ChatCopy_Toggle()
+  local C = ns._ChatCopy
+  local f, edit = C.frame, C.edit
+  ok("close", f and f:IsShown(), "popup opens")
+  ok("autofocus", edit and edit._autoFocus == false or (edit and edit.IsAutoFocus and edit:IsAutoFocus() == false),
+    "chat edit box SetAutoFocus(false)")
+  ok("focus", not (edit.HasFocus and edit:HasFocus()), "opening does not focus the box")
+  local txt = edit:GetText()
+  ok("source", txt == "Loot one\n[Thorium Bar]\n" .. ns.CHAT_COPY_SECRET_LINE .. "\nfour", "plain text shown: " .. tostring(txt))
+  local special = false
+  for _, n in ipairs(UISpecialFrames) do if n == "ForeverPriceNotesChatCopy" then special = true end end
+  ok("close", special, "popup in UISpecialFrames (Escape)")
+
+  -- links keep
+  C.links._scripts.OnClick(C.links)
+  ok("strip", edit:GetText() == "|cff00ff00Loot|r one\n|cffa335ee|Hitem:1234|h[Thorium Bar]|h|r\n" .. ns.CHAT_COPY_SECRET_LINE .. "\nfour",
+    "Links: Keep shows codes: " .. tostring(edit:GetText()))
+  C.links._scripts.OnClick(C.links)
+
+  -- Select All from its mouse-up focuses and selects
+  local saUp = C.selectAll._scripts.OnMouseUp
+  ok("focus", saUp ~= nil, "Select All focuses only from its own OnMouseUp")
+  if saUp then saUp(C.selectAll, "LeftButton") end
+  ok("focus", edit:HasFocus(), "Select All focuses from its own mouse-up")
+  ok("selection", C.sel and C.sel.a == 0 and C.sel.b == #edit:GetText(), "Select All records the selection")
+
+  -- Insert selection (all) goes to the note
+  C.insert._scripts.OnClick(C.insert)
+  ok("insert", #noteInserted == 1 and noteInserted[1] == edit:GetText(), "insert all")
+  -- Insert a line at the cursor
+  edit:SetCursorPosition(10);
+  C.insertLine._scripts.OnClick(C.insertLine)
+  ok("insert", noteInserted[2] == "[Thorium Bar]", "insert line: " .. tostring(noteInserted[2]))
+
+  -- not ready: nothing inserted
+  noteReady = false
+  local before = #noteInserted
+  C.insert._scripts.OnClick(C.insert)
+  C.insertLine._scripts.OnClick(C.insertLine)
+  ok("insert", #noteInserted == before, "insert refused when the note is not loaded / not shown")
+  noteReady = true
+
+  -- close paths: Close button, X, toggle, Escape on the box, ChatCopy_Close
+  C.close._scripts.OnClick(C.close)
+  ok("close", not f:IsShown(), "Close button closes")
+  ns.ChatCopy_Toggle()
+  ok("close", f:IsShown(), "reopens")
+  ok("focus", not edit:HasFocus(), "reopen does not focus")
+  C.closeX._scripts.OnClick(C.closeX)
+  ok("close", not f:IsShown(), "X closes")
+  ns.ChatCopy_Toggle()
+  ns.ChatCopy_Toggle()
+  ok("close", not f:IsShown(), "Chat button toggles closed")
+  ns.ChatCopy_Toggle()
+  edit._scripts.OnEscapePressed(edit)
+  ok("close", not f:IsShown(), "Escape in the box closes")
+  ns.ChatCopy_Toggle()
+  ns.ChatCopy_Close()
+  ok("close", not f:IsShown(), "owner close")
+
+
+  -- live geometry from the anchor-resolving harness vs the plan, at several sizes
+  ns.ChatCopy_Toggle()
+  for _, sz in ipairs({ { 360, 240 }, { 480, 340 }, { 700, 500 }, { 1000, 800 } }) do
+    f:SetSize(sz[1], sz[2])
+    ns.ChatCopy_Layout()
+    local fr = H.rect(f)
+    local tag = "popup " .. sz[1] .. "x" .. sz[2]
+    local plan = ns.ChatCopy_Plan(sz[1], sz[2])
+    local function pr(name) for _, r in ipairs(plan.rects) do if r.name == name then return r end end end
+    local map = { refresh = C.refresh, selectAll = C.selectAll, links = C.links, scroll = C.scroll,
+      status = C.status, insert = C.insert, insertLine = C.insertLine, close = C.close, grip = C.grip,
+      closeX = C.closeX, title = C.title }
+    local live = {}
+    for name, wdg in pairs(map) do
+      local rr = H.rect(wdg)
+      local want = pr(name)
+      ok("layout", rr ~= nil, tag .. ": " .. name .. " has no rect")
+      if rr and want then
+        local gx, gy = rr.l - fr.l, rr.t - fr.t
+        ok("layout", math.abs(gx - want.x) <= 1 and math.abs(gy - want.y) <= 1,
+          string.format("%s: %s at %.0f,%.0f plan %.0f,%.0f", tag, name, gx, gy, want.x, want.y))
+        ok("layout", rr.l >= fr.l - 0.5 and rr.r <= fr.r + 0.5 and rr.t >= fr.t - 0.5 and rr.b <= fr.b + 0.5,
+          tag .. ": " .. name .. " outside the popup")
+        live[#live + 1] = { name = name, r = rr }
+      end
+    end
+    -- edit box width ends before the gutter
+    local er = H.rect(C.edit)
+    local g = pr("gutter")
+    if er and g then
+      ok("layout", er.r - fr.l <= g.x + 1, tag .. ": edit box runs into the scroll gutter")
+    end
+    local sb = C.scroll.ScrollBar
+    if type(sb) == "table" then
+      local br = H.rect(sb)
+      if br and g then
+        ok("layout", br.l - fr.l >= g.x - 0.5 and br.r - fr.l <= g.x + g.w + 0.5, tag .. ": scroll bar outside its gutter")
+        if er then ok("layout", br.l >= er.r - 0.5, tag .. ": scroll bar overlaps the text") end
+      end
+    end
+    for i = 1, #live do
+      for j = i + 1, #live do
+        local a, b = live[i], live[j]
+        local ov = math.min(a.r.r, b.r.r) - math.max(a.r.l, b.r.l)
+        local oh = math.min(a.r.b, b.r.b) - math.max(a.r.t, b.r.t)
+        local inside = (a.name == "scroll" or b.name == "scroll")
+        ok("layout", inside or not (ov > 0.5 and oh > 0.5), tag .. ": " .. a.name .. " overlaps " .. b.name)
+      end
+    end
+    -- button labels fit
+    for _, nm in ipairs({ "refresh", "selectAll", "links", "insert", "insertLine", "close" }) do
+      local wdg = map[nm]
+      local rr = H.rect(wdg)
+      local lab = wdg.GetText and wdg:GetText() or ""
+      if rr and lab ~= "" then
+        ok("layout", H.textWidth(lab, 12) + 8 <= rr.r - rr.l + 0.5, tag .. ": label '" .. lab .. "' does not fit")
+      end
+    end
+  end
+  C.links._scripts.OnClick(C.links)
+  local lab = C.links:GetText()
+  local rr = H.rect(C.links)
+  ok("layout", H.textWidth(lab, 12) + 8 <= rr.r - rr.l + 0.5, "label '" .. tostring(lab) .. "' does not fit")
+  C.links._scripts.OnClick(C.links)
+  ns.ChatCopy_Close()
+  -- ring fallback when the chat history cannot be read
+  ns.ChatCopy_Toggle()
+  _G.ChatFrame1 = nil
+  local L = C.ring
+  ns.ChatCopy_RingPush(L, "[Say] Bob: hi")
+  ns.ChatCopy_Refresh()
+  ok("source", edit:GetText() == "[Say] Bob: hi" and C.source == "captured", "fallback to captured lines: " .. tostring(edit:GetText()))
+  ns.ChatCopy_Close()
+end
+
+-- Dynamic active chat tab selection (SELECTED_CHAT_FRAME with ChatFrame1 fallback)
+do
+  local raidFrame = { name = "Raid", _m = { "[Raid] Leader: stack on star" } }
+  function raidFrame:GetNumMessages() return #self._m end
+  function raidFrame:GetMessageInfo(i) return self._m[i] end
+  local genFrame = { name = "General", _m = { "Welcome to General" } }
+  function genFrame:GetNumMessages() return #self._m end
+  function genFrame:GetMessageInfo(i) return self._m[i] end
+
+  local picked, tabName = ns.ChatCopy_PickFrame(raidFrame, genFrame)
+  ok("source", picked == raidFrame and tabName == "Raid", "PickFrame should choose SELECTED_CHAT_FRAME when readable")
+  local picked2, tabName2 = ns.ChatCopy_PickFrame(nil, genFrame)
+  ok("source", picked2 == genFrame and tabName2 == "General", "PickFrame should fall back to ChatFrame1 when SELECTED_CHAT_FRAME is nil")
+
+  local prevSel, prevCF1 = _G.SELECTED_CHAT_FRAME, _G.ChatFrame1
+  _G.SELECTED_CHAT_FRAME = raidFrame
+  _G.ChatFrame1 = genFrame
+  ns.ChatCopy_Refresh()
+  ok("source", ns._ChatCopy.tabName == "Raid" and ns._ChatCopy.lines[1] == "[Raid] Leader: stack on star", "Refresh should read active SELECTED_CHAT_FRAME")
+  _G.SELECTED_CHAT_FRAME = nil
+  ns.ChatCopy_Refresh()
+  ok("source", ns._ChatCopy.tabName == "General" and ns._ChatCopy.lines[1] == "Welcome to General", "Refresh should fall back to ChatFrame1")
+  -- Claude R2 nit 2: selected tab readable but empty -> General -> ring buffer
+  local emptyWhispers = { name = "Whispers", _m = {} }
+  function emptyWhispers:GetNumMessages() return #self._m end
+  function emptyWhispers:GetMessageInfo(i) return self._m[i] end
+  local emptyGeneral = { name = "General", _m = {} }
+  function emptyGeneral:GetNumMessages() return #self._m end
+  function emptyGeneral:GetMessageInfo(i) return self._m[i] end
+  _G.SELECTED_CHAT_FRAME = emptyWhispers
+  _G.ChatFrame1 = genFrame
+  if ns._ChatCopy.ring then for k = #ns._ChatCopy.ring.lines, 1, -1 do ns._ChatCopy.ring.lines[k] = nil end end
+  ns.ChatCopy_RingPush(ns._ChatCopy.ring, "[Say] Captured: hi")
+  ns.ChatCopy_Refresh()
+  ok("source", ns._ChatCopy.source == "chat" and ns._ChatCopy.lines[1] == "Welcome to General" and ns._ChatCopy.tabName == "General",
+    "empty selected tab -> General fallback: source=" .. tostring(ns._ChatCopy.source) .. " tab=" .. tostring(ns._ChatCopy.tabName) .. " line=" .. tostring(ns._ChatCopy.lines[1]))
+  ok("source", (ns._ChatCopy.status:GetText() or ""):find("(General)", 1, true) ~= nil,
+    "status names General after empty-tab fallback: " .. tostring(ns._ChatCopy.status:GetText()))
+  _G.ChatFrame1 = emptyGeneral
+  ns.ChatCopy_Refresh()
+  ok("source", ns._ChatCopy.source == "captured" and ns._ChatCopy.lines[1] == "[Say] Captured: hi",
+    "empty selected tab and empty General -> ring buffer: source=" .. tostring(ns._ChatCopy.source))
+  -- selected tab with lines is still preferred over General
+  _G.SELECTED_CHAT_FRAME = raidFrame
+  _G.ChatFrame1 = genFrame
+  ns.ChatCopy_Refresh()
+  ok("source", ns._ChatCopy.tabName == "Raid" and ns._ChatCopy.lines[1] == "[Raid] Leader: stack on star", "non-empty selected tab still preferred")
+  _G.SELECTED_CHAT_FRAME, _G.ChatFrame1 = prevSel, prevCF1
+end
+
+-- Claude review fixes: emotes, overflow check, cursor-at-end, short status
+do
+  local te, h1 = ns.ChatCopy_FormatEvent("CHAT_MSG_TEXT_EMOTE", "Bob waves at you.", "Bob-Realm")
+  ok("format", te == "Bob waves at you." and not h1, "TEXT_EMOTE should not duplicate sender: " .. tostring(te))
+  local be, h2 = ns.ChatCopy_FormatEvent("CHAT_MSG_RAID_BOSS_EMOTE", "%s takes a deep breath...", "Onyxia")
+  ok("format", be == "Onyxia takes a deep breath..." and not h2, "RAID_BOSS_EMOTE should substitute %s: " .. tostring(be))
+
+  -- Overflow through Core.lua's REAL insertNote wrappers (Claude R2 must-fix 1,
+  -- minor 3): extract the wrappers Core.lua passes to ns.ChatCopy_Init and
+  -- ns.Calc_Build and run them, so a wrapper that drops Note_InsertAtCursor's
+  -- false, room is caught.
+  local function extractFn(src, marker, decl)
+    local at = src:find(marker, 1, true)
+    if not at then return nil end
+    local fs = src:find(decl, at, true)
+    if not fs then return nil end
+    fs = fs + #decl - #"function(text)"
+    local depth, pos = 0, fs
+    while true do
+      local a, b, w = src:find("(%f[%a][%a]+%f[^%a])", pos)
+      if not a then return nil end
+      if w == "function" or w == "if" or w == "for" or w == "while" or w == "do" then depth = depth + 1
+      elseif w == "end" then depth = depth - 1; if depth == 0 then return src:sub(fs, b) end end
+      pos = b + 1
+    end
+  end
+  local function compile(src) if not src then return nil end local f = loadstring("return " .. src); if not f then return nil end setfenv(f, setmetatable({ ns = ns }, { __index = _G })); return f() end
+  local coreSrc2 = read(ADDON .. "/Core.lua") or ""
+  local chatWrapSrc = extractFn(coreSrc2, "ns.ChatCopy_Init({", "insertNote = function(text)")
+  local calcWrapSrc = extractFn(coreSrc2, "ns.Calc_Build(win, S, {", "insertNote = function(text)")
+  ok("insert", chatWrapSrc ~= nil, "Core.lua Copy chat insertNote wrapper found")
+  ok("calc", calcWrapSrc ~= nil, "Core.lua Calc insertNote wrapper found")
+  local chatWrap, calcWrap = compile(chatWrapSrc), compile(calcWrapSrc)
+  ok("insert", type(chatWrap) == "function", "Core.lua Copy chat insertNote wrapper compiles")
+
+  -- Stand-in for the note insert: refuses pieces over 10 chars with false, room.
+  local savedIns, savedReady = ns.Note_InsertAtCursor, ns.Note_ReadyForInsert
+  local calls, readyVal = 0, true
+  ns.Note_InsertAtCursor = function(piece)
+    calls = calls + 1
+    if #piece > 10 then return false, 10 end
+    return true, 10 - #piece
+  end
+  ns.Note_ReadyForInsert = function() return readyVal end
+  if type(chatWrap) == "function" then
+    local wOk, wRoom = chatWrap(string.rep("x", 50))
+    ok("insert", wOk == false and wRoom == 10,
+      "Core.lua Copy chat wrapper must pass back false, room on overflow, got " .. tostring(wOk) .. "," .. tostring(wRoom))
+    local wOk2, wRoom2 = chatWrap("hello")
+    ok("insert", wOk2 == true and wRoom2 == 5, "Core.lua Copy chat wrapper returns true, room when inserted: " .. tostring(wOk2) .. "," .. tostring(wRoom2))
+    readyVal = false
+    local before = calls
+    local wOk3 = chatWrap("again")
+    ok("insert", wOk3 == false and calls == before, "Core.lua Copy chat wrapper returns false and inserts nothing when the note is not ready")
+    readyVal = true
+  end
+  if type(calcWrap) == "function" then
+    local cOk, cRoom = calcWrap(string.rep("y", 50))
+    ok("calc", cOk == false and cRoom == 10,
+      "Core.lua Calc wrapper must pass back false, room on overflow, got " .. tostring(cOk) .. "," .. tostring(cRoom))
+    ok("calc", calcWrap("hello") == true, "Core.lua Calc wrapper returns true when inserted")
+  end
+  ns.Note_InsertAtCursor, ns.Note_ReadyForInsert = savedIns, savedReady
+
+  -- Copy chat end to end: the real Core.lua wrapper wired into the popup, so an
+  -- overflow shows "Too long" and never "inserted".
+  if type(chatWrap) == "function" then
+    local prevApi = ns._ChatCopy.api
+    local insCalls = 0
+    ns.Note_InsertAtCursor = function(piece) insCalls = insCalls + 1; if #piece > 10 then return false, 10 end return true end
+    ns.Note_ReadyForInsert = function() return true end
+    ns._ChatCopy.api = { noteReady = function() return true end, insertNote = chatWrap, say = function() end }
+    ns.ChatCopy_Toggle()
+    ns._ChatCopy.edit:SetText("12345678901234567890")
+    ns._ChatCopy.insert._scripts.OnClick(ns._ChatCopy.insert)
+    local st = ns._ChatCopy.status:GetText() or ""
+    ok("insert", insCalls == 1 and st:find("Too long", 1, true) ~= nil and st:find("10 chars left", 1, true) ~= nil,
+      "popup with Core.lua's real wrapper must report overflow: " .. tostring(st))
+    ns._ChatCopy.edit:SetText("short")
+    ns._ChatCopy.insert._scripts.OnClick(ns._ChatCopy.insert)
+    st = ns._ChatCopy.status:GetText() or ""
+    ok("insert", st:find("inserted into the note", 1, true) ~= nil, "popup with Core.lua's real wrapper reports success when inserted: " .. tostring(st))
+    ns.ChatCopy_Close()
+    ns._ChatCopy.api = prevApi
+    ns.Note_InsertAtCursor, ns.Note_ReadyForInsert = savedIns, savedReady
+  end
+
+  -- Minor 2: Note_InsertAtCursor's two early returns give false, not nil.
+  local insBody = coreSrc2:match("function ns%.Note_InsertAtCursor%(piece%)(.-)\nend\n") or ""
+  ok("insert", insBody:find("if not edit then return false end", 1, true) ~= nil, "Note_InsertAtCursor: no note box returns false")
+  ok("insert", insBody:find("if not ns.noteInsertAt or not ns.noteInsertPadding then\n    return false\n", 1, true) ~= nil,
+    "Note_InsertAtCursor: insert helpers missing returns false")
+
+  -- Calc.lua: "Note is full" when insert returns false (Claude R2 minor 3)
+  local calcSrc = read(ADDON .. "/Calc.lua") or ""
+  local iin = calcSrc:match("local function insertIntoNote%(%)(.-)\nend\n") or ""
+  ok("calc", iin:find("okIns == false", 1, true) ~= nil and iin:find('say("Note is full")', 1, true) ~= nil,
+    "Calc insertIntoNote shows 'Note is full' when insert returns false")
+
+  -- Overflow check in insertIntoNote: when api.insertNote returns false, room, status reports overflow
+  local prevApi = ns._ChatCopy.api
+  local insertedCount = 0
+  ns._ChatCopy.api = {
+    noteReady = function() return true end,
+    insertNote = function(piece)
+      if #piece > 10 then return false, 10 end
+      insertedCount = insertedCount + 1
+      return true, 10 - #piece
+    end,
+    say = function() end,
+  }
+  ns.ChatCopy_Toggle()
+  ns._ChatCopy.edit:SetText("12345678901234567890")
+  ns._ChatCopy.insert._scripts.OnClick(ns._ChatCopy.insert)
+  local st = ns._ChatCopy.status:GetText() or ""
+  ok("insert", insertedCount == 0 and st:find("Too long", 1, true) ~= nil, "Overflow must not report success: " .. tostring(st))
+  ns.ChatCopy_Close()
+  ns._ChatCopy.api = prevApi
+
+  -- Status line fits at minimum width (360px -> status rect is 336px)
+  local prevSel, prevCF1 = _G.SELECTED_CHAT_FRAME, _G.ChatFrame1
+  local big = { name = "General", _m = {} }
+  for i = 1, 200 do big._m[i] = "line " .. i end
+  function big:GetNumMessages() return #self._m end
+  function big:GetMessageInfo(i) return self._m[i] end
+  _G.SELECTED_CHAT_FRAME = big
+  ns.ChatCopy_Refresh()
+  local statusTxt = ns._ChatCopy.status:GetText() or ""
+  ok("layout", #statusTxt <= 50, "Status line should stay concise for 360px popup: " .. tostring(statusTxt))
+  _G.SELECTED_CHAT_FRAME, _G.ChatFrame1 = prevSel, prevCF1
+end
+
+print(string.format("notes_chat_copy: %d passed, %d failed", passes, fails))
+if fails > 0 then os.exit(1) end

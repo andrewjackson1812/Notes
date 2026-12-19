@@ -1,0 +1,453 @@
+-- Notes 0.17.0: "Chat" button on the Notes title bar opens the Copy chat
+-- popup: recent chat lines in our own selectable multi-line EditBox, so the
+-- player can Select All and use the game's own Cmd/Ctrl+C, or insert the
+-- text (or one line) into the current note.
+--
+-- Taint rules (lessons 1, 10, 47): the chat frame is only READ
+-- (GetNumMessages / GetMessageInfo, plain Lua readers in the Forever 1.60.1
+-- source); no field is written and no setter is called on it. Every chat
+-- string is checked with issecretvalue before use. CopyToClipboard is never
+-- called (HasRestrictions). The ring buffer of captured CHAT_MSG_* lines is
+-- the fallback when the chat history cannot be read.
+local _, ns = ...
+
+local C = { keepCodes = false, lines = {}, hidden = 0, source = nil }
+ns._ChatCopy = C
+
+local ring = ns.ChatCopy_RingNew(ns.CHAT_COPY_CAP)
+C.ring = ring
+
+local function plain(v) return ns.ChatCopy_Plain(v) end
+
+-- A cursor position is a number: guard secrets, then convert.
+local function plainNumber(v)
+  if ns.ChatCopy_IsSecret(v) then return nil end
+  return tonumber(v)
+end
+
+local function say(msg)
+  if C.api and C.api.say then C.api.say(msg) else print("|cff66ccffNotes|r: " .. msg) end
+end
+
+-- ------------------------------------------------------------ capture
+local listener = CreateFrame("Frame")
+for i = 1, #ns.CHAT_COPY_EVENTS do
+  pcall(listener.RegisterEvent, listener, ns.CHAT_COPY_EVENTS[i])
+end
+listener:SetScript("OnEvent", function(_, event, text, sender, _, channel)
+  local ok, line, hidden = pcall(ns.ChatCopy_FormatEvent, event, text, sender, channel)
+  if ok and type(line) == "string" then
+    ns.ChatCopy_RingPush(ring, line, hidden)
+  end
+end)
+
+-- ------------------------------------------------------------ widgets
+local function button(parent, name, label, tip)
+  local b = CreateFrame("Button", name, parent, "UIPanelButtonTemplate")
+  if b.SetText then b:SetText(label) end
+  b:RegisterForClicks("LeftButtonUp")
+  if tip then
+    b:SetScript("OnEnter", function(self)
+      if not GameTooltip then return end
+      GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+      if GameTooltip.SetText then GameTooltip:SetText(tip) end
+      GameTooltip:Show()
+    end)
+    b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  end
+  return b
+end
+
+local function label(parent, font)
+  local fs = parent:CreateFontString(nil, "OVERLAY")
+  if fs.SetFontObject and _G[font] then fs:SetFontObject(_G[font]) end
+  return fs
+end
+
+local function rectOf(plan, name)
+  for i = 1, #plan.rects do if plan.rects[i].name == name then return plan.rects[i] end end
+end
+
+local function place(widget, r)
+  if not widget or not r then return end
+  widget:ClearAllPoints()
+  widget:SetPoint("TOPLEFT", C.frame, "TOPLEFT", r.x, -r.y)
+  widget:SetSize(r.w, r.h)
+end
+
+local function linksLabel()
+  return C.keepCodes and "Links: Keep" or "Links: Plain"
+end
+
+local function setStatus(text)
+  if C.status then C.status:SetText(text or "") end
+end
+
+local function describeSource()
+  local n = #C.lines
+  local src = C.source == "chat" and (C.tabName or "chat") or "captured"
+  local s = n .. (n == 1 and " line (" or " lines (") .. src .. ")"
+  if (C.hidden or 0) > 0 then
+    s = s .. ", " .. C.hidden .. " hidden"
+  end
+  return s .. " - Cmd/Ctrl+C"
+end
+
+-- The scroll child must be at least as tall as its text, or lines below the
+-- visible area cannot be scrolled to. Only resized when the height changes
+-- (lesson 13).
+local function scrollToBottom()
+  if not C.scroll or not C.scroll.SetVerticalScroll then return end
+  local range = C.scroll.GetVerticalScrollRange and plainNumber(C.scroll:GetVerticalScrollRange()) or 0
+  C.scroll:SetVerticalScroll(range or 0)
+end
+
+local function measureTextHeight(edit, text)
+  local h = plainNumber(edit.GetStringHeight and edit:GetStringHeight())
+  if h and h > 0 then return h end
+  local w = plainNumber(edit.GetWidth and edit:GetWidth()) or 300
+  if C.frame and C.frame.CreateFontString then
+    if not C.measure then
+      local fs = C.frame:CreateFontString(nil, "OVERLAY")
+      if fs.SetFontObject and (_G.ChatFontNormal or _G.GameFontHighlight) then
+        fs:SetFontObject(_G.ChatFontNormal or _G.GameFontHighlight)
+      end
+      if fs.SetWordWrap then fs:SetWordWrap(true) end
+      if fs.Hide then fs:Hide() end
+      C.measure = fs
+    end
+    if C.measure and C.measure.SetWidth and C.measure.SetText and C.measure.GetStringHeight then
+      C.measure:SetWidth(math.max(60, w - 8))
+      C.measure:SetText(text)
+      local mh = plainNumber(C.measure:GetStringHeight())
+      if mh and mh > 0 then return mh end
+    end
+  end
+  -- Wrapped-line fallback if neither GetStringHeight nor FontString measurement is available.
+  local charsPerLine = math.max(20, math.floor(w / 7))
+  local rows = 0
+  for line in (text .. "\n"):gmatch("([^\n]*)\n") do
+    rows = rows + math.max(1, math.ceil(#line / charsPerLine))
+  end
+  return math.max(1, rows) * 14
+end
+
+local function fitEditHeight()
+  local edit, scroll = C.edit, C.scroll
+  if not edit or not scroll or not edit.SetHeight then return end
+  local view = plainNumber(scroll.GetHeight and scroll:GetHeight()) or 100
+  local text = plain(edit.GetText and edit:GetText()) or ""
+  local textH = measureTextHeight(edit, text)
+  local want = math.max(view, math.ceil(textH) + 12)
+  if plainNumber(edit:GetHeight()) ~= want then edit:SetHeight(want) end
+end
+
+-- Put the collected lines into the box. Only writes when the text differs.
+local function showLines()
+  local text = ns.ChatCopy_Join(C.lines, C.keepCodes)
+  C.sel = nil
+  C.shown = text
+  if C.edit then
+    local cur = plain(C.edit:GetText())
+    if cur ~= text then C.edit:SetText(text) end
+    if C.edit.SetCursorPosition then pcall(C.edit.SetCursorPosition, C.edit, #text) end
+    fitEditHeight()
+    scrollToBottom()
+    if _G.C_Timer and type(_G.C_Timer.After) == "function" then
+      _G.C_Timer.After(0, function()
+        if C.frame and C.frame.IsShown and C.frame:IsShown() then
+          fitEditHeight()
+          scrollToBottom()
+        end
+      end)
+    end
+  end
+  if C.links then C.links:SetText(linksLabel()) end
+  setStatus(describeSource())
+end
+
+function ns.ChatCopy_Refresh()
+  local frame, tabName = ns.ChatCopy_PickFrame(_G.SELECTED_CHAT_FRAME, _G.ChatFrame1)
+  C.lines, C.hidden, C.source = ns.ChatCopy_Collect(frame, ring, ns.CHAT_COPY_CAP)
+  -- 0.17.0 (Claude R2 nit 2): a readable but empty selected tab (e.g. Whispers
+  -- with no whispers yet) falls back to General (ChatFrame1) before the
+  -- captured ring buffer; the status line then names General.
+  if C.source ~= "chat" and frame ~= _G.ChatFrame1 then
+    local gFrame, gName = ns.ChatCopy_PickFrame(nil, _G.ChatFrame1)
+    if gFrame and gFrame ~= frame then
+      local gl, gh, gs = ns.ChatCopy_Collect(gFrame, ring, ns.CHAT_COPY_CAP)
+      if gs == "chat" then
+        C.lines, C.hidden, C.source = gl, gh, gs
+        tabName = gName or "General"
+      end
+    end
+  end
+  C.tabName = tabName
+  showLines()
+end
+
+local function boxText()
+  if not C.edit then return "" end
+  local t = plain(C.edit:GetText())
+  return type(t) == "string" and t or ""
+end
+
+-- Insert piece into the current note, only when the note box holds the
+-- note it was loaded from (lesson 9: never write an unloaded box).
+local function insertIntoNote(piece, what)
+  if type(piece) ~= "string" or piece:match("^%s*$") then
+    setStatus("Nothing to insert.")
+    return false
+  end
+  local api = C.api or {}
+  if not (api.noteReady and api.noteReady()) then
+    setStatus("Open a note first, then insert.")
+    say("Open a note first, then use Insert into note.")
+    return false
+  end
+  if not api.insertNote then return false end
+  local okIns, room = api.insertNote(piece)
+  if okIns == false then
+    local msg = room and ("Too long for this note (" .. tostring(room) .. " chars left): select fewer lines.")
+      or "Too long for this note: select fewer lines."
+    setStatus(msg)
+    say(msg)
+    return false
+  end
+  setStatus(what .. " inserted into the note.")
+  return true
+end
+
+local function build()
+  if C.frame then return C.frame end
+  local f = CreateFrame("Frame", "ForeverPriceNotesChatCopy", UIParent, "BackdropTemplate")
+  C.frame = f
+  f:SetSize(ns.CHAT_COPY_DEF_W, ns.CHAT_COPY_DEF_H)
+  f:SetPoint("CENTER", UIParent, "CENTER", 40, 0)
+  f:SetFrameStrata("DIALOG")
+  f:SetClampedToScreen(true)
+  f:EnableMouse(true)
+  f:SetMovable(true)
+  f:RegisterForDrag("LeftButton")
+  f:SetScript("OnDragStart", function(self) self:StartMoving() end)
+  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+  if f.SetBackdrop then
+    f:SetBackdrop({
+      bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
+      edgeFile = "Interface\\Tooltips\\UI-Tooltip-Border",
+      tile = true, tileSize = 16, edgeSize = 14,
+      insets = { left = 4, right = 4, top = 4, bottom = 4 },
+    })
+    if f.SetBackdropColor then f:SetBackdropColor(0.05, 0.05, 0.07, 0.95) end
+  end
+  if f.SetResizable then f:SetResizable(true) end
+  if f.SetResizeBounds then
+    pcall(f.SetResizeBounds, f, ns.CHAT_COPY_MIN_W, ns.CHAT_COPY_MIN_H, 1000, 800)
+  elseif f.SetMinResize then
+    pcall(f.SetMinResize, f, ns.CHAT_COPY_MIN_W, ns.CHAT_COPY_MIN_H)
+  end
+  f:Hide()
+
+  C.title = label(f, "GameFontNormal")
+  C.title:SetText("Copy chat")
+  C.closeX = button(f, "ForeverPriceNotesChatCopyCloseX", "X", "Close")
+  C.closeX:SetScript("OnClick", function() f:Hide() end)
+
+  C.refresh = button(f, "ForeverPriceNotesChatCopyRefresh", "Refresh", "Read the latest chat lines again")
+  C.refresh:SetScript("OnClick", function() ns.ChatCopy_Refresh() end)
+  C.selectAll = button(f, "ForeverPriceNotesChatCopySelectAll", "Select All",
+    "Select all the text, then press Cmd+C (Mac) or Ctrl+C to copy it")
+  -- Lesson 19 / 47: focus only from a mouse-up on the control the player clicked.
+  C.selectAll:SetScript("OnMouseUp", function(_, btn)
+    if btn ~= "LeftButton" or not C.edit then return end
+    C.edit:SetFocus()
+    C.edit:HighlightText(0, -1)
+    local t = boxText()
+    C.sel = { text = t, a = 0, b = #t }
+  end)
+  C.links = button(f, "ForeverPriceNotesChatCopyLinks", linksLabel(),
+    "Plain: color and link codes removed, best for pasting outside WoW. Keep: links and colors kept for the note.")
+  C.links:SetScript("OnClick", function()
+    C.keepCodes = not C.keepCodes
+    showLines()
+  end)
+
+  local scroll
+  local okS, sc = pcall(CreateFrame, "ScrollFrame", "ForeverPriceNotesChatCopyScroll", f, "UIPanelScrollFrameTemplate")
+  scroll = (okS and sc) or CreateFrame("ScrollFrame", "ForeverPriceNotesChatCopyScroll", f)
+  C.scroll = scroll
+  local edit = CreateFrame("EditBox", "ForeverPriceNotesChatCopyEdit", scroll)
+  C.edit = edit
+  edit:SetMultiLine(true)
+  edit:SetAutoFocus(false)
+  if edit.SetFontObject and (_G.ChatFontNormal or _G.GameFontHighlight) then
+    edit:SetFontObject(_G.ChatFontNormal or _G.GameFontHighlight)
+  end
+  if edit.SetTextInsets then edit:SetTextInsets(4, 4, 4, 4) end
+  if edit.SetMaxLetters then edit:SetMaxLetters(0) end
+  if edit.SetHyperlinksEnabled then pcall(edit.SetHyperlinksEnabled, edit, false) end
+  scroll:SetScrollChild(edit)
+  -- Lesson 19: focus only when the player clicks in the box.
+  edit:SetScript("OnMouseDown", function(self, btn)
+    if btn ~= "LeftButton" then return end
+    self:SetFocus()
+    -- Capture anchor on the next OnCursorChanged (after client moves cursor to click);
+    -- fall back to current cursor position if it already moved before OnMouseDown.
+    C.drag = { pending = true, fallback = plainNumber(self:GetCursorPosition()) }
+    C.sel = nil
+  end)
+  edit:SetScript("OnMouseUp", function(self, btn)
+    if btn ~= "LeftButton" then return end
+    if not self:HasFocus() then self:SetFocus() end
+    local d = C.drag
+    C.drag = nil
+    if d and d.moved then
+      local a = d.anchor ~= nil and d.anchor or d.fallback
+      local now = plainNumber(self:GetCursorPosition())
+      if a and now and now ~= a then C.sel = { text = boxText(), a = a, b = now } end
+    end
+  end)
+  edit:SetScript("OnCursorChanged", function(self, _, y, _, h)
+    local d = C.drag
+    if d then
+      local now = plainNumber(self:GetCursorPosition())
+      if now then
+        if d.pending then
+          d.pending = false
+          d.anchor = now
+        elseif d.anchor == nil then
+          d.anchor = now
+        elseif now ~= d.anchor then
+          d.moved = true
+        end
+      end
+    end
+    -- Scroll-follow when moving the cursor with arrow keys.
+    local cy, ch = plainNumber(y), plainNumber(h)
+    if cy and ch and C.scroll and C.scroll.GetVerticalScroll and C.scroll.SetVerticalScroll then
+      local cur = plainNumber(C.scroll:GetVerticalScroll()) or 0
+      local view = plainNumber(C.scroll.GetHeight and C.scroll:GetHeight()) or 0
+      local top = -cy
+      local bot = top + ch
+      if top < cur then
+        C.scroll:SetVerticalScroll(math.max(0, top))
+      elseif view > 0 and bot > cur + view then
+        C.scroll:SetVerticalScroll(math.max(0, bot - view))
+      end
+    end
+  end)
+  edit:SetScript("OnEscapePressed", function(self)
+    self:ClearFocus()
+    f:Hide()
+  end)
+  edit:SetScript("OnTextChanged", function()
+    -- The player may edit the text before copying; a changed text drops the old selection.
+    if C.sel and C.sel.text ~= boxText() then C.sel = nil end
+    fitEditHeight()
+  end)
+
+  C.status = label(f, "GameFontHighlightSmall")
+  C.status:SetJustifyH("LEFT")
+  C.status:SetWordWrap(false)
+
+  C.insert = button(f, "ForeverPriceNotesChatCopyInsert", "Insert into note",
+    "Insert the selected text (or all the text) at the cursor in the current note")
+  C.insert:SetScript("OnClick", function()
+    local t = boxText()
+    local sel = ns.ChatCopy_Selection(t, C.sel)
+    insertIntoNote(sel or t, sel and "Selection" or "Chat text")
+  end)
+  C.insertLine = button(f, "ForeverPriceNotesChatCopyInsertLine", "Insert line",
+    "Insert the line the cursor is on into the current note")
+  C.insertLine:SetScript("OnClick", function()
+    local t = boxText()
+    local pos = C.edit and plainNumber(C.edit:GetCursorPosition()) or #t
+    insertIntoNote(ns.ChatCopy_LineAt(t, pos), "Line")
+  end)
+  C.close = button(f, "ForeverPriceNotesChatCopyClose", "Close", "Close")
+  C.close:SetScript("OnClick", function() f:Hide() end)
+
+  local grip = CreateFrame("Button", "ForeverPriceNotesChatCopyGrip", f)
+  C.grip = grip
+  grip:SetNormalTexture("Interface\\ChatFrame\\UI-ChatIM-SizeGrabber-Up")
+  grip:SetScript("OnMouseDown", function() f:StartSizing("BOTTOMRIGHT") end)
+  grip:SetScript("OnMouseUp", function()
+    f:StopMovingOrSizing()
+    ns.ChatCopy_Layout()
+  end)
+
+  f:SetScript("OnSizeChanged", function() ns.ChatCopy_Layout() end)
+  f:SetScript("OnHide", function()
+    if C.edit and C.edit.ClearFocus then C.edit:ClearFocus() end
+  end)
+  if type(UISpecialFrames) == "table" then
+    local present = false
+    for i = 1, #UISpecialFrames do
+      if UISpecialFrames[i] == "ForeverPriceNotesChatCopy" then present = true end
+    end
+    if not present then UISpecialFrames[#UISpecialFrames + 1] = "ForeverPriceNotesChatCopy" end
+  end
+  ns.ChatCopy_Layout()
+  return f
+end
+
+function ns.ChatCopy_Layout()
+  local f = C.frame
+  if not f then return end
+  local w = plainNumber(f:GetWidth()) or ns.CHAT_COPY_DEF_W
+  local h = plainNumber(f:GetHeight()) or ns.CHAT_COPY_DEF_H
+  local p = ns.ChatCopy_Plan(w, h)
+  C.plan = p
+  place(C.title, rectOf(p, "title"))
+  place(C.closeX, rectOf(p, "closeX"))
+  place(C.refresh, rectOf(p, "refresh"))
+  place(C.selectAll, rectOf(p, "selectAll"))
+  place(C.links, rectOf(p, "links"))
+  -- Lesson 32: the scroll frame covers only the content; the template's bar
+  -- (and its 16 px arrow buttons) sits in the reserved 22 px gutter to its right.
+  do
+    local sr, g = rectOf(p, "scroll"), rectOf(p, "gutter")
+    if sr and g then
+      place(C.scroll, { x = sr.x, y = sr.y, w = g.x - sr.x, h = sr.h })
+      local sb = C.scroll.ScrollBar
+      if type(sb) == "table" and sb.ClearAllPoints then
+        local btnH = ns.LAYOUT_SCROLL_BTN_H or 16
+        sb:ClearAllPoints()
+        sb:SetPoint("TOPLEFT", C.scroll, "TOPRIGHT", 3, -btnH)
+        sb:SetPoint("BOTTOMLEFT", C.scroll, "BOTTOMRIGHT", 3, btnH)
+      end
+    end
+  end
+  local t = rectOf(p, "text")
+  if C.edit and t then C.edit:SetWidth(t.w) end
+  fitEditHeight()
+  place(C.status, rectOf(p, "status"))
+  place(C.insert, rectOf(p, "insert"))
+  place(C.insertLine, rectOf(p, "insertLine"))
+  place(C.close, rectOf(p, "close"))
+  place(C.grip, rectOf(p, "grip"))
+end
+
+-- api: { say, noteReady = function() -> bool, insertNote = function(text) }
+function ns.ChatCopy_Init(api)
+  C.api = api or C.api or {}
+end
+
+function ns.ChatCopy_Toggle()
+  local f = build()
+  if f:IsShown() then
+    f:Hide()
+    return
+  end
+  f:Show()
+  ns.ChatCopy_Layout()
+  ns.ChatCopy_Refresh()
+end
+
+function ns.ChatCopy_Close()
+  if C.frame then C.frame:Hide() end
+end
+
+function ns.ChatCopy_IsShown()
+  return C.frame ~= nil and C.frame:IsShown() and true or false
+end

@@ -257,7 +257,9 @@ visit("av", true, 0)
 ok("av", not lines():find("AV") and not lines():find("Alterac") and hasLine("Total: 3, 485 Rank"), "AV appeared: " .. lines())
 -- Tim (Dec 19, 2026): Rank Points that arrive while in AV within 15 minutes of a
 -- WSG/AB/DS match are that match's delayed points and credit it; AV gets no row.
-visit("av", true, 50)
+-- (R2 minor 1: only before AV's own PVP_MATCH_COMPLETE, so the 50 arrive while AV runs.)
+inside("av"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.earned = W.earned + 50; fire("UPDATE_FACTION"); settle()
 ok("av", hasLine("DS: 2, 350 Rank") and hasLine("Total: 3, 535 Rank") and not lines():find("AV"), "delayed RP arriving in AV not credited to DS: " .. lines())
 
 -- reload inside a finished WSG: repeated PVP_MATCH_COMPLETE must not double count
@@ -683,6 +685,178 @@ W.resetIn = 80000
 advance(10)
 W.deferTimers = false
 ok("day", hasLine("WSG: 0, 0 Rank"), "idle daily reset did not clear rows: " .. lines())
+
+
+-- ================================================================ round 2 review fixes (Claude, PR #6 R2)
+local function pendingTimers() return #timers end
+local function charKeys()
+  local out = {}
+  for k in pairs(DB.bgTracker.chars or {}) do out[#out + 1] = k end
+  table.sort(out)
+  return table.concat(out, ",")
+end
+
+-- R2 must-fix 1 / scenario I: tracker off inside AB, on later outside, 400 points 5 hours later.
+fresh()
+inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+slash("off")
+outside()
+advance(300)
+slash("on")
+advance(5 * 3600)
+gain(400); fire("UPDATE_FACTION"); settle()
+ok("off_inside", hasLine("AB: 0, 0 Rank") and hasLine("Total: 0, 0 Rank"), "points earned long after turning off inside a BG credited: " .. lines())
+ok("off_inside", me().lastBG == nil and me().leftAt == nil, "turning off left lastBG/leftAt behind")
+-- backstop: a saved lastBG without leftAt (for example from an older save) is never credited outside
+fresh()
+visit("wsg", true, 0, true)
+me().lastBG, me().lastBGLabel, me().leftAt = "wsg", "WSG", nil
+gain(100); fire("UPDATE_FACTION"); settle()
+ok("off_inside", hasLine("WSG: 1, 0 Rank"), "lastBG without leftAt credited outside: " .. lines())
+
+-- R2 must-fix 2 / scenario J: GUID not readable at ADDON_LOADED on a fresh login.
+for k in pairs(DB) do DB[k] = nil end
+W.level, W.earned = 8, 100
+W.deferTimers = false; timers = {}
+outside(); printed = {}
+-- session 1: main plays a WSG (GUID record saved)
+W.guid = "Player-1-MAIN"
+boot()
+visit("wsg", true, 150)
+outside()
+-- fresh login the next day-session: GUID missing at ADDON_LOADED, present from PLAYER_LOGIN on
+W.guid = nil
+boot()
+fire("PLAYER_LOGIN")
+W.guid = "Player-1-MAIN"
+fire("PLAYER_ENTERING_WORLD")
+ok("charkey", charKeys() == "Player-1-MAIN", "stray name-realm record created: " .. charKeys())
+ok("charkey", hasLine("WSG: 1, 150 Rank"), "main rows missing after late GUID: " .. lines())
+-- the deferred login read still applies the stale-baseline check: logged out inside WSG,
+-- login outside 4 hours later with 1000 earned elsewhere
+fresh()
+inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.complete = true; W.winner = W.myFaction
+fire("PVP_MATCH_COMPLETE", W.winner, 500)
+outside(); gain(1000)
+advance(4 * 3600)
+W.guid = nil
+boot()
+fire("PLAYER_LOGIN")
+W.guid = "Player-1-MAIN"
+fire("PLAYER_ENTERING_WORLD")
+ok("charkey", charKeys() == "Player-1-MAIN", "stray record after late GUID login: " .. charKeys())
+ok("charkey", hasLine("WSG: 1, 0 Rank"), "stale baseline credited on late-GUID login: " .. lines())
+-- a name-realm record saved by an older build is folded into the GUID record
+fresh()
+DB.bgTracker.chars["Gabriel-Arch"] = { day = DB.bgTracker.chars["Player-1-MAIN"] and DB.bgTracker.chars["Player-1-MAIN"].day, rows = { ab = { wins = 2, rp = 70 } } }
+boot()
+ok("charkey", charKeys() == "Player-1-MAIN" and hasLine("AB: 2, 70 Rank"), "name-realm record not folded in: " .. charKeys() .. " " .. lines())
+-- a later session where the GUID is late again still finds the GUID record (remembered id)
+W.guid = nil
+boot()
+ok("charkey", charKeys() == "Player-1-MAIN" and hasLine("AB: 2, 70 Rank"), "remembered GUID not reused: " .. charKeys() .. " " .. lines())
+W.guid = "Player-1-MAIN"
+
+-- R2 minor 1 / scenario E: Gilneas entered 10 minutes after a WSG gives 200 at its end.
+fresh()
+visit("wsg", true, 150)
+advance(600)
+W.map, W.name, W.itype, W.isBG, W.ui = 3005, "Battle for Gilneas", "pvp", true, 0
+W.complete = false
+fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+advance(150) -- short match, ends within 15 minutes of the WSG but more than 2 minutes after entering
+W.complete = true; W.winner = W.myFaction
+fire("PVP_MATCH_COMPLETE", W.winner, 150)
+gain(200); fire("UPDATE_FACTION"); settle()
+ok("other_cutoff", hasLine("WSG: 1, 150 Rank"), "Gilneas RP credited to WSG: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+-- Gilneas ends within 2 minutes of entering: its own reward still must not go to WSG.
+fresh()
+visit("wsg", true, 150)
+advance(60)
+W.map, W.name, W.itype, W.isBG, W.ui = 3005, "Battle for Gilneas", "pvp", true, 0
+W.complete = false
+fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+advance(60)
+W.complete = true; W.winner = W.myFaction
+fire("PVP_MATCH_COMPLETE", W.winner, 60)
+gain(200); fire("UPDATE_FACTION"); settle()
+ok("other_cutoff", hasLine("WSG: 1, 150 Rank"), "Gilneas RP after its match end credited to WSG: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+-- delayed WSG RP arriving in Gilneas within 2 minutes of entering, before Gilneas ends: credited
+fresh()
+visit("wsg", true, 0)
+W.map, W.name, W.itype, W.isBG, W.ui = 3005, "Battle for Gilneas", "pvp", true, 0
+W.complete = false
+fire("PLAYER_ENTERING_WORLD")
+advance(60)
+gain(150); fire("UPDATE_FACTION"); settle()
+ok("other_cutoff", hasLine("WSG: 1, 150 Rank"), "delayed WSG RP in Gilneas within 2 minutes lost: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+-- more than 2 minutes inside AV before AV ends: no longer credited to the previous DS
+fresh()
+visit("ds", true, 0)
+inside("av"); fire("PLAYER_ENTERING_WORLD")
+advance(150)
+gain(150); fire("UPDATE_FACTION"); settle()
+ok("other_cutoff", hasLine("DS: 1, 0 Rank"), "RP more than 2 minutes into AV credited to DS: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+
+-- R2 minor 2: the jump cap can be changed in the saved settings.
+fresh()
+DB.bgTracker.rpJumpCap = 100
+inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.deferTimers = true
+gain(150); fire("UPDATE_FACTION"); advance(5)
+W.deferTimers = false
+ok("jumpcap", hasLine("AB: 0, 0 Rank"), "custom rpJumpCap not used: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+
+-- R2 minor 3: one brief low read is held; the next true read is credited normally.
+fresh()
+inside("ds"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.deferTimers = true
+local keepLevel, keepEarned = W.level, W.earned
+W.earned = W.earned - 50 -- glitch: brief low read
+fire("UPDATE_FACTION"); advance(1)
+W.earned = keepEarned + 150
+fire("UPDATE_FACTION"); advance(5)
+W.deferTimers = false
+ok("lowread", hasLine("DS: 0, 150 Rank"), "brief low read lost the real gain: " .. lines())
+-- a real drop (still lower on the next read) rebases
+fresh()
+inside("ds"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
+W.deferTimers = true
+W.earned = W.earned - 60
+fire("UPDATE_FACTION"); advance(1) -- settled read holds the drop; the recheck is still pending
+fire("UPDATE_FACTION"); advance(1) -- next read still lower: rebased
+ok("lowread", me().dropHeld == nil or me().dropHeld == false, "real drop still held")
+W.earned = W.earned + 40
+fire("UPDATE_FACTION"); advance(5)
+W.deferTimers = false
+ok("lowread", hasLine("DS: 0, 40 Rank"), "real drop not rebased, or later gain lost: " .. lines())
+outside(); fire("PLAYER_ENTERING_WORLD")
+
+-- R2 nit 1: no idle daily-reset timer while the tracker is off.
+fresh()
+W.deferTimers = true
+slash("off")
+timers = {} -- drop the timer armed while it was on
+boot()
+local offTimers = pendingTimers()
+ok("idle_off", offTimers == 0, "idle timer armed while off: " .. offTimers)
+slash("on")
+ok("idle_off", pendingTimers() > 0, "idle timer not armed when turned on")
+slash("off")
+advance(W.resetIn + 10)
+ok("idle_off", pendingTimers() == 0, "idle timer re-armed while off: " .. pendingTimers())
+W.deferTimers = false
+slash("on")
+
+-- R2 nit 2: dead label code removed.
+local lg2 = read(ADDON .. "/BGTrackerLogic.lua")
+ok("dead", not lg2:find("LabelFor", 1, true) and not lg2:find('"bg:"', 1, true), "dead B.LabelFor still present")
 
 print(string.format("bg_tracker_sim: %d passed, %d failed", passes, fails))
 os.exit(fails == 0 and 0 or 1)

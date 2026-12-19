@@ -16,9 +16,15 @@ B.RANK_FACTION_ID = 2800 -- Forever Camelot PVPRankFrame.lua: PVP_RANK_POINTS_FA
 B.LOG_MAX = 300
 B.LOG_VERSION = 1
 B.PENDING_SECONDS = 15 * 60 -- a BG left this long ago no longer receives Rank Points
-B.RP_JUMP_CAP = 1500       -- one read that raises the season total by more than this is ignored and logged
+-- One read that raises the season total by more than this is held, then rebased if it stays
+-- that high. 1,500 is a guess, not a documented Forever maximum: bgTracker.rpJumpCap
+-- (a positive number in ForeverPriceNotesDB) overrides it; confirm against bglog credit: lines.
+B.RP_JUMP_CAP = 1500
 B.COALESCE_SECONDS = 1     -- Rank Point reads after UPDATE_FACTION / renown changes wait this long
 B.RESET_SLACK = 5          -- seconds after the daily reset before the idle rollover timer refreshes
+-- Inside AV or another untracked battleground, delayed Rank Points of the previous WSG/AB/DS
+-- are credited only this long after entering it, and not after its own PVP_MATCH_COMPLETE.
+B.OTHER_BG_GRACE = 2 * 60
 
 -- Forever Map.csv (InstanceType 3) ids and Forever UiMap 1.60.1 type-6 ids.
 B.KNOWN = {
@@ -105,17 +111,6 @@ function B.IsRanked(key)
   return type(key) == "string" and B.KNOWN[key] ~= nil
 end
 
-function B.LabelFor(key, saved)
-  if B.KNOWN[key] then return B.KNOWN[key].label end
-  if type(saved) == "table" and type(saved.label) == "string" and saved.label ~= "" then return saved.label end
-  if type(key) == "string" and key:sub(1, 3) == "bg:" then
-    local n = key:sub(4)
-    if n == "unknown" then return "Other BG" end
-    return (n:gsub("(%a)([%w']*)", function(a, b) return a:upper() .. b end))
-  end
-  return "Other BG"
-end
-
 -- ---------------------------------------------------------------- saved state
 local function num(v, d)
   v = tonumber(v)
@@ -136,7 +131,59 @@ local function normalizeRows(src)
   return rows
 end
 
+local sameDay -- forward (used by B.MergeNameRealm below)
 local CHAR_FIELDS = { "day", "baseline", "baselineAt", "lastBG", "lastBGLabel", "leftAt", "inBG", "visitKey", "counted" }
+
+-- The character's name-realm key, known from ADDON_LOADED on.
+function B.NameRealmKey()
+  local name = plainString(callPlain(_G.UnitName, "player"))
+  local realm = plainString(callPlain(_G.GetRealmName))
+  if name and name ~= "" then return name .. "-" .. (realm or "") end
+  return nil
+end
+
+local function playerGUID()
+  local guid = plainString(callPlain(_G.UnitGUID, "player"))
+  if guid and guid ~= "" then return guid end
+  return nil
+end
+B.PlayerGUID = playerGUID
+
+-- Saved records are keyed by the player's GUID. On a fresh login the GUID may not be
+-- readable yet at ADDON_LOADED, so the GUID is remembered under the name-realm key
+-- (t.charIds) once seen, and reused while it cannot be read. Only when neither is known
+-- does the name-realm key itself become the record key.
+function B.ResolveKey(t)
+  local nr = B.NameRealmKey()
+  local guid = playerGUID()
+  if type(t) == "table" then
+    if type(t.charIds) ~= "table" then t.charIds = {} end
+    if nr and guid then t.charIds[nr] = guid end
+    if nr and not guid and type(t.charIds[nr]) == "string" then guid = t.charIds[nr] end
+  end
+  return guid or nr, guid, nr
+end
+
+-- A record saved under this character's name-realm key (an earlier session where the GUID
+-- was not known) is folded into its GUID record. Returns true when something moved.
+function B.MergeNameRealm(t, guid, nr)
+  if type(t) ~= "table" or type(t.chars) ~= "table" or not guid or not nr or guid == nr then return false end
+  local old = t.chars[nr]
+  if type(old) ~= "table" then return false end
+  local cur = t.chars[guid]
+  if type(cur) ~= "table" then
+    t.chars[guid] = old
+  else
+    -- Both exist: keep the GUID record; take rows from the name-realm record only if the
+    -- GUID record has none for the same day.
+    local function hasRows(c) return type(c.rows) == "table" and next(c.rows) ~= nil end
+    if not hasRows(cur) and hasRows(old) and (cur.day == nil or old.day == nil or sameDay(cur.day, old.day)) then
+      cur.rows, cur.day = old.rows, old.day or cur.day
+    end
+  end
+  t.chars[nr] = nil
+  return true
+end
 
 -- One character's saved counts and visit state.
 function B.NormalizeChar(c)
@@ -153,17 +200,15 @@ function B.NormalizeChar(c)
   c.baselineAt = tonumber(c.baselineAt)
   c.counted = c.counted == true
   c.inBG = c.inBG == true
+  c.otherAt = tonumber(c.otherAt)
+  c.otherDone = c.otherDone == true
   return c
 end
 
--- The key of the character playing now: the player GUID, else name-realm.
-function B.CharKey()
-  local guid = plainString(callPlain(_G.UnitGUID, "player"))
-  if guid and guid ~= "" then return guid end
-  local name = plainString(callPlain(_G.UnitName, "player"))
-  local realm = plainString(callPlain(_G.GetRealmName))
-  if name and name ~= "" then return name .. "-" .. (realm or "") end
-  return nil
+-- The key of the character playing now: see B.ResolveKey (GUID, remembered GUID, else name-realm).
+function B.CharKey(t)
+  local key = B.ResolveKey(t)
+  return key
 end
 
 -- Shared (account-wide) settings: shown, locked, pos. Counts and visit state are per
@@ -185,8 +230,9 @@ function B.Normalize(db)
   if type(t.chars) ~= "table" then t.chars = {} end
   -- 0.18.0 before the review fixes kept rows and visit state at the top level (account-wide).
   -- Rows move to the character that loads first; the shared baseline is dropped, never credited.
+  if type(t.charIds) ~= "table" then t.charIds = {} end
   if t.rows ~= nil or t.baseline ~= nil or t.inBG ~= nil then
-    local key = B.CharKey()
+    local key = B.CharKey(t)
     if key and t.chars[key] == nil and type(t.rows) == "table" then
       t.chars[key] = { day = t.day, rows = t.rows }
     end
@@ -196,6 +242,11 @@ function B.Normalize(db)
   for key, c in pairs(t.chars) do
     if type(key) == "string" then t.chars[key] = B.NormalizeChar(c) else t.chars[key] = nil end
   end
+  for nr, guid in pairs(t.charIds) do
+    if type(nr) ~= "string" or type(guid) ~= "string" then t.charIds[nr] = nil end
+  end
+  local _, guid, nr = B.ResolveKey(t)
+  B.MergeNameRealm(t, guid, nr)
   db.bgTracker = t
   return t
 end
@@ -225,7 +276,7 @@ function B.DayKey(serverNow, secondsUntilReset, localDate)
   return nil, nil
 end
 
-local function sameDay(old, new)
+sameDay = function(old, new)
   if old == new then return true end
   if type(old) ~= "string" or type(new) ~= "string" then return false end
   -- Small clock drift: two reset epochs within 5 minutes are the same day.
@@ -255,19 +306,18 @@ function B.ResetToday(t)
 end
 
 -- ---------------------------------------------------------------- rows
-local function row(t, key, label)
+local function row(t, key)
   local r = t.rows[key]
   if not r then
     r = { wins = 0, rp = 0 }
     t.rows[key] = r
   end
-  if label and not B.KNOWN[key] then r.label = label end
   return r
 end
 
 function B.AddWin(t, key, label)
   if not t or not B.IsRanked(key) then return false end
-  local r = row(t, key, label)
+  local r = row(t, key)
   r.wins = r.wins + 1
   return true
 end
@@ -275,7 +325,7 @@ end
 function B.AddRP(t, key, label, amount)
   amount = tonumber(amount)
   if not t or not B.IsRanked(key) or not amount or amount <= 0 then return false end
-  local r = row(t, key, label)
+  local r = row(t, key)
   r.rp = r.rp + math.floor(amount)
   return true
 end

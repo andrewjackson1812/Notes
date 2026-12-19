@@ -20,6 +20,7 @@ local logDB       -- normalized ForeverPriceNotesDB.bglog
 local S = {
   curKey = nil, curLabel = nil, curKind = "none",  -- BG the player is in now (session only)
   charKey = nil,      -- character whose state is loaded (GUID, else name-realm)
+  loginPending = false, -- Init ran before the player GUID could be read: login handling waits
   rpWarned = false,   -- one chat line when Rank Points cannot be read in a ranked BG
   scoreSig = nil,     -- last logged UPDATE_BATTLEFIELD_SCORE winner/complete
   rpLogged = nil,     -- last logged rpTotal for UPDATE_FACTION outside a BG
@@ -27,11 +28,11 @@ local S = {
 }
 
 local TRACK_EVENTS = {
-  "PLAYER_ENTERING_WORLD", "PLAYER_JOINED_PVP_MATCH", "PVP_MATCH_COMPLETE",
+  "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_JOINED_PVP_MATCH", "PVP_MATCH_COMPLETE",
   "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
 }
 local LOG_EVENTS = {
-  "PLAYER_ENTERING_WORLD", "PLAYER_JOINED_PVP_MATCH", "PVP_MATCH_COMPLETE", "UPDATE_BATTLEFIELD_SCORE",
+  "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_JOINED_PVP_MATCH", "PVP_MATCH_COMPLETE", "UPDATE_BATTLEFIELD_SCORE",
   "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "PLAYER_LEAVING_WORLD",
 }
 
@@ -68,7 +69,8 @@ end
 local function charState(t)
   t = t or state()
   if not t then return nil end
-  local key = B.CharKey()
+  local key, guid, nr = B.ResolveKey(t)
+  if guid and nr then B.MergeNameRealm(t, guid, nr) end
   if not key then return nil end
   if S.charKey and S.charKey ~= key then
     -- Another character is playing now: nothing from the old session place carries over.
@@ -195,7 +197,13 @@ end
 local function setBaseline(c, total)
   c.baseline = total
   c.baselineAt = total ~= nil and clock() or nil
-  c.jumpFrom = nil
+  c.jumpFrom, c.dropHeld = nil, nil
+end
+
+local function jumpCap(t)
+  local v = t and tonumber(t.rpJumpCap)
+  if v and v > 0 then return v end
+  return B.RP_JUMP_CAP
 end
 
 local function warnNoRP()
@@ -211,6 +219,7 @@ end
 -- Returns true when a row changed.
 local function creditDelta(c, why, opts)
   opts = opts or {}
+  local t = state()
   local total = readTotal()
   if total == nil then warnNoRP(); return false end
   local base = tonumber(c.baseline)
@@ -226,7 +235,8 @@ local function creditDelta(c, why, opts)
   end
   local changed = false
   local delta = total - base
-  if delta > B.RP_JUMP_CAP then
+  if delta > jumpCap(t) then
+    c.dropHeld = nil
     if c.jumpFrom == nil then
       -- First oversized read: keep the old baseline in case this read is a transient
       -- rank-up glitch (new rank with the old points inside it).
@@ -239,15 +249,37 @@ local function creditDelta(c, why, opts)
     setBaseline(c, total)
     return false
   end
-  c.jumpFrom = nil
+  if delta < 0 then
+    -- One read below the baseline may be a transient rank-up glitch (old rank with the
+    -- new points): hold it once. Only if the next read is still lower is it rebased.
+    c.jumpFrom = nil
+    if not c.dropHeld then
+      c.dropHeld = true
+      logSnapshot("drop:held:" .. tostring(why), "delta=" .. tostring(delta))
+      return false
+    end
+    logSnapshot("drop:rebase:" .. tostring(why), "delta=" .. tostring(delta))
+    setBaseline(c, total)
+    return false
+  end
+  c.jumpFrom, c.dropHeld = nil, nil
   c.baseline = total
   c.baselineAt = clock()
   if delta <= 0 then return false end
   local key, label
   if S.curKind == "ranked" then
     key, label = S.curKey, S.curLabel
-  elseif c.lastBG and (not c.leftAt or clock() - c.leftAt <= B.PENDING_SECONDS) then
-    key, label = c.lastBG, c.lastBGLabel
+  elseif c.lastBG and c.leftAt and clock() - c.leftAt >= 0 and clock() - c.leftAt <= B.PENDING_SECONDS then
+    -- Only a battleground the player actually left (leftAt set) receives later Rank
+    -- Points, and only within PENDING_SECONDS. Never when leftAt is nil.
+    local allow = true
+    if S.curKind == "untracked" then
+      -- Inside AV or another untracked battleground: only its first OTHER_BG_GRACE
+      -- seconds, and never after that battleground's own match completed.
+      local since = c.otherAt and (clock() - c.otherAt) or nil
+      if c.otherDone or not since or since < 0 or since > B.OTHER_BG_GRACE then allow = false end
+    end
+    if allow then key, label = c.lastBG, c.lastBGLabel end
   end
   if key then changed = B.AddRP(c, key, label, delta) or changed end
   logSnapshot("credit:" .. tostring(why), "delta=" .. tostring(delta) .. " to=" .. tostring(key or "none"))
@@ -274,6 +306,10 @@ local function matchComplete(c, winnerArg)
   if win == nil and (kind == "ranked") then
     logSnapshot("match:unreadable", "bg=" .. tostring(key or "none"))
     return false
+  end
+  if kind == "untracked" or S.curKind == "untracked" then
+    -- This untracked battleground's own reward must not land on the previous WSG/AB/DS.
+    c.otherDone = true
   end
   c.counted = true
   local changed = false
@@ -308,24 +344,36 @@ local function enterWorld(c, how)
     if wasIn and c.lastBG and B.IsRanked(prevKey) then c.leftAt = c.leftAt or clock() end
     -- Credit while the last BG is still known; Rank Points credited after leaving
     -- still go to the last BG (pending window).
-    creditDelta(c, "left", { freshOnly = freshOnly })
-    S.curKey, S.curLabel, S.curKind = nil, nil, "none"
     if kind == "untracked" then
+      local visit = "untracked:" .. tostring(info.map or info.name or "?")
+      local sameOther = wasIn and prevKey == visit
       S.curKey, S.curLabel, S.curKind = nil, nil, "untracked"
+      if not sameOther then
+        c.otherAt, c.otherDone = clock(), false
+        c.counted = false
+      elseif c.otherAt == nil then
+        c.otherAt = clock()
+      end
       c.inBG = true
-      c.visitKey = "untracked:" .. tostring(info.map or info.name or "?")
+      c.visitKey = visit
+      if sameOther then
+        local C = type(_G.C_PvP) == "table" and _G.C_PvP or {}
+        if B.CallPlain(C.IsMatchComplete) == true then c.otherDone = true end
+      end
     else
       S.curKey, S.curLabel, S.curKind = nil, nil, "none"
       c.inBG = false
       c.visitKey = nil
+      c.otherAt, c.otherDone = nil, nil
     end
+    -- Credit after the place is known, so the untracked-battleground limits apply.
+    creditDelta(c, "left", { freshOnly = freshOnly })
     return
   end
   -- A reload or login inside the same BG is the same visit (saved c.inBG / c.visitKey),
   -- even when PLAYER_JOINED_PVP_MATCH fires again on the reload.
   local sameVisit = wasIn and prevKey == key
   local newVisit = not sameVisit
-  if how == "joined" and not sameVisit then newVisit = true end
   if newVisit then
     -- Credit anything earned since the last read to the previous place first,
     -- while S.cur* and c.lastBG still describe it.
@@ -337,6 +385,7 @@ local function enterWorld(c, how)
   c.inBG = true
   c.visitKey = key
   c.lastBG, c.lastBGLabel, c.leftAt = key, label, nil
+  c.otherAt, c.otherDone = nil, nil
   if newVisit then
     -- New visit: a finished match from an earlier visit no longer blocks counting.
     local C = type(_G.C_PvP) == "table" and _G.C_PvP or {}
@@ -544,19 +593,22 @@ ns.BGTracker_Refresh = refresh
 
 -- Idle rollover: refresh shortly after the server daily reset even with no events.
 scheduleReset = function()
+  S.resetToken = S.resetToken + 1 -- any earlier timer is now stale
+  local t0 = state()
+  if not t0 or not t0.shown then return end -- off: no idle timer
   local T = _G.C_Timer
   if type(T) ~= "table" or type(T.After) ~= "function" then return end
   local D = _G.C_DateAndTime
   local secs = type(D) == "table" and B.CallPlain(D.GetSecondsUntilDailyReset) or nil
   secs = tonumber(secs)
   if not secs or secs < 0 then return end
-  S.resetToken = S.resetToken + 1
   local token = S.resetToken
   pcall(T.After, secs + B.RESET_SLACK, function()
     if token ~= S.resetToken then return end
     local t = state()
-    if t and t.shown then refresh() end
-    scheduleReset()
+    if not t or not t.shown then return end
+    refresh()
+    scheduleReset() -- re-arm; does nothing while the tracker is off
   end)
 end
 
@@ -596,13 +648,13 @@ local function settleRP()
   if not c then return end
   rollDay(c)
   local changed = creditDelta(c, "settled")
-  if c.jumpFrom ~= nil then
-    -- An oversized jump was held: read once more before deciding to rebase.
+  if c.jumpFrom ~= nil or c.dropHeld then
+    -- An oversized jump or a lower read was held: read once more before deciding to rebase.
     local T = _G.C_Timer
     if type(T) == "table" and type(T.After) == "function" then
       pcall(T.After, B.COALESCE_SECONDS, function()
         local c2 = charState()
-        if c2 and c2.jumpFrom ~= nil then
+        if c2 and (c2.jumpFrom ~= nil or c2.dropHeld) then
           local ch = creditDelta(c2, "jumpRecheck")
           if ch then refresh() end
         end
@@ -621,10 +673,28 @@ local function queueRP()
   if not ok then settleRP() end
 end
 
+-- Init's per-character work (day rollover and the login read with its stale-baseline
+-- check). Runs at Init when the player GUID is readable, otherwise on the first event
+-- after it is (the GUID is readable from PLAYER_LOGIN on).
+local function startCharacter(t, c)
+  if c then rollDay(c) end
+  if t.shown and c then
+    enterWorld(c, "login")
+    refresh()
+  end
+  scheduleReset() -- arms only while the tracker is on
+end
+
 local function onEvent(_, event, a1, a2)
   local t = state()
   if not t then return end
   logEvent(event, a1, a2)
+  if S.loginPending and (event == "PLAYER_LOGIN" or B.PlayerGUID() or event == "PLAYER_ENTERING_WORLD") then
+    S.loginPending = false
+    startCharacter(t, charState(t))
+    -- The login read already looked at where the player is.
+    if event == "PLAYER_LOGIN" or event == "PLAYER_ENTERING_WORLD" then return end
+  end
   if not t.shown then return end
   local c = charState(t)
   if not c then return end
@@ -663,13 +733,20 @@ local function clearVisit(c)
   if not c then return end
   c.inBG = false
   c.visitKey = nil
-  c.baseline, c.baselineAt, c.jumpFrom = nil, nil, nil
+  c.baseline, c.baselineAt, c.jumpFrom, c.dropHeld = nil, nil, nil, nil
+  -- Also forget the last battleground, so nothing earned later can be credited to it.
+  c.lastBG, c.lastBGLabel, c.leftAt = nil, nil, nil
+  c.otherAt, c.otherDone = nil, nil
 end
 
 -- /pnotes bgtracker [on|off|lock|unlock|reset|resetpos]
 function ns.BGTracker_Slash(rest)
   local t = state(true)
   if not t then say("The BG Tracker is not ready yet."); return end
+  if S.loginPending and B.PlayerGUID() then
+    S.loginPending = false
+    startCharacter(t, charState(t))
+  end
   local c = charState(t)
   local arg = (type(rest) == "string" and rest:match("^(%S*)") or ""):lower()
   local wasShown = t.shown
@@ -697,6 +774,7 @@ function ns.BGTracker_Slash(rest)
     -- Turning off: forget the visit and the baseline, so turning it on later never
     -- credits Rank Points earned while it was off.
     if wasShown then clearVisit(c) end
+    S.resetToken = S.resetToken + 1 -- cancel the idle daily-reset timer
     if frame then
       if dragging then pcall(frame.StopMovingOrSizing, frame); dragging = false end
       showHover(false)
@@ -748,13 +826,16 @@ function ns.BGTracker_Init(a)
   ev = CreateFrame("Frame")
   ev:SetScript("OnEvent", onEvent)
   syncEvents()
-  local c = charState(t)
-  if c then rollDay(c) end
-  if t.shown and c then
-    enterWorld(c, "login")
-    refresh()
+  S.loginPending = false
+  if not B.PlayerGUID() and B.NameRealmKey() then
+    -- Fresh login before the player GUID can be read: do the character work later, on
+    -- the GUID record, not on a second name-realm record.
+    S.loginPending = true
+    syncEvents()
+    if t.shown then scheduleReset() end
+    return
   end
-  if t.shown then scheduleReset() end
+  startCharacter(t, charState(t))
 end
 
 -- Test/diagnostic view of what is registered (never used by the UI).

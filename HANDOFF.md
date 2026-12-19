@@ -82,7 +82,7 @@ Combat loads fail closed. Map, More menu, item level drag, tier date text, and t
 
 ## 0.18.0
 
-Daily BG Tracker. Pull request #6, branch `cursor/notes-0180-bg-tracker-d24b` (reviewed head `84d954e`), based on 0.17.0 (`d962f91`, pull request #5, branch `cursor/notes-0170-chat-copy-80f6`). The local working branch is `cursor/notes-0180-bg-tracker`. Not installed anywhere yet: Claude reviewed `84d954e`, the fixes below follow that review, then Tim's OK is needed before any Mac install.
+Daily BG Tracker. Pull request #6, branch `cursor/notes-0180-bg-tracker-d24b` (first reviewed at head `84d954e`, round 2 reviewed at head `c5cf51b`), based on 0.17.0 (`d962f91`, pull request #5, branch `cursor/notes-0170-chat-copy-80f6`). The local working branch is `cursor/notes-0180-bg-tracker`. Not installed anywhere yet: the fixes below follow Claude's round 1 review of `84d954e` and round 2 review of `c5cf51b`; the head to install is the commit with the round 2 fixes (on top of `c5cf51b`), after Claude re-checks it and Tim OKs the Mac install.
 
 ### Changes since 0.17.0
 
@@ -97,7 +97,7 @@ Daily BG Tracker. Pull request #6, branch `cursor/notes-0180-bg-tracker-d24b` (r
 
 - Counted and shown: WSG = Warsong Gulch (Forever `Map.csv` ID 489, UiMap 1460), AB = Arathi Basin (529, 1461), DS = Darkspear Islands (2997, 2524). The Darkspear Islands row is labeled `DS`.
 - Never counted and never given a row: Alterac Valley (map 30, UiMap 1459) and every other battleground (`instanceType` "pvp" or `C_PvP.IsBattleground()`), for example Battle for Gilneas (map 3005). Saved rows with any other key are dropped on load; an old `di` key is renamed `ds`.
-- If Rank Points from a finished WSG, AB or DS match arrive after zoning into Alterac Valley, another battleground, or outside, they still go to that WSG, AB or DS within 15 minutes of leaving it.
+- If Rank Points from a finished WSG, AB or DS match arrive outside within 15 minutes of leaving it, they still go to that WSG, AB or DS. Inside Alterac Valley or another battleground they go to it only during the first 2 minutes after entering that battleground and only before that battleground's own `PVP_MATCH_COMPLETE` (round 2 minor 1).
 
 ### Fixes after Claude's review of PR #6
 
@@ -111,6 +111,16 @@ Daily BG Tracker. Pull request #6, branch `cursor/notes-0180-bg-tracker-d24b` (r
 - The diagnostic log writes `UPDATE_BATTLEFIELD_SCORE` only when winner or complete changes, and `UPDATE_FACTION` outside battlegrounds only when the Rank Points total changes.
 - Removed unused `B.ENTRY_GRACE`, `S.enteredAt` and the wrong comment about the entry baseline.
 - Normalize runs at Init and on slash commands, not on every event; `UPDATE_FACTION` redraws only when a row or the day changed; a timer refreshes the list shortly after the daily reset while idle; dragging no longer marks the frame user-placed (`SetUserPlaced(false)`, `SetDontSavePosition(true)`).
+
+### Fixes after Claude's round 2 review of PR #6 (head `c5cf51b`)
+
+- Must-fix 1: turning the tracker off (slash or Settings) now also clears `lastBG`, `lastBGLabel`, `leftAt`, `otherAt` and `otherDone`. Backstop: outside, or inside an untracked battleground, Rank Points go to `lastBG` only when `leftAt` is set and within 15 minutes; never when `leftAt` is nil.
+- Must-fix 2: records stay keyed by the player GUID. Once a GUID is read it is remembered in `bgTracker.charIds[<name-realm>]`. If the GUID cannot be read at `ADDON_LOADED` (fresh login), Init does not touch character state; the day rollover and the login read (`enterWorld(c, "login")` with the 15-minute stale-baseline check) run on `PLAYER_LOGIN`, or on the first event where the GUID is readable, or on the first `PLAYER_ENTERING_WORLD`. `PLAYER_LOGIN` is registered for this. A record saved under the name-realm key is folded into the GUID record (`B.MergeNameRealm`). If the GUID is late again in a later session, the remembered GUID is used, so no second record appears.
+- Minor 1: inside Alterac Valley or another untracked battleground, delayed Rank Points credit the previous WSG, AB or DS only within `OTHER_BG_GRACE` (2 minutes) after entering it, and never after that battleground fires `PVP_MATCH_COMPLETE` (or a reload there finds `IsMatchComplete()` true). After leaving it, the normal 15-minute window from `leftAt` applies again.
+- Minor 2: the 1,500 jump cap (`B.RP_JUMP_CAP`) is a guess; no Forever maximum single-match Rank Points gain is documented. `bgTracker.rpJumpCap` (a positive number in `ForeverPriceNotesDB`) overrides it. In game, read the bglog `credit:` lines (`delta=`) to see real single gains, and raise the cap if a real WSG, AB or DS gain is above it.
+- Minor 3: one read below the baseline is held (`drop:held`), like a large positive jump. If the next read is back at or above the baseline, nothing is lost; only if it is still lower is the baseline rebased (`drop:rebase`).
+- Nit 1: the idle daily-reset timer is armed only while the tracker is on; turning it off cancels it, and it is not re-armed while off.
+- Nit 2: removed the duplicate `S.cur*` assignments and the repeated `newVisit` line in `enterWorld`, the unused `B.LabelFor` (with its dead `bg:` branch) and the dead label code in `row()`.
 
 ### Rank Points formula (Forever `Interface/AddOns/Blizzard_UIPanels_Game/Camelot/PVPRankFrame.lua`, client 1.60.1.71346)
 
@@ -145,12 +155,15 @@ local myTotalRep = totalRepForCurrentRank + rankPoints;                         
   - `baseline`, `baselineAt`: last read Rank Points season total and when it was read.
   - `lastBG`, `lastBGLabel`, `leftAt`: last WSG, AB or DS and when it was left (Rank Points credited up to 15 minutes after leaving).
   - `counted`: this match's result was already handled (reload dedupe). `inBG`, `visitKey`: current visit, so a reload inside the same battleground is the same visit.
+  - `otherAt`, `otherDone`: when the current Alterac Valley or other untracked battleground was entered, and whether its match completed.
+- `bgTracker.charIds[<name-realm>] = <player GUID>`: remembers each character's GUID for sessions where it cannot be read at `ADDON_LOADED`.
+- `bgTracker.rpJumpCap` (optional number): overrides the 1,500 Rank Points jump cap.
 - `bglog = { ver = 1, on, seq, max = 300, log = { lines } }`: capped diagnostic log.
 
 ### Counting rules
 
 - Wins: on `PVP_MATCH_COMPLETE`, a win when the winner equals `GetBattlefieldArenaFaction()` (Forever `PVPMatchResults.lua` logic). Counted once per match; `counted` is saved. A new visit clears `counted` only when the match is not complete. An unreadable (secret) result is not final. Only WSG, AB and DS wins count.
-- Rank Points: the positive change of the season total is credited to the WSG, AB or DS the player is in, or to the last one if left within 15 minutes, including while in Alterac Valley, another battleground, or outside. On a new visit, earlier changes are credited to the previous place before the new battleground and baseline are set.
+- Rank Points: the positive change of the season total is credited to the WSG, AB or DS the player is in, or to the last one if it was left (`leftAt` set) within 15 minutes, including while outside. Inside Alterac Valley or another battleground, only in its first 2 minutes and before its own match completes. On a new visit, earlier changes are credited to the previous place before the new battleground and baseline are set.
 - Every event payload and API result goes through `issecretvalue`.
 
 ### Not yet confirmed in game (lesson 0)
@@ -159,7 +172,9 @@ local myTotalRep = totalRepForCurrentRank + rankPoints;                         
 - Whether `GetInstanceInfo()` `instanceID` equals the Map.csv ids, and the `instanceType` string in a battleground.
 - Whether `PVP_MATCH_COMPLETE` fires again after a reload, and whether `PLAYER_JOINED_PVP_MATCH` fires on a reload.
 - Whether `GetBattlefieldArenaFaction()` is readable by addons in Forever.
-- Whether a rank-up read can briefly show the new rank with the old points inside it (the 1,500 jump guard covers it).
+- Whether a rank-up read can briefly show the new rank with the old points inside it (the 1,500 jump guard covers it), or the old rank with the new points (the held low read covers it).
+- Whether `UnitGUID("player")` can be unreadable at `ADDON_LOADED` on a fresh login (handled either way).
+- The largest Rank Points gain one WSG, AB or DS match gives (the 1,500 jump cap is a guess; check bglog `credit:` lines).
 - Use `/pnotes bglog on`, play one battleground to the end, `/reload`, then read `ForeverPriceNotesDB.bglog`.
 
 ### How to test

@@ -16,7 +16,7 @@ MUTANTS = [
     ("no_reload_dedupe", [(U, '  if c.counted then\n    logSnapshot("match:dup")\n    return false\n  end', '  if false then\n    return false\n  end')]),
     ("loss_counts_win", [(U, 'and win == true then\n    changed = B.AddWin', 'and win ~= nil then\n    changed = B.AddWin')]),
     ("rp_ignores_rank_base", [(L, '    before = plainNumber(callPlain(totalForLevel, B.RANK_FACTION_ID, level))', '    before = 0')]),
-    ("late_rp_never_expires", [(U, '(not c.leftAt or clock() - c.leftAt <= B.PENDING_SECONDS)', 'true')]),
+    ("late_rp_never_expires", [(U, 'clock() - c.leftAt <= B.PENDING_SECONDS', 'true')]),
     ("secret_not_guarded", [(L, 'function B.Plain(v)\n  if B.IsSecret(v) then return nil end', 'function B.Plain(v)')]),
     ("unreadable_result_final", [(U, '  if win == nil and (kind == "ranked") then', '  if false then')]),
     ("off_keeps_events", [(U, '  if t and t.shown then for _, e in ipairs(TRACK_EVENTS) do want[e] = true end end', '  if t then for _, e in ipairs(TRACK_EVENTS) do want[e] = true end end')]),
@@ -33,12 +33,22 @@ MUTANTS = [
     ('credit_after_switch', [(U, '  if newVisit then\n    -- Credit anything earned since the last read to the previous place first,\n    -- while S.cur* and c.lastBG still describe it.\n    creditDelta(c, "enter", { freshOnly = freshOnly })\n  elseif freshOnly then\n    creditDelta(c, how, { freshOnly = true })\n  end\n', '  if false then\n  elseif freshOnly then\n    creditDelta(c, how, { freshOnly = true })\n  end\n'), (U, '  c.visitKey = key\n  c.lastBG, c.lastBGLabel, c.leftAt = key, label, nil\n', '  c.visitKey = key\n  if newVisit then creditDelta(c, "enter", { freshOnly = freshOnly }) end\n  c.lastBG, c.lastBGLabel, c.leftAt = key, label, nil\n')]),
     ('off_keeps_visit_state', [(U, '    if wasShown then clearVisit(c) end\n', '')]),
     ('no_stale_baseline_guard', [(U, '  if opts.freshOnly then\n    local at', '  if false then\n    local at')]),
-    ('no_jump_cap', [(U, '  if delta > B.RP_JUMP_CAP then', '  if false then')]),
+    ('no_jump_cap', [(U, '  if delta > jumpCap(t) then', '  if false then')]),
     ('joined_is_new_visit', [(U, '  local sameVisit = wasIn and prevKey == key', '  local sameVisit = wasIn and prevKey == key and how ~= "joined"')]),
     ('no_relog_finished_count', [(U, '  else\n    countFinishedIfNeeded(c)\n  end', '  end')]),
     ('no_resetpos', [(U, '  elseif arg == "resetpos" then', '  elseif arg == "resetpos_x" then')]),
     ('score_log_unthrottled', [(U, '    if sig == S.scoreSig then return end', '')]),
     ("av_clears_previous", [(U, '    if wasIn and c.lastBG and B.IsRanked(prevKey) then c.leftAt = c.leftAt or clock() end', '    c.lastBG, c.lastBGLabel, c.leftAt = nil, nil, nil')]),
+    # Round 2 review fixes (Claude, PR #6 R2)
+    ('off_keeps_last_bg', [(U, '  c.lastBG, c.lastBGLabel, c.leftAt = nil, nil, nil\n  c.otherAt, c.otherDone = nil, nil\nend\n', '  c.otherAt, c.otherDone = nil, nil\nend\n')]),
+    ('left_at_nil_counts_as_recent', [(U, 'elseif c.lastBG and c.leftAt and clock() - c.leftAt >= 0 and clock() - c.leftAt <= B.PENDING_SECONDS then', 'elseif c.lastBG and (not c.leftAt or clock() - c.leftAt <= B.PENDING_SECONDS) then')]),
+    ('init_before_guid_uses_name_realm', [(U, '    S.loginPending = true\n', '    S.loginPending = false\n')]),
+    ('no_name_realm_merge', [(U, '  if guid and nr then B.MergeNameRealm(t, guid, nr) end\n', ''), (L, '  B.MergeNameRealm(t, guid, nr)\n', '')]),
+    ('other_bg_no_two_minute_cutoff', [(U, 'if c.otherDone or not since or since < 0 or since > B.OTHER_BG_GRACE then', 'if c.otherDone then')]),
+    ('other_bg_no_match_complete_cutoff', [(U, 'if c.otherDone or not since or since < 0 or since > B.OTHER_BG_GRACE then', 'if not since or since < 0 or since > B.OTHER_BG_GRACE then')]),
+    ('low_read_taken_at_once', [(U, '  if delta < 0 then\n', '  if false then\n')]),
+    ('idle_timer_while_off', [(U, '  if not t0 or not t0.shown then return end -- off: no idle timer\n', '')]),
+    ('jump_cap_not_configurable', [(U, '  local v = t and tonumber(t.rpJumpCap)\n', '  local v = nil\n')]),
 ]
 
 def run(addon):

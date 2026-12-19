@@ -923,6 +923,8 @@ end
 local MM_NAME = "ForeverPriceNotesMinimapMenu"
 local MM_W, MM_ROW_H, MM_PAD = 176, 20, 6
 local mm, mmRows, mmDismiss, mmOwner, mmClosedByOwner = nil, {}, nil, nil, false
+local mmClosedByOwnerAt = nil
+local MM_REOPEN_GUARD = 0.5
 
 local function mmPlain(v)
   if B.IsSecret and B.IsSecret(v) then return nil end
@@ -942,6 +944,39 @@ local function mmOver(f)
   if not f or type(_G.MouseIsOver) ~= "function" then return false end
   local ok, v = pcall(_G.MouseIsOver, f)
   return ok and mmPlain(v) == true
+end
+
+local function mmNow()
+  if type(_G.GetTime) == "function" then
+    local ok, t = pcall(_G.GetTime)
+    t = ok and tonumber(mmPlain(t)) or nil
+    if t then return t end
+  end
+  return 0
+end
+
+local function mmClearClosedByOwner()
+  mmClosedByOwner = false
+  mmClosedByOwnerAt = nil
+end
+
+local function mmMarkClosedByOwner()
+  mmClosedByOwner = true
+  mmClosedByOwnerAt = mmNow()
+  if mmDismiss then pcall(mmDismiss.RegisterEvent, mmDismiss, "GLOBAL_MOUSE_UP") end
+end
+
+-- Same-click reopen guard expires after MM_REOPEN_GUARD seconds, so a drag-off
+-- that never delivers OnClick cannot swallow the next right-click.
+local function mmClosedByOwnerActive()
+  if not mmClosedByOwner then return false end
+  local at = tonumber(mmClosedByOwnerAt)
+  local now = mmNow()
+  if at and now and (now - at) > MM_REOPEN_GUARD then
+    mmClearClosedByOwner()
+    return false
+  end
+  return true
 end
 
 local function mmClose()
@@ -1059,19 +1094,31 @@ local function mmBuild(owner)
   end
   mmDismiss = CreateFrame("Frame")
   mmDismiss:SetScript("OnEvent", function(_, event, button)
+    if event == "GLOBAL_MOUSE_UP" then
+      -- Release off the button: the matching OnClick will not fire, so drop the guard.
+      if mmClosedByOwner and not mmOver(mmOwner) then mmClearClosedByOwner() end
+      if not mmClosedByOwner then pcall(mmDismiss.UnregisterEvent, mmDismiss, "GLOBAL_MOUSE_UP") end
+      return
+    end
     if event ~= "GLOBAL_MOUSE_DOWN" or not f:IsShown() then return end
     if mmOver(f) then return end
     -- A right press on the minimap button itself: remember it, so the right-click that
     -- follows (OnClick on mouse up) closes the menu instead of opening it again.
     -- A left press must not leave that flag set, or the next right-click cannot open.
     local btn = mmPlain(button)
-    mmClosedByOwner = (btn == nil or btn == "RightButton") and mmOver(mmOwner)
+    if (btn == nil or btn == "RightButton") and mmOver(mmOwner) then
+      mmMarkClosedByOwner()
+    else
+      mmClearClosedByOwner()
+    end
     mmClose()
   end)
   f:SetScript("OnShow", function() mmListen(true) end)
   f:SetScript("OnHide", function() mmListen(false) end)
   if owner and owner.HookScript then
     pcall(owner.HookScript, owner, "OnHide", function() mmClose() end)
+    -- Drag-off after a right press: OnClick never fires, so clear the reopen guard.
+    pcall(owner.HookScript, owner, "OnLeave", function() mmClearClosedByOwner() end)
   end
   if type(_G.UISpecialFrames) == "table" then
     local present = false
@@ -1089,7 +1136,7 @@ end
 function ns.MinimapMenu_OwnerMouseDown(button)
   if button ~= nil and button ~= "RightButton" then return end
   if mm and mm:IsShown() then
-    mmClosedByOwner = true
+    mmMarkClosedByOwner()
     mmClose()
   end
 end
@@ -1101,8 +1148,8 @@ function ns.MinimapMenu_Toggle(owner)
   local ok, err = pcall(function()
     mmOwner = owner
     local f = mmBuild(owner)
-    if mmClosedByOwner then
-      mmClosedByOwner = false
+    if mmClosedByOwnerActive() then
+      mmClearClosedByOwner()
       mmClose()
       return
     end
@@ -1113,6 +1160,7 @@ function ns.MinimapMenu_Toggle(owner)
     mmPaint()
     mmPlace(owner)
     f:Show()
+    if _G.GameTooltip and _G.GameTooltip.Hide then pcall(_G.GameTooltip.Hide, _G.GameTooltip) end
     if ns.RaiseMenu then ns.RaiseMenu(f) end
   end)
   if not ok then
@@ -1129,7 +1177,7 @@ end
 function ns.MinimapMenu_Close()
   -- Left-click on the button closes the menu through this path. Clear the right-click
   -- reopen guard so a later right-click can open the menu again.
-  mmClosedByOwner = false
+  mmClearClosedByOwner()
   mmClose()
 end
 

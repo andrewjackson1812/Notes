@@ -2,9 +2,24 @@
 -- Notes 0.18.0 minimap right-click menu check (Tim, 19 Dec 2026: "I want to right click the Notes
 -- mini map icon, and see the option to turn on/off bg tracker").
 -- Usage: lua5.1 minimap_menu_sim.lua --addon <ForeverPriceNotes dir>
--- Loads the whole addon from its TOC on the shared check-kit stubs, clicks the real Notes minimap
--- button and the real menu rows. Prints FAIL lines; exit 1 on any failure.
-local C = dofile("/workspace/wow_addon_checks/lua/sim_common.lua")
+-- Loads the whole addon from its TOC. Uses the shared check kit when present;
+-- otherwise a self-contained stub in this folder, so the check runs standalone.
+local function kitSim()
+  local roots = {
+    os.getenv("WOW_ADDON_CHECKS_ROOT"),
+    "/workspace/wow_addon_checks",
+  }
+  for _, root in ipairs(roots) do
+    if type(root) == "string" and root ~= "" then
+      local p = root .. "/lua/sim_common.lua"
+      local f = io.open(p, "r")
+      if f then f:close(); return p end
+    end
+  end
+end
+local here = (arg[0] or ""):match("^(.*)/[^/]+$") or "."
+local kit = kitSim()
+local C = dofile(kit or (here .. "/minimap_menu_stub.lua"))
 local ADDON
 for i = 1, #arg do if arg[i] == "--addon" then ADDON = arg[i + 1] end end
 ADDON = ADDON or "ForeverPriceNotes"
@@ -37,6 +52,8 @@ local screen = { 1920, 1080 }
 _G.UIParent.GetWidth = function() return screen[1] end
 _G.UIParent.GetHeight = function() return screen[2] end
 _G.UIParent.GetEffectiveScale = function() return 1 end
+local now = 100
+_G.GetTime = function() return now end
 
 local btn = _G.ForeverPriceNotesMinimapButton
 ok("button", btn ~= nil and btn._scripts and btn._scripts.OnClick ~= nil, "Notes minimap button missing")
@@ -82,6 +99,12 @@ end
 local function trackerShown() return DB.bgTracker and DB.bgTracker.shown == true end
 local function trackerFrameShown() local f = _G.ForeverPriceNotesBGTracker; return f ~= nil and f._shown == true end
 local function lastPrint() return printed[#printed] or "" end
+local function leaveBtn()
+  if btn._scripts.OnLeave then btn._scripts.OnLeave(btn) end
+  if btn._hooks and btn._hooks.OnLeave then
+    for _, h in ipairs(btn._hooks.OnLeave) do h(btn) end
+  end
+end
 
 -- 1. Right-click opens our own menu with the BG Tracker option; the button stays visible.
 ok("default_on", trackerShown(), "BG Tracker should start on")
@@ -137,6 +160,20 @@ ok("second_right_closes", not menuShown(), "second right-click (mouse down path)
 rightClick()
 ok("right_opens", menuShown(), "right-click after closing did not open the menu again")
 
+-- 5b. Right-press, drag off, release elsewhere: the next right-click must open the menu.
+rightClick()
+ok("right_opens", menuShown(), "menu did not open before drag-off")
+over[btn] = true
+C.deliver("GLOBAL_MOUSE_DOWN", "RightButton")
+down("RightButton")
+ok("second_right_closes", not menuShown(), "right-press did not close the menu before drag-off")
+over[btn] = nil
+leaveBtn()
+C.deliver("GLOBAL_MOUSE_UP", "RightButton")
+ok("drag_off_closed", not menuShown(), "menu reopened during drag-off release")
+rightClick()
+ok("drag_off_reopen", menuShown(), "right-click after drag-off did not open the menu")
+
 -- 6. Outside click closes; a click inside the menu does not.
 if menu() then over[menu()] = true end
 C.deliver("GLOBAL_MOUSE_DOWN", "LeftButton")
@@ -190,6 +227,19 @@ end
 local tipText = table.concat(tip, " | ")
 ok("tooltip", tipText:find("Right-click: menu", 1, true) ~= nil and tipText:find("BG Tracker", 1, true) ~= nil, "tooltip does not mention the right-click menu: " .. tipText)
 ok("tooltip", tipText:find("Right-click: hide", 1, true) == nil, "tooltip still says right-click hides")
+local tipHidden = 0
+if gt then
+  local oh = gt.Hide
+  gt.Hide = function(self, ...)
+    tipHidden = tipHidden + 1
+    if oh then return oh(self, ...) end
+  end
+  if btn._scripts.OnEnter then btn._scripts.OnEnter(btn) end
+  rightClick()
+  gt.Hide = oh
+end
+ok("tooltip_hide", tipHidden >= 1, "GameTooltip:Hide was not called when the menu opened")
+if ns.MinimapMenu_Close then ns.MinimapMenu_Close() end
 
 -- 11. Menu stays on screen near the bottom-right corner.
 cursor = { 1915, 5 }

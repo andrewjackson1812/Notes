@@ -1,4 +1,5 @@
--- Notes 0.18.0: daily BG Tracker (Questie-style floating text, one row per ranked BG).
+-- Notes 0.19.0: daily BG Tracker (Questie-style floating text, one row per ranked BG,
+-- wins-losses, and the active Call to Arms row in bold green).
 -- Logic: BGTrackerLogic.lua.
 -- Rules kept (wow-addon-lessons): only the addon's own frames; no Blizzard frame is
 -- touched; no protected or restricted API; every event payload and API return goes
@@ -13,6 +14,7 @@ local ev                 -- event frame (registered only while on or while the l
 local frame, hoverBG, hoverEdges, header, divider, totalFS
 local rowFS = {}
 local registered = {}
+local refresh -- forward (also used by the Call to Arms changeover timer)
 local dragging = false
 local root        -- normalized ForeverPriceNotesDB.bgTracker (Normalize runs at Init and on slash changes)
 local logDB       -- normalized ForeverPriceNotesDB.bglog
@@ -25,11 +27,21 @@ local S = {
   scoreSig = nil,     -- last logged UPDATE_BATTLEFIELD_SCORE winner/complete
   rpLogged = nil,     -- last logged rpTotal for UPDATE_FACTION outside a BG
   resetToken = 0,     -- idle daily-reset timer generation
+  calOpened = false,  -- C_Calendar.OpenCalendar() requested once this session
+  calPewRetry = false, -- OpenCalendar asked again on the first PLAYER_ENTERING_WORLD
+  calLoads = 0,       -- calendar data requests made (re-requested on a calendar date change)
+  calDate = nil,      -- last realm date read ("y-m-d")
+  calKey = nil,       -- active Call to Arms BG from the calendar, nil = use the fallback
+  calNote = "not read", -- why the calendar did or did not decide (diagnostic)
+  ctaKey = nil, ctaSource = nil, -- active Call to Arms BG shown, and "calendar" / "schedule"
+  ctaEndMin = nil,    -- realm-time end minute of the active calendar entry, if it has one
+  ctaToken = 0,       -- Call to Arms changeover timer generation
 }
 
 local TRACK_EVENTS = {
   "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_JOINED_PVP_MATCH", "PVP_MATCH_COMPLETE",
   "UPDATE_FACTION", "MAJOR_FACTION_RENOWN_LEVEL_CHANGED", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+  "CALENDAR_UPDATE_EVENT_LIST",
 }
 local LOG_EVENTS = {
   "PLAYER_LOGIN", "PLAYER_ENTERING_WORLD", "PLAYER_JOINED_PVP_MATCH", "PVP_MATCH_COMPLETE", "UPDATE_BATTLEFIELD_SCORE",
@@ -154,6 +166,7 @@ local function logSnapshot(tag, extra)
     parts[#parts + 1] = "baseline=" .. B.LogValue(c.baseline)
     parts[#parts + 1] = "counted=" .. B.LogValue(c.counted)
   end
+  parts[#parts + 1] = "cta=" .. tostring(S.ctaKey or "none") .. "/" .. tostring(S.ctaSource or "none") .. " (" .. tostring(S.calNote) .. ")"
   if extra then parts[#parts + 1] = extra end
   B.LogAdd(l, stamp(), tag, table.concat(parts, " "))
   return total, B.CallPlain(C.GetActiveMatchWinner), B.CallPlain(C.IsMatchComplete), info
@@ -185,8 +198,164 @@ local function logEvent(event, a1, a2)
   logSnapshot("ev:" .. tostring(event), extra)
 end
 
+
+-- ---------------------------------------------------------------- Call to Arms (0.19.0)
+-- Primary source: the client's own calendar (C_Calendar), read only. C_Calendar.OpenCalendar()
+-- asks the server for calendar data; it is the call Blizzard's CalendarFrame_OnShow and the
+-- guild news frame make, and it does not show CalendarFrame (ToggleCalendar does that).
+-- GetNumDayEvents / GetDayEvent offsets are relative to the selected calendar month
+-- (C_Calendar.GetMonthInfo(0)), not to today. Before the calendar UI is opened that
+-- selected month is C_Calendar.GetMinDate (November 2004), so today's offset can be
+-- hundreds of months. The viewed month is never changed by this addon (no SetMonth /
+-- SetAbsMonth).
+-- Fallback: the fixed 21-day Forever schedule in BGTrackerLogic.lua, used whenever the
+-- calendar has no currently active Call to Arms entry for WSG, AB or DS (including when
+-- entries were returned but none is active now).
+local function realmNow()
+  local D = _G.C_DateAndTime
+  if type(D) ~= "table" or type(D.GetCurrentCalendarTime) ~= "function" then return nil end
+  local ok, c = pcall(D.GetCurrentCalendarTime)
+  if not ok or type(c) ~= "table" or B.IsSecret(c) then return nil end
+  local out = {
+    year = B.PlainNumber(c.year), month = B.PlainNumber(c.month), monthDay = B.PlainNumber(c.monthDay),
+    hour = B.PlainNumber(c.hour), minute = B.PlainNumber(c.minute),
+  }
+  if not out.year or not out.month or not out.monthDay then return nil end
+  return out
+end
+
+local function field(tbl, k)
+  local ok, v = pcall(function() return tbl[k] end)
+  if not ok then return nil end
+  return B.Plain(v)
+end
+
+local function timeMinutes(t)
+  if type(t) ~= "table" or B.IsSecret(t) then return nil end
+  return B.RealmMinutes({ year = field(t, "year"), month = field(t, "month"), monthDay = field(t, "monthDay"),
+    hour = field(t, "hour"), minute = field(t, "minute") })
+end
+
+local function openCalendar(C)
+  if type(C.OpenCalendar) ~= "function" then return end
+  S.calOpened = true
+  S.calLoads = S.calLoads + 1
+  pcall(C.OpenCalendar)
+end
+
+-- Reads today's calendar events. Returns entries (possibly empty) and a note, or nil entries.
+local function readCalendarCtA(now)
+  local C = _G.C_Calendar
+  if type(C) ~= "table" then return nil, "no C_Calendar" end
+  if type(C.GetNumDayEvents) ~= "function" or type(C.GetDayEvent) ~= "function" then return nil, "no day event API" end
+  if not S.calOpened then openCalendar(C) end
+  local offset = 0
+  if type(C.GetMonthInfo) == "function" then
+    local ok, mi = pcall(C.GetMonthInfo, 0)
+    if ok and type(mi) == "table" and not B.IsSecret(mi) then
+      local vm, vy = B.PlainNumber(field(mi, "month")), B.PlainNumber(field(mi, "year"))
+      if vm and vy then offset = (now.year - vy) * 12 + (now.month - vm) end
+    end
+  end
+  -- A fresh session starts on November 2004, so |offset| is often > 1. Cap only absurd values.
+  if offset < -24 or offset > 400 then return nil, "calendar month offset out of range" end
+  local n = B.CallPlain(C.GetNumDayEvents, offset, now.monthDay)
+  n = tonumber(n)
+  if not n or n <= 0 then return nil, "no events for today yet" end
+  local entries, seen = {}, 0
+  for i = 1, math.min(n, 60) do
+    local ok, e = pcall(C.GetDayEvent, offset, now.monthDay, i)
+    if ok and type(e) == "table" and not B.IsSecret(e) then
+      local calType = field(e, "calendarType") -- secret calendarType is dropped by field()
+      if type(calType) == "string" and calType ~= "HOLIDAY" then
+        -- Player and guild events can reuse a Call to Arms title; only holidays count.
+      else
+        local title = field(e, "title")
+        if type(title) == "string" and field(e, "isCustomTitle") == false and type(rawget(_G, title)) == "string" then
+          title = rawget(_G, title) -- some events pass a global string key
+        end
+        local key = B.CtAKeyFromTitle(title)
+        if key then
+          seen = seen + 1
+          entries[#entries + 1] = {
+            key = key, seq = field(e, "sequenceType"),
+            startMin = timeMinutes(field(e, "startTime")), endMin = timeMinutes(field(e, "endTime")),
+          }
+        end
+      end
+    end
+  end
+  if seen == 0 then return nil, "no Call to Arms event today" end
+  return entries, "calendar events=" .. tostring(seen)
+end
+
+local updateCtA -- forward
+updateCtA = function()
+  local now = realmNow()
+  local nowMin = now and B.RealmMinutes(now) or nil
+  local calKey, note = nil, "realm time unreadable"
+  if now and nowMin then
+    local dateKey = string.format("%d-%d-%d", now.year, now.month, now.monthDay)
+    if S.calDate and S.calDate ~= dateKey and S.calLoads < 8 then
+      -- Realm date changed (for example the Tuesday changeover day): ask for fresh data.
+      openCalendar(_G.C_Calendar or {})
+    end
+    S.calDate = dateKey
+    local entries
+    entries, note = readCalendarCtA(now)
+    if entries then
+      local active = B.CtAActiveEntry(entries, nowMin)
+      calKey = active and active.key or nil
+      S.ctaEndMin = active and tonumber(active.endMin) or nil
+      if not calKey then note = note .. ", none active now" end
+    else
+      S.ctaEndMin = nil
+    end
+  else
+    S.ctaEndMin = nil
+  end
+  S.calKey, S.calNote = calKey, note
+  if calKey then
+    S.ctaKey, S.ctaSource = calKey, "calendar"
+  else
+    S.ctaKey = nowMin and B.FallbackCtA(nowMin) or nil
+    S.ctaSource = S.ctaKey and "schedule" or nil
+    S.ctaEndMin = nil
+  end
+  return S.ctaKey
+end
+
+local scheduleCtA
+scheduleCtA = function()
+  S.ctaToken = S.ctaToken + 1
+  local t0 = state()
+  if not t0 or not t0.shown then return end
+  local T = _G.C_Timer
+  if type(T) ~= "table" or type(T.After) ~= "function" then return end
+  local now = realmNow()
+  local nowMin = now and B.RealmMinutes(now) or nil
+  if not nowMin then return end
+  updateCtA()
+  local mins = B.MinutesToCtAChange(nowMin)
+  if not mins then return end
+  local delay = mins * 60 + 60
+  -- A calendar entry can end off the Tuesday 08:00 boundary: wake a minute after that end too.
+  if S.ctaSource == "calendar" and S.ctaEndMin and S.ctaEndMin > nowMin then
+    local endDelay = (S.ctaEndMin - nowMin) * 60 + 60
+    if endDelay < delay then delay = endDelay end
+  end
+  local token = S.ctaToken
+  -- Realm minutes have no seconds: wake a minute after the changeover.
+  pcall(T.After, delay, function()
+    if token ~= S.ctaToken then return end
+    local t = state()
+    if not t or not t.shown then return end
+    refresh()
+    scheduleCtA()
+  end)
+end
+
 -- ---------------------------------------------------------------- counting
-local refresh -- forward
 
 local function rollDay(c)
   local key, secs = readDayKey()
@@ -329,6 +498,7 @@ local function matchComplete(c, winnerArg)
   if winner == nil then winner = B.CallPlain(C.GetActiveMatchWinner) end
   local mine = B.CallPlain(_G.GetBattlefieldArenaFaction)
   local win = B.IsWin(winner, mine)
+  local outcome = B.Outcome(winner, mine)
   -- A result that cannot be read (secret) is not final: a later readable event may count it.
   if win == nil and (kind == "ranked") then
     logSnapshot("match:unreadable", "bg=" .. tostring(key or "none"))
@@ -342,8 +512,11 @@ local function matchComplete(c, winnerArg)
   local changed = false
   if (kind == "ranked") and win == true then
     changed = B.AddWin(c, key, label) or false
+  elseif (kind == "ranked") and outcome == "loss" then
+    -- 0.19.0: the other faction won. A draw (winner 255 or neither side) counts neither.
+    changed = B.AddLoss(c, key) or false
   end
-  logSnapshot("match", "win=" .. B.LogValue(win) .. " bg=" .. tostring(key or "none"))
+  logSnapshot("match", "win=" .. B.LogValue(win) .. " outcome=" .. B.LogValue(outcome) .. " bg=" .. tostring(key or "none"))
   changed = creditDelta(c, "match") or changed
   return changed
 end
@@ -517,6 +690,30 @@ local function newText(parent, font)
   return fs
 end
 
+-- 0.19.0 Option A: the active Call to Arms row is bold green (outlined, with the drop
+-- shadow); every other row is set back to the normal white font on every refresh, so the
+-- previous week's row returns to white when the week changes.
+local CTA_R, CTA_G, CTA_B = 0.18, 1.0, 0.36
+local function styleRow(fs, active)
+  if not fs then return end
+  if active then
+    local path, size
+    if fs.GetFont then
+      local ok, p, sz = pcall(fs.GetFont, fs)
+      if ok then path, size = B.Plain(p), B.PlainNumber(sz) end
+    end
+    if not path and _G.GameFontHighlight and _G.GameFontHighlight.GetFont then
+      local ok, p, sz = pcall(_G.GameFontHighlight.GetFont, _G.GameFontHighlight)
+      if ok then path, size = B.Plain(p), B.PlainNumber(sz) end
+    end
+    if path and fs.SetFont then pcall(fs.SetFont, fs, path, size or 12, "OUTLINE") end
+    if fs.SetTextColor then fs:SetTextColor(CTA_R, CTA_G, CTA_B) end
+  else
+    fontObject(fs, "GameFontHighlight")
+    if fs.SetTextColor then fs:SetTextColor(1, 1, 1) end
+  end
+end
+
 local function build()
   if frame then return frame end
   if type(_G.CreateFrame) ~= "function" or not _G.UIParent then return nil end
@@ -596,15 +793,16 @@ refresh = function()
   local f = build()
   if not f then return end
   local rows, totalText = B.DisplayRows(c)
+  local cta = updateCtA()
   local y = -(PAD + HEADER_H)
   local widest = strWidth(header)
   for i, r in ipairs(rows) do
     local fs = rowFS[i]
     if not fs then
       fs = newText(f, "GameFontHighlight")
-      if fs.SetTextColor then fs:SetTextColor(1, 1, 1) end
       rowFS[i] = fs
     end
+    styleRow(fs, cta ~= nil and r.key == cta)
     fs:ClearAllPoints()
     fs:SetPoint("TOPLEFT", f, "TOPLEFT", PAD, y)
     fs:SetText(r.text)
@@ -725,12 +923,19 @@ local function startCharacter(t, c)
     refresh()
   end
   scheduleReset() -- arms only while the tracker is on
+  scheduleCtA()
 end
 
 local function onEvent(_, event, a1, a2)
   local t = state()
   if not t then return end
   logEvent(event, a1, a2)
+  -- OpenCalendar during the loading screen may not return; ask once more after the world is in.
+  -- Do this before the loginPending early return, which also fires on PLAYER_ENTERING_WORLD.
+  if event == "PLAYER_ENTERING_WORLD" and t.shown and not S.calPewRetry then
+    S.calPewRetry = true
+    if S.calLoads < 8 then openCalendar(_G.C_Calendar or {}) end
+  end
   if S.loginPending and (event == "PLAYER_LOGIN" or B.PlayerGUID() or event == "PLAYER_ENTERING_WORLD") then
     S.loginPending = false
     startCharacter(t, charState(t))
@@ -744,6 +949,8 @@ local function onEvent(_, event, a1, a2)
   local changed = rolled
   if event == "PLAYER_ENTERING_WORLD" then
     enterWorld(c, "world")
+    changed = true
+  elseif event == "CALENDAR_UPDATE_EVENT_LIST" then
     changed = true
   elseif event == "PLAYER_JOINED_PVP_MATCH" then
     enterWorld(c, "joined")
@@ -839,6 +1046,7 @@ function ns.BGTracker_Slash(rest)
     -- credits Rank Points earned while it was off.
     if wasShown then clearVisit(c) end
     S.resetToken = S.resetToken + 1 -- cancel the idle daily-reset timer
+    S.ctaToken = S.ctaToken + 1 -- cancel the Call to Arms changeover timer
     if frame then
       if dragging then pcall(frame.StopMovingOrSizing, frame); dragging = false end
       showHover(false)
@@ -848,6 +1056,7 @@ function ns.BGTracker_Slash(rest)
     -- Turning on: read where the player is and refresh right away.
     if c then rollDay(c); enterWorld(c, "on") end
     scheduleReset()
+    scheduleCtA()
   end
   syncEvents()
   refresh()
@@ -896,7 +1105,7 @@ function ns.BGTracker_Init(a)
     -- the GUID record, not on a second name-realm record.
     S.loginPending = true
     syncEvents()
-    if t.shown then scheduleReset() end
+    if t.shown then scheduleReset(); scheduleCtA() end
     return
   end
   startCharacter(t, charState(t))

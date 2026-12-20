@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Notes 0.18.0 BG Tracker check: runs bg_tracker_sim.lua on the addon and proves
+"""Notes 0.19.0 BG Tracker check (daily W-L and Call to Arms added): runs bg_tracker_sim.lua on the addon and proves
 each red mutant fails (exit 1 with at least one FAIL line). Also runs
 minimap_menu_sim.lua (right-click menu on the Notes minimap button) and its red mutants."""
 import os, shutil, subprocess, sys, tempfile
@@ -56,6 +56,26 @@ MUTANTS = [
     ('drop_return_credited_in_full', [(U, '  if dropFrom then\n    if total <= dropFrom then', '  if false then\n    if total <= dropFrom then')]),
     ('no_cap_slash', [(U, '  elseif arg == "cap" then\n', '  elseif arg == "cap_x" then\n')]),
     ('cap_slash_accepts_bad_input', [(U, 'n > 0 and n < math.huge and n == math.floor(n) then', 'n ~= nil then')]),
+    # 0.19.0: daily W-L record and Call to Arms highlight
+    ("loss_not_counted", [(U, '  elseif (kind == "ranked") and outcome == "loss" then', '  elseif false then')]),
+    ("draw_counts_loss", [(L, '  if winner == 0 or winner == 1 then return "loss" end\n  return "draw"', '  return "loss"')]),
+    ("legacy_losses_nil", [(L, 'losses = num(r.losses, 0), rp = num(r.rp, 0) }', 'losses = r.losses, rp = num(r.rp, 0) }')]),
+    ("total_losses_not_summed", [(L, '    tl = tl + (tonumber(r.losses) or 0)\n', '')]),
+    ("no_thousands_comma", [(L, '  return string.format("%s: %d-%d, %s Rank"', '  return string.format("%s: %d-%d, %d Rank"')]),
+    ("cta_start_ignores_hour", [(L, '    if st then return now >= st and (not en or now < en) end', '    if st then return true end')]),
+    ("cta_end_ignores_hour", [(L, '    if en then return now < en and (not st or now >= st) end', '    if en then return true end')]),
+    ("cta_fallback_shift", [(L, 'ab  = B.DaysFromCivil(2026, 4, 28) * 1440 + 8 * 60,', 'ab  = B.DaysFromCivil(2026, 4, 27) * 1440 + 8 * 60,')]),
+    ("cta_fallback_preferred", [(U, '  if calKey then\n    S.ctaKey, S.ctaSource = calKey, "calendar"', '  if false then\n    S.ctaKey, S.ctaSource = calKey, "calendar"')]),
+    ("cta_rows_never_reset", [(U, '  else\n    fontObject(fs, "GameFontHighlight")\n    if fs.SetTextColor then fs:SetTextColor(1, 1, 1) end\n  end\nend', '  end\nend')]),
+    ("cta_no_outline", [(U, 'if path and fs.SetFont then pcall(fs.SetFont, fs, path, size or 12, "OUTLINE") end', '')]),
+    ("cta_month_offset_ignored", [(U, 'if vm and vy then offset = (now.year - vy) * 12 + (now.month - vm) end', 'if vm and vy then offset = 0 end')]),
+    ("cta_rejects_unopened_month", [(U, 'if offset < -24 or offset > 400 then return nil, "calendar month offset out of range" end', 'if math.abs(offset) > 1 then return nil, "viewed month far from today" end')]),
+    ("cta_secret_title_used", [(U, '      local title = field(e, "title")', '      local okT, title = pcall(function() return e.title end)'),
+                            (L, 'function B.CtAKeyFromTitle(title)\n  title = plainString(title)', 'function B.CtAKeyFromTitle(title)')]),
+    ("cta_nonholiday_counted", [(U, '      if type(calType) == "string" and calType ~= "HOLIDAY" then', '      if false then')]),
+    ("cta_end_timer_tuesday_only", [(U, '    if endDelay < delay then delay = endDelay end', '    if false then delay = endDelay end')]),
+    ("cta_pew_after_login_pending", [(U, '  if event == "PLAYER_ENTERING_WORLD" and t.shown and not S.calPewRetry then\n    S.calPewRetry = true\n    if S.calLoads < 8 then openCalendar(_G.C_Calendar or {}) end\n  end\n  if S.loginPending and (event == "PLAYER_LOGIN" or B.PlayerGUID() or event == "PLAYER_ENTERING_WORLD") then', '  if S.loginPending and (event == "PLAYER_LOGIN" or B.PlayerGUID() or event == "PLAYER_ENTERING_WORLD") then')]),
+    ("cta_event_registered_when_off", [(U, '  if l and l.on then for _, e in ipairs(LOG_EVENTS) do want[e] = true end end', '  if l and l.on then for _, e in ipairs(LOG_EVENTS) do want[e] = true end end\n  want["CALENDAR_UPDATE_EVENT_LIST"] = true')]),
 ]
 
 MENU_SIM = os.path.join(HERE, "minimap_menu_sim.lua")

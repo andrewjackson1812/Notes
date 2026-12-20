@@ -5,11 +5,14 @@
 -- Loads the whole addon from its TOC. Uses the shared check kit when present;
 -- otherwise a self-contained stub in this folder, so the check runs standalone.
 local function kitSim()
+  -- ipairs() stops at a nil first slot, so an unset WOW_ADDON_CHECKS_ROOT
+  -- would skip later roots. Walk the list by index instead.
   local roots = {
     os.getenv("WOW_ADDON_CHECKS_ROOT"),
     "/workspace/wow_addon_checks",
   }
-  for _, root in ipairs(roots) do
+  for i = 1, 3 do
+    local root = roots[i]
     if type(root) == "string" and root ~= "" then
       local p = root .. "/lua/sim_common.lua"
       local f = io.open(p, "r")
@@ -184,14 +187,33 @@ ok("outside_closes", not menuShown(), "click outside did not close the menu")
 
 -- 6b. 0.19.1: MouseIsOver can be missing or false while the cursor is still on the
 -- menu. GLOBAL_MOUSE_DOWN must not hide the menu before LeftButtonUp OnClick.
+-- Hover must update both harnesses: the fallback stub reads frame._over, and the
+-- shared kit's MouseIsOver / IsMouseOver read C.model.mouseOver.
+local function setFrameOver(f, on)
+  if not f then return end
+  on = on == true
+  f._over = on
+  if type(f.IsMouseOver) ~= "function" or f._fpnHoverPatched ~= true then
+    f.IsMouseOver = function(self) return self._over == true end
+    f._fpnHoverPatched = true
+  end
+  if type(C.model) == "table" then
+    if on then
+      C.model.mouseOver = f
+    elseif C.model.mouseOver == f then
+      C.model.mouseOver = nil
+    end
+  end
+end
 local function clearMenuOver()
   over = {}
+  if type(C.model) == "table" then C.model.mouseOver = nil end
   local m = menu()
   if m then
-    m._over = false
+    setFrameOver(m, false)
     m.GetRect = nil
   end
-  for _, r in ipairs(rows()) do r._over = false end
+  for _, r in ipairs(rows()) do setFrameOver(r, false) end
 end
 local function setMenuRect()
   local m = menu()
@@ -221,21 +243,19 @@ end
 
 clickToggle("MouseIsOver nil, menu IsMouseOver", function()
   _G.MouseIsOver = nil
-  if menu() then menu()._over = true end
+  setFrameOver(menu(), true)
 end)
 clickToggle("MouseIsOver false, menu IsMouseOver", function()
   _G.MouseIsOver = function() return false end
-  if menu() then menu()._over = true end
+  setFrameOver(menu(), true)
 end)
 clickToggle("MouseIsOver nil, row IsMouseOver", function()
   _G.MouseIsOver = nil
-  local r = rowById("bgtracker")
-  if r then r._over = true end
+  setFrameOver(rowById("bgtracker"), true)
 end)
 clickToggle("MouseIsOver false, row IsMouseOver", function()
   _G.MouseIsOver = function() return false end
-  local r = rowById("bgtracker")
-  if r then r._over = true end
+  setFrameOver(rowById("bgtracker"), true)
 end)
 clickToggle("MouseIsOver nil, cursor in GetRect", function()
   _G.MouseIsOver = nil

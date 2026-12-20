@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.19.1 (20 Dec 2026): minimap menu click fix
+## 0.19.1 (19 Dec 2026): minimap menu click fix
 
 - Clicking "BG Tracker: On" / "BG Tracker: Off" in the Notes minimap right-click menu now toggles BG Tracker. A mouse-down on the menu or a menu row no longer hides the menu before the row click. Outside clicks still close the menu.
 - Version 0.19.1 in the TOC and `Logic.lua` (`ns.VERSION`).

@@ -1,11 +1,12 @@
-# Notes (ForeverPriceNotes) 0.18.0: handoff notes
+# Notes (ForeverPriceNotes) 0.19.0: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.18.0** (Interface 16001). Previous version: 0.17.0 (PR #5, not merged).
-- In game: 0.18.0 is not installed or checked in game yet. Leave pull requests #5 and #6 unmerged until the in-game screenshot checks pass.
+- Version **0.19.0** (Interface 16001) on branch `feat/bg-tracker-cta-wl-0190`, based on `main` at `6cda1f2` (0.18.0, pull request #6 merged). Previous version: 0.18.0.
+- In game: 0.19.0 is not installed or checked in game yet, and waits for Claude's review and Tim's OK. What is installed on Tim's Mac is not checked here.
+- Pull requests #5 (0.17.0) and #6 (0.18.0) are merged into `main` (checked with `git log` on 19 Dec 2026).
 
 ## What the addon does
 
@@ -51,6 +52,46 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.19.0
+
+BG Tracker daily W-L record and Call to Arms highlight. Branch `feat/bg-tracker-cta-wl-0190`, based on 0.18.0 (`6cda1f2`). Tim, 19 Dec 2026: "would it be possible for the bg tracker to know which holiday bg it is each weekend and highlight that like a bold Green?" and "also cna it count total record for the day WSG: 7-0, 7-2 etc"; he approved the mockup with "perfect". Option A (clean bold green row, no `(CtA)` tag). Not installed anywhere.
+
+### Changes since 0.18.0
+
+
+- **Daily W-L record.** Each BG Tracker row now shows today's wins and losses: `WSG: 7-0, 740 Rank`, `AB: 5-2, 640 Rank`, `DS: 1-1, 140 Rank`, and `Total: 13-3, 1,520 Rank` (Tim's approved mockup). Rank Points of 1,000 or more use a thousands comma, as in the mockup.
+- A win is counted when the winner is your faction. A loss is counted when the winner is the other faction (0 or 1). A draw or no winner (255 or any other value) counts neither. Alterac Valley and other battlegrounds are still never counted. The same once-per-match guard as wins applies, so a reload does not count a loss twice.
+- Saved rows from 0.18.0 have no `losses`; they load with 0 losses and keep their wins and Rank Points. The daily reset (server reset, 10:00 EST) and `/pnotes bgtracker reset` clear wins, losses and Rank Points. Counts stay per character.
+- **Call to Arms highlight (Option A).** The row of the battleground whose Call to Arms week is running is drawn bold green (color 0.18, 1.0, 0.36, outlined, with the drop shadow). The other rows stay normal white, so when the week changes on Tuesday at 08:00 realm time the old row goes back to white and the new one turns bold green. No `(CtA)` tag.
+- Source 1, the game calendar: `C_Calendar.OpenCalendar()` is asked once per session for calendar data (the same data request Blizzard's calendar and guild news frames make; it does not open the calendar window), again when the realm date changes (at most 8 times a session). Today's events are read with `C_Calendar.GetNumDayEvents` / `GetDayEvent`, using the month offset between the calendar's viewed month (`GetMonthInfo(0)`) and today's realm date (`C_DateAndTime.GetCurrentCalendarTime()`); the addon never changes the viewed month. Titles containing "Call to Arms" and Warsong, Arathi or Darkspear name the battleground. On the Tuesday changeover day, an `END` entry counts until its end time and a `START` entry from its start time; `ONGOING` counts in between. The calendar is read again on `CALENDAR_UPDATE_EVENT_LIST`, on entering the world, and on each refresh. A timer refreshes the tracker about a minute after each Tuesday 08:00 realm-time changeover.
+- Source 2, fallback schedule, used only while the calendar has not returned a Call to Arms event for WSG, AB or DS: the Forever client schedule (ForeverDB, client Holidays table, build 1.60.1.71542): Darkspear Islands from Tue 21 Apr 2026 08:00, Arathi Basin from Tue 28 Apr 2026 08:00, Warsong Gulch from Tue 5 May 2026 08:00 realm time, each 7 days, repeating every 21 days. This gives AB for Dec 15 08:00 to Dec 22 08:00, WSG for Dec 22 to Dec 29, and DS for Dec 29 to Jan 5. If realm time cannot be read, no row is highlighted.
+- The `/pnotes bglog` snapshot lines now include `cta=<BG>/<calendar|schedule> (<why>)`, and match lines include `outcome=win|loss|draw`.
+- Not yet confirmed in game: that `C_Calendar.OpenCalendar()` fills the day events without the calendar window ever being opened, the exact `sequenceType` values Forever sends for Call to Arms entries, and that `GetCurrentCalendarTime()` is realm time on Tim's realm.
+- Version 0.19.0 in the TOC and `Logic.lua` (`ns.VERSION`). Tests: `tests/bg_tracker/bg_tracker_sim.lua` (0.18.0 row checks updated to the W-L format, plus W-L, draw, legacy, reset, comma, fallback schedule, calendar changeover, secret title, month offset, styling and off-registration checks) with new red mutants in `tests/bg_tracker/bg_tracker_check.py`.
+- The version shows as "Notes 0.19.0".
+
+
+### Files changed
+
+- `ForeverPriceNotes/BGTrackerLogic.lua`: `losses` in rows (nil = 0), `B.AddLoss`, `B.Outcome`, `B.Comma`, new `B.RowText(label, wins, losses, rp)`, `B.DisplayRows` sums losses; Call to Arms helpers `B.DaysFromCivil`, `B.RealmMinutes`, `B.FallbackCtA`, `B.MinutesToCtAChange`, `B.CtAKeyFromTitle`, `B.CtAEntryActive`, `B.CtAFromEntries`.
+- `ForeverPriceNotes/BGTracker.lua`: counts a loss in `matchComplete`; reads the calendar (`realmNow`, `readCalendarCtA`, `updateCtA`), the changeover timer `scheduleCtA`, `styleRow` for bold green / white rows; `CALENDAR_UPDATE_EVENT_LIST` registered only while the tracker is on; log snapshot adds the Call to Arms state.
+- `ForeverPriceNotes/ForeverPriceNotes.toc`, `ForeverPriceNotes/Logic.lua`: 0.19.0.
+- `tests/bg_tracker/bg_tracker_sim.lua`, `tests/bg_tracker/bg_tracker_check.py`: new checks and red mutants.
+- `CHANGELOG.md`, `README.md`, `ForeverPriceNotes/README.md`, `ForeverPriceNotes_v0.19.0.FILES.SHA256SUMS`.
+
+### How to test
+
+- `lua5.1 tests/bg_tracker/bg_tracker_sim.lua --addon ForeverPriceNotes`
+- `python3 tests/bg_tracker/bg_tracker_check.py ForeverPriceNotes` (also runs the minimap menu sim)
+- `python3 tests/chat_copy/chat_copy_check.py ForeverPriceNotes`
+- `/workspace/wow_addon_checks/run_all.sh ForeverPriceNotes` and each data folder
+- `/workspace/relay_deploy/keyscan --quick .`
+
+### In-game checks owed for 0.19.0
+
+- Rows read `WSG: <wins>-<losses>, <Rank> Rank`; a lost WSG, AB or DS adds one loss; a draw adds neither.
+- The Call to Arms battleground of the week is bold green and the others white; `/pnotes bglog on`, play, `/reload`, and check `cta=` lines to see whether the calendar or the schedule decided.
 
 ## 0.17.0
 

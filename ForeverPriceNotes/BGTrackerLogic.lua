@@ -1,6 +1,7 @@
--- Notes 0.18.0: daily BG Tracker. Pure logic (no frames), shared by
+-- Notes 0.19.0: daily BG Tracker. Pure logic (no frames), shared by
 -- BGTracker.lua and the tests in tests/bg_tracker/.
--- Counts, per ranked battleground and per day, BG wins and Rank Points.
+-- Counts, per ranked battleground and per day, BG wins, losses (0.19.0) and Rank Points,
+-- and works out the active Call to Arms battleground week (0.19.0).
 -- Alterac Valley is never shown and never counted (Tim, 19 Dec 2026: "i dont care
 -- about av since there is no rank").
 -- Client behavior that the Forever UI source does not settle (when Rank Points are
@@ -124,7 +125,8 @@ local function normalizeRows(src)
     for key, r in pairs(src) do
       if key == "di" then key = "ds" end -- earlier 0.18.0 key for Darkspear Islands
       if B.IsRanked(key) and type(r) == "table" then
-        rows[key] = { wins = num(r.wins, 0), rp = num(r.rp, 0) }
+        -- 0.19.0: 0.18.0 rows have no losses; nil counts as 0.
+        rows[key] = { wins = num(r.wins, 0), losses = num(r.losses, 0), rp = num(r.rp, 0) }
       end
     end
   end
@@ -310,7 +312,7 @@ end
 local function row(t, key)
   local r = t.rows[key]
   if not r then
-    r = { wins = 0, rp = 0 }
+    r = { wins = 0, losses = 0, rp = 0 }
     t.rows[key] = r
   end
   return r
@@ -320,6 +322,13 @@ function B.AddWin(t, key, label)
   if not t or not B.IsRanked(key) then return false end
   local r = row(t, key)
   r.wins = r.wins + 1
+  return true
+end
+
+function B.AddLoss(t, key)
+  if not t or not B.IsRanked(key) then return false end
+  local r = row(t, key)
+  r.losses = (tonumber(r.losses) or 0) + 1
   return true
 end
 
@@ -335,17 +344,34 @@ end
 function B.DisplayRows(t)
   local out = {}
   local rows = (t and type(t.rows) == "table") and t.rows or {}
-  local tw, tr = 0, 0
+  local tw, tl, tr = 0, 0, 0
   for _, key in ipairs(B.ORDER) do
-    local r = rows[key] or { wins = 0, rp = 0 }
-    out[#out + 1] = { key = key, text = B.RowText(B.KNOWN[key].label, r.wins, r.rp) }
-    tw, tr = tw + (r.wins or 0), tr + (r.rp or 0)
+    local r = rows[key] or { wins = 0, losses = 0, rp = 0 }
+    out[#out + 1] = { key = key, text = B.RowText(B.KNOWN[key].label, r.wins, r.losses, r.rp) }
+    tw = tw + (tonumber(r.wins) or 0)
+    tl = tl + (tonumber(r.losses) or 0)
+    tr = tr + (tonumber(r.rp) or 0)
   end
-  return out, B.RowText("Total", tw, tr), tw, tr
+  return out, B.RowText("Total", tw, tl, tr), tw, tr, tl
 end
 
-function B.RowText(label, wins, rp)
-  return string.format("%s: %d, %d Rank", tostring(label), math.floor(tonumber(wins) or 0), math.floor(tonumber(rp) or 0))
+-- Thousands separator for Rank Points of 1,000 or more (Tim's approved mockup: "1,520 Rank").
+function B.Comma(n)
+  n = math.floor(tonumber(n) or 0)
+  local neg = n < 0
+  local s = tostring(math.abs(n))
+  while true do
+    local k
+    s, k = s:gsub("^(%d+)(%d%d%d)", "%1,%2")
+    if k == 0 then break end
+  end
+  return (neg and "-" or "") .. s
+end
+
+-- 0.19.0: "WSG: 7-0, 740 Rank", "Total: 13-3, 1,520 Rank".
+function B.RowText(label, wins, losses, rp)
+  return string.format("%s: %d-%d, %s Rank", tostring(label), math.floor(tonumber(wins) or 0),
+    math.floor(tonumber(losses) or 0), B.Comma(rp))
 end
 
 -- ---------------------------------------------------------------- match result
@@ -355,6 +381,17 @@ function B.IsWin(winner, myFaction)
   winner, myFaction = plainNumber(winner), plainNumber(myFaction)
   if winner == nil or myFaction == nil then return nil end
   return winner == myFaction
+end
+
+-- 0.19.0 match outcome: "win", "loss", "draw" or nil (unreadable).
+-- A loss is only counted when the winner is a real faction (0 or 1) other than the player's.
+-- A draw or no winner (255, or any value that is not 0 or 1) is neither a win nor a loss.
+function B.Outcome(winner, myFaction)
+  winner, myFaction = plainNumber(winner), plainNumber(myFaction)
+  if winner == nil or myFaction == nil then return nil end
+  if winner == myFaction then return "win" end
+  if winner == 0 or winner == 1 then return "loss" end
+  return "draw"
 end
 
 -- ---------------------------------------------------------------- rank points
@@ -411,6 +448,121 @@ function B.LogAdd(l, stamp, tag, text)
   local line = string.format("%d %s %s %s", l.seq, tostring(stamp or ""), tostring(tag or ""), tostring(text or ""))
   l.log[#l.log + 1] = line
   while #l.log > max do table.remove(l.log, 1) end
+end
+
+
+-- ---------------------------------------------------------------- Call to Arms (0.19.0)
+-- WoW Forever Call to Arms weeks (ForeverDB, client Holidays table, build 1.60.1.71542,
+-- read 19 Dec 2026): each runs 7 days from Tuesday 08:00 realm time and repeats every
+-- 21 days. Darkspear Islands from Tue 21 Apr 2026 08:00, Arathi Basin from Tue 28 Apr 2026
+-- 08:00, Warsong Gulch from Tue 5 May 2026 08:00. Realm-time minutes are counted from
+-- 1970-01-01 00:00 as a plain calendar (no time zone conversion).
+B.CTA_WEEK_MIN = 7 * 24 * 60
+B.CTA_CYCLE_MIN = 21 * 24 * 60
+
+-- Days since 1970-01-01 for a proleptic Gregorian date (Howard Hinnant's algorithm).
+function B.DaysFromCivil(y, m, d)
+  y, m, d = tonumber(y), tonumber(m), tonumber(d)
+  if not y or not m or not d then return nil end
+  if m <= 2 then y = y - 1 end
+  local era = math.floor(y / 400)
+  local yoe = y - era * 400
+  local mp = (m > 2) and (m - 3) or (m + 9)
+  local doy = math.floor((153 * mp + 2) / 5) + d - 1
+  local doe = yoe * 365 + math.floor(yoe / 4) - math.floor(yoe / 100) + doy
+  return era * 146097 + doe - 719468
+end
+
+-- Realm-time minutes for a calendar table { year, month, monthDay, hour, minute }.
+-- Missing hour/minute count as 00:00.
+function B.RealmMinutes(c)
+  if type(c) ~= "table" or B.IsSecret(c) then return nil end
+  local y, m, d = plainNumber(c.year), plainNumber(c.month), plainNumber(c.monthDay)
+  if not y or not m or not d or m < 1 or m > 12 or d < 1 or d > 31 then return nil end
+  local h = plainNumber(c.hour) or 0
+  local mi = plainNumber(c.minute) or 0
+  local days = B.DaysFromCivil(y, m, d)
+  if not days then return nil end
+  return days * 1440 + h * 60 + mi
+end
+
+B.CTA_ANCHOR = {
+  ds  = B.DaysFromCivil(2026, 4, 21) * 1440 + 8 * 60,
+  ab  = B.DaysFromCivil(2026, 4, 28) * 1440 + 8 * 60,
+  wsg = B.DaysFromCivil(2026, 5, 5) * 1440 + 8 * 60,
+}
+
+-- Fallback: the active Call to Arms BG at realm-time minute t, from the fixed schedule.
+-- Returns key or nil (before the first anchor, or unreadable time).
+function B.FallbackCtA(t)
+  t = tonumber(t)
+  if not t then return nil end
+  for _, key in ipairs(B.ORDER) do
+    local a = B.CTA_ANCHOR[key]
+    if t >= a and ((t - a) % B.CTA_CYCLE_MIN) < B.CTA_WEEK_MIN then return key end
+  end
+  return nil
+end
+
+-- Minutes until the next Tuesday 08:00 realm-time changeover after t (at least 1).
+function B.MinutesToCtAChange(t)
+  t = tonumber(t)
+  if not t then return nil end
+  local a = B.CTA_ANCHOR.ds
+  local since = (t - a) % B.CTA_WEEK_MIN
+  return B.CTA_WEEK_MIN - since
+end
+
+-- Which tracked BG a calendar title names: "Call to Arms: Warsong Gulch" etc.
+-- Case-insensitive. Alterac Valley or anything else returns nil.
+function B.CtAKeyFromTitle(title)
+  title = plainString(title)
+  if not title then return nil end
+  local low = title:lower()
+  if not low:find("call to arms", 1, true) then return nil end
+  if low:find("warsong", 1, true) then return "wsg" end
+  if low:find("arathi", 1, true) then return "ab" end
+  if low:find("darkspear", 1, true) then return "ds" end
+  return nil
+end
+
+-- Is one Call to Arms calendar entry active at realm-time minute now?
+-- e = { seq = sequenceType, startMin = , endMin = }
+-- ONGOING: active. START (changeover day, starts 08:00): active from its start time.
+-- END (changeover day, ends 08:00): active before its end time.
+function B.CtAEntryActive(e, now)
+  if type(e) ~= "table" then return false end
+  local seq = plainString(e.seq)
+  seq = seq and seq:upper() or nil
+  local st, en = tonumber(e.startMin), tonumber(e.endMin)
+  if seq == "ONGOING" then
+    if st and now < st then return false end
+    if en and now >= en then return false end
+    return true
+  elseif seq == "START" then
+    if st then return now >= st and (not en or now < en) end
+    return false
+  elseif seq == "END" then
+    if en then return now < en and (not st or now >= st) end
+    return false
+  end
+  if st and en then return now >= st and now < en end
+  return false
+end
+
+-- entries: list of { key = , seq = , startMin = , endMin = } for today's Call to Arms events
+-- of the three tracked BGs. Returns the active key, or nil when none is active.
+function B.CtAFromEntries(entries, now)
+  now = tonumber(now)
+  if type(entries) ~= "table" or not now then return nil end
+  local found
+  for _, e in ipairs(entries) do
+    if type(e) == "table" and B.IsRanked(e.key) and B.CtAEntryActive(e, now) then
+      -- Prefer the one that started most recently if two read as active.
+      if not found or (tonumber(e.startMin) or -math.huge) > (tonumber(found.startMin) or -math.huge) then found = e end
+    end
+  end
+  return found and found.key or nil
 end
 
 return B

@@ -1,4 +1,4 @@
--- Notes 0.18.0 BG Tracker check. Usage: lua5.1 bg_tracker_sim.lua --addon <ForeverPriceNotes dir>
+-- Notes 0.19.0 BG Tracker check (0.18.0 scenarios updated to the wins-losses row format). Usage: lua5.1 bg_tracker_sim.lua --addon <ForeverPriceNotes dir>
 -- Loads the real BGTrackerLogic.lua and BGTracker.lua into a stubbed client and
 -- drives BG visits, match ends, Rank Point changes, reloads, day resets, secrets,
 -- toggles and the diagnostic log. Prints FAIL lines; exit 1 on any failure.
@@ -14,7 +14,10 @@ end
 -- ---------------------------------------------------------------- secret values
 local secrets = setmetatable({}, { __mode = "k" })
 local function secret(v) local t = {}; secrets[t] = v; return t end
-_G.issecretvalue = function(v) return secrets[v] == true or (type(v) == "table" and secrets[v] ~= nil) end
+-- secret strings keep type "string" (lesson 10), so they are marked by value
+local secretStrs = {}
+local function secretStr(v) secretStrs[v] = true; return v end
+_G.issecretvalue = function(v) return secrets[v] == true or (type(v) == "table" and secrets[v] ~= nil) or (type(v) == "string" and secretStrs[v] == true) end
 
 -- ---------------------------------------------------------------- client model
 local W = {
@@ -108,7 +111,12 @@ local function mkRegion(kind)
   function r:SetWidth(w) self.w = w end
   function r:SetColorTexture(...) self.color = { ... } end
   function r:SetTexture() end
-  function r:SetFontObject() end
+  function r:SetFontObject(o)
+    for name, obj in pairs({ GameFontNormal = _G.GameFontNormal, GameFontHighlight = _G.GameFontHighlight }) do if o == obj then self.fontObj = name end end
+    self.fontFlags = nil
+  end
+  function r:SetFont(path, size, flags) self.font, self.fontSize, self.fontFlags = path, size, flags end
+  function r:GetFont() return self.font or "Fonts\\FRIZQT__.TTF", self.fontSize or 12, self.fontFlags end
   function r:SetShadowColor() self.shadow = true end
   function r:SetShadowOffset() self.shadow = true end
   function r:SetTextColor(...) self.textColor = { ... } end
@@ -218,7 +226,7 @@ end
 outside()
 boot()
 ok("show", tracker() ~= nil and tracker():IsShown(), "tracker not shown by default: " .. lines())
-ok("rows", hasLine("BG Tracker") and hasLine("WSG: 0, 0 Rank") and hasLine("AB: 0, 0 Rank") and hasLine("DS: 0, 0 Rank") and hasLine("Total: 0, 0 Rank"),
+ok("rows", hasLine("BG Tracker") and hasLine("WSG: 0-0, 0 Rank") and hasLine("AB: 0-0, 0 Rank") and hasLine("DS: 0-0, 0 Rank") and hasLine("Total: 0-0, 0 Rank"),
   "default rows wrong: " .. lines())
 ok("style", tracker() and tracker().clamped == true and tracker().movable == true, "tracker not movable/clamped")
 -- frameless: every texture hidden until hover
@@ -242,25 +250,25 @@ ok("style", shadowed, "text without drop shadow")
 
 -- WSG win +150
 visit("wsg", true, 150)
-ok("wins", hasLine("WSG: 1, 150 Rank"), "WSG win not counted: " .. lines())
+ok("wins", hasLine("WSG: 1-0, 150 Rank"), "WSG win not counted: " .. lines())
 -- AB loss +35
 visit("ab", false, 35)
-ok("wins", hasLine("AB: 0, 35 Rank"), "AB loss RP not counted: " .. lines())
+ok("wins", hasLine("AB: 0-1, 35 Rank"), "AB loss RP not counted: " .. lines())
 -- DS two wins
 visit("ds", true, 150)
 visit("ds", true, 150)
-ok("wins", hasLine("DS: 2, 300 Rank"), "DS wins not counted: " .. lines())
-ok("total", hasLine("Total: 3, 485 Rank"), "total wrong: " .. lines())
+ok("wins", hasLine("DS: 2-0, 300 Rank"), "DS wins not counted: " .. lines())
+ok("total", hasLine("Total: 3-1, 485 Rank"), "total wrong: " .. lines())
 
 -- AV never shown or counted
 inside("av"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
-ok("av", not lines():find("AV") and not lines():find("Alterac") and hasLine("Total: 3, 485 Rank"), "AV appeared: " .. lines())
+ok("av", not lines():find("AV") and not lines():find("Alterac") and hasLine("Total: 3-1, 485 Rank"), "AV appeared: " .. lines())
 -- Tim (Dec 19, 2026): Rank Points that arrive while in AV within 15 minutes of a
 -- WSG/AB/DS match are that match's delayed points and credit it; AV gets no row.
 -- (R2 minor 1: only before AV's own PVP_MATCH_COMPLETE, so the 50 arrive while AV runs.)
 -- (R3 minor 1: checked inside that same AV visit, before leaving it.)
 W.earned = W.earned + 50; fire("UPDATE_FACTION"); settle()
-ok("av", hasLine("DS: 2, 350 Rank") and hasLine("Total: 3, 535 Rank") and not lines():find("AV"), "delayed RP arriving in AV not credited to DS: " .. lines())
+ok("av", hasLine("DS: 2-0, 350 Rank") and hasLine("Total: 3-1, 535 Rank") and not lines():find("AV"), "delayed RP arriving in AV not credited to DS: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 ok("av", not lines():find("AV") and not lines():find("Alterac"), "AV appeared: " .. lines())
 
@@ -268,26 +276,26 @@ ok("av", not lines():find("AV") and not lines():find("Alterac"), "AV appeared: "
 inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 W.complete = true; W.winner = W.myFaction
 fire("PVP_MATCH_COMPLETE", W.winner, 500)
-ok("wins", hasLine("WSG: 2, 150 Rank"), "second WSG win not counted: " .. lines())
+ok("wins", hasLine("WSG: 2-0, 150 Rank"), "second WSG win not counted: " .. lines())
 boot() -- /reload: new frames, same DB
 fire("PLAYER_ENTERING_WORLD")
 fire("PVP_MATCH_COMPLETE", W.winner, 500)
 fire("PLAYER_JOINED_PVP_MATCH")
 fire("PVP_MATCH_COMPLETE", W.winner, 500)
-ok("dedupe", hasLine("WSG: 2, 150 Rank"), "reload double-counted a win: " .. lines())
+ok("dedupe", hasLine("WSG: 2-0, 150 Rank"), "reload double-counted a win: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
 -- RP credited after leaving the BG goes to the BG just left
 visit("ab", true, 0, true)
 W.earned = W.earned + 150
 fire("UPDATE_FACTION")
-ok("rp", hasLine("AB: 1, 185 Rank"), "late AB RP not credited: " .. lines())
+ok("rp", hasLine("AB: 1-1, 185 Rank"), "late AB RP not credited: " .. lines())
 
 -- RP outside any BG long after: not attributed
 me().leftAt = (me().leftAt or 0) - 3600
 W.earned = W.earned + 20
 fire("UPDATE_FACTION")
-ok("rp", hasLine("AB: 1, 185 Rank") and hasLine("Total: 5, 685 Rank"), "late non-BG RP misattributed: " .. lines())
+ok("rp", hasLine("AB: 1-1, 185 Rank") and hasLine("Total: 5-1, 685 Rank"), "late non-BG RP misattributed: " .. lines())
 
 -- rank up: season total uses points before the rank
 visit("ds", false, 0, false)
@@ -296,7 +304,7 @@ local need = LEVEL_COST[W.level + 1] - W.earned + 10
 W.level = W.level + 1; W.earned = 10
 local gained = seasonTotal() - beforeTotal
 fire("MAJOR_FACTION_RENOWN_LEVEL_CHANGED", 2800, W.level, W.level - 1)
-ok("rp", gained == need and hasLine("DS: 2, " .. (350 + gained) .. " Rank"), "rank-up RP not credited across the rank boundary (gained " .. gained .. "): " .. lines())
+ok("rp", gained == need and hasLine("DS: 2-1, " .. ns.BGTrackerLogic.Comma(350 + gained) .. " Rank"), "rank-up RP not credited across the rank boundary (gained " .. gained .. "): " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
 -- another battleground (Battle for Gilneas, map 3005) is never counted and never gets a row
@@ -363,13 +371,13 @@ me().rows.av = { wins = 3, rp = 99 }
 boot()
 ok("av", not lines():find("AV") and not lines():find("Alterac") and me().rows.av == nil, "saved AV row kept: " .. lines())
 
--- Rank Points going down (season change) never subtracts or adds
+-- Rank Points going down (season change) never subtracts or adds; 0.19.0: the WSG loss is counted
 local beforeDown = lines()
 visit("wsg", false, 0, false)
 W.earned = math.max(0, W.earned - 40)
 fire("UPDATE_FACTION")
 outside(); fire("PLAYER_ENTERING_WORLD")
-ok("rp", lines() == beforeDown, "a Rank Point drop changed the rows: " .. beforeDown .. " -> " .. lines())
+ok("rp", beforeDown:find("WSG: 2-0, 150 Rank", 1, true) and hasLine("WSG: 2-1, 150 Rank") and hasLine("Total: 5-3, 1,840 Rank"), "a Rank Point drop changed the Rank or the WSG loss was not counted: " .. beforeDown .. " -> " .. lines())
 
 -- BG with an unreadable name: still never counted or shown
 advance(16 * 60)
@@ -399,19 +407,19 @@ outside(); fire("PLAYER_ENTERING_WORLD")
 -- toggling on refreshes right away
 -- reset clears today
 slash("reset")
-ok("reset", hasLine("WSG: 0, 0 Rank") and hasLine("Total: 0, 0 Rank"), "reset did not clear: " .. lines())
+ok("reset", hasLine("WSG: 0-0, 0 Rank") and hasLine("Total: 0-0, 0 Rank"), "reset did not clear: " .. lines())
 
 -- daily reset rollover across reload
 visit("wsg", true, 150)
-ok("day", hasLine("WSG: 1, 150 Rank"), "pre-reset WSG: " .. lines())
+ok("day", hasLine("WSG: 1-0, 150 Rank"), "pre-reset WSG: " .. lines())
 W.serverNow = W.serverNow + W.resetIn + 10
 W.resetIn = 80000
 boot()
-ok("day", hasLine("WSG: 0, 0 Rank"), "new day did not reset after reload: " .. lines())
+ok("day", hasLine("WSG: 0-0, 0 Rank"), "new day did not reset after reload: " .. lines())
 -- same day reload keeps counts
 visit("ab", true, 150)
 boot()
-ok("day", hasLine("AB: 1, 150 Rank"), "same-day reload lost counts: " .. lines())
+ok("day", hasLine("AB: 1-0, 150 Rank"), "same-day reload lost counts: " .. lines())
 
 -- diagnostic log
 ns.BGLog_Slash("on")
@@ -436,7 +444,7 @@ local set = read(ADDON .. "/SettingsLogic.lua")
 ok("wire", core:find('cmd == "bgtracker"', 1, true) and core:find('cmd == "bglog"', 1, true) and core:find("ns.BGTracker_Init", 1, true), "Core.lua slash/init wiring missing")
 ok("wire", toc:find("BGTrackerLogic.lua", 1, true) and toc:find("BGTracker.lua", 1, true), "TOC missing BG tracker files")
 ok("wire", set:find('id = "pn_bgtracker"', 1, true) and set:find('id = "pn_bgtracker_lock"', 1, true), "Settings entries missing")
-ok("wire", toc:find("## Version: 0.18.0", 1, true) ~= nil, "TOC version is not 0.18.0")
+ok("wire", toc:find("## Version: 0.19.0", 1, true) ~= nil, "TOC version is not 0.19.0")
 local lg = read(ADDON .. "/BGTrackerLogic.lua")
 ok("secret", lg:find("function B.Plain(v)\n  if B.IsSecret(v) then return nil end", 1, true) ~= nil, "B.Plain does not drop secret values")
 ok("secret", lg:find('if type(info) ~= "table" or B.IsSecret(info) then return nil end', 1, true) ~= nil, "SeasonTotal does not drop a secret table")
@@ -461,17 +469,17 @@ local function gain(n) W.earned = W.earned + n end
 -- Must-fix 1 / scenario B: another character's Rank Points are never added.
 fresh()
 visit("wsg", true, 150)
-ok("chars", hasLine("WSG: 1, 150 Rank"), "main WSG: " .. lines())
+ok("chars", hasLine("WSG: 1-0, 150 Rank"), "main WSG: " .. lines())
 outside()
 W.guid = "Player-1-ALT"
 gain(17550)
 boot() -- alt logs in within 15 minutes
-ok("chars", hasLine("WSG: 0, 0 Rank") and hasLine("Total: 0, 0 Rank"), "alt got the main's Rank Points: " .. lines())
+ok("chars", hasLine("WSG: 0-0, 0 Rank") and hasLine("Total: 0-0, 0 Rank"), "alt got the main's Rank Points: " .. lines())
 visit("ab", true, 35)
-ok("chars", hasLine("AB: 1, 35 Rank") and hasLine("WSG: 0, 0 Rank"), "alt rows wrong: " .. lines())
+ok("chars", hasLine("AB: 1-0, 35 Rank") and hasLine("WSG: 0-0, 0 Rank"), "alt rows wrong: " .. lines())
 W.guid = "Player-1-MAIN"
 boot()
-ok("chars", hasLine("WSG: 1, 150 Rank") and hasLine("AB: 0, 0 Rank"), "main rows lost after alt: " .. lines())
+ok("chars", hasLine("WSG: 1-0, 150 Rank") and hasLine("AB: 0-0, 0 Rank"), "main rows lost after alt: " .. lines())
 -- scenario B variant: main logged out inside WSG
 fresh()
 inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
@@ -482,7 +490,7 @@ W.guid = "Player-1-ALT"
 gain(9000)
 outside()
 boot()
-ok("chars", hasLine("WSG: 0, 0 Rank") and hasLine("Total: 0, 0 Rank"), "alt credited after main logged out in BG: " .. lines())
+ok("chars", hasLine("WSG: 0-0, 0 Rank") and hasLine("Total: 0-0, 0 Rank"), "alt credited after main logged out in BG: " .. lines())
 
 -- Must-fix 2 / scenarios A and A2: late RP belongs to the BG it came from.
 fresh()
@@ -491,14 +499,14 @@ W.complete = true; W.winner = W.myFaction
 fire("PVP_MATCH_COMPLETE", W.winner, 500)
 inside("ab"); gain(150) -- WSG points arrive while loading into AB
 fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
-ok("credit_order", hasLine("WSG: 1, 150 Rank") and hasLine("AB: 0, 0 Rank"), "late WSG RP went to AB: " .. lines())
+ok("credit_order", hasLine("WSG: 1-0, 150 Rank") and hasLine("AB: 0-0, 0 Rank"), "late WSG RP went to AB: " .. lines())
 fresh()
 inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 W.complete = true; W.winner = W.myFaction
 fire("PVP_MATCH_COMPLETE", W.winner, 500)
 inside("av"); gain(150)
 fire("PLAYER_ENTERING_WORLD")
-ok("credit_order", hasLine("WSG: 1, 150 Rank") and not lines():find("AV"), "late WSG RP lost on entering AV: " .. lines())
+ok("credit_order", hasLine("WSG: 1-0, 150 Rank") and not lines():find("AV"), "late WSG RP lost on entering AV: " .. lines())
 
 -- Must-fix 3 / scenario C: stale baseline after the tracker was off, or a long logout.
 fresh()
@@ -507,22 +515,22 @@ slash("off")
 outside(); gain(1000)
 advance(3600)
 slash("on")
-ok("stale", hasLine("AB: 0, 0 Rank") and hasLine("Total: 0, 0 Rank"), "RP earned while off credited: " .. lines())
+ok("stale", hasLine("AB: 0-0, 0 Rank") and hasLine("Total: 0-0, 0 Rank"), "RP earned while off credited: " .. lines())
 visit("ab", false, 35)
-ok("stale", hasLine("AB: 0, 35 Rank"), "tracking broken after turning back on: " .. lines())
+ok("stale", hasLine("AB: 0-1, 35 Rank"), "tracking broken after turning back on: " .. lines())
 fresh()
 inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 outside(); gain(3000) -- logged out, RP earned elsewhere much later, login outside
 advance(4 * 3600)
 boot()
-ok("stale", hasLine("AB: 0, 0 Rank"), "stale baseline credited after long logout: " .. lines())
+ok("stale", hasLine("AB: 0-0, 0 Rank"), "stale baseline credited after long logout: " .. lines())
 -- logged out inside AB, login outside much later: stale baseline not credited
 fresh()
 inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 outside(); gain(1000)
 advance(4 * 3600)
 boot()
-ok("stale", hasLine("AB: 0, 0 Rank"), "stale baseline credited after logout inside a BG: " .. lines())
+ok("stale", hasLine("AB: 0-0, 0 Rank"), "stale baseline credited after logout inside a BG: " .. lines())
 -- tracker off inside AB, back on 5 minutes later outside: nothing earned while off is credited
 fresh()
 inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
@@ -530,14 +538,14 @@ slash("off")
 outside(); gain(300)
 advance(300)
 slash("on")
-ok("stale", hasLine("AB: 0, 0 Rank"), "RP earned while off credited after a short off: " .. lines())
+ok("stale", hasLine("AB: 0-0, 0 Rank"), "RP earned while off credited after a short off: " .. lines())
 -- a short logout still credits late RP to the BG just left
 fresh()
 visit("ab", true, 0, true)
 gain(150)
 advance(120)
 boot()
-ok("stale", hasLine("AB: 1, 150 Rank"), "fresh late RP lost across a short logout: " .. lines())
+ok("stale", hasLine("AB: 1-0, 150 Rank"), "fresh late RP lost across a short logout: " .. lines())
 
 -- Minor 1 / scenario D: one oversized read at a rank-up is not credited.
 fresh()
@@ -551,14 +559,14 @@ W.level, W.earned = trueLevel, trueEarned + 150 -- true value
 fire("UPDATE_FACTION")
 advance(5)
 W.deferTimers = false
-ok("jump", hasLine("DS: 0, 150 Rank"), "rank-up glitch read credited: " .. lines())
+ok("jump", hasLine("DS: 0-0, 150 Rank"), "rank-up glitch read credited: " .. lines())
 
 -- Minor 3: reload where PLAYER_JOINED_PVP_MATCH repeats and IsMatchComplete reads nil.
 fresh()
 inside("wsg"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 W.complete = true; W.winner = W.myFaction
 fire("PVP_MATCH_COMPLETE", W.winner, 500)
-ok("dedupe", hasLine("WSG: 1, 0 Rank"), "WSG win before reload: " .. lines())
+ok("dedupe", hasLine("WSG: 1-0, 0 Rank"), "WSG win before reload: " .. lines())
 boot()
 local savedComplete = _G.C_PvP.IsMatchComplete
 _G.C_PvP.IsMatchComplete = function() return nil end
@@ -566,7 +574,7 @@ fire("PLAYER_ENTERING_WORLD")
 fire("PLAYER_JOINED_PVP_MATCH")
 fire("PVP_MATCH_COMPLETE", W.winner, 500)
 _G.C_PvP.IsMatchComplete = savedComplete
-ok("dedupe", hasLine("WSG: 1, 0 Rank"), "reload with joined + nil IsMatchComplete double-counted: " .. lines())
+ok("dedupe", hasLine("WSG: 1-0, 0 Rank"), "reload with joined + nil IsMatchComplete double-counted: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
 -- Minor 4: relog onto the scoreboard of a finished match, no PVP_MATCH_COMPLETE.
@@ -575,9 +583,9 @@ inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 W.complete = true; W.winner = W.myFaction
 boot() -- reconnect into the finished match
 fire("PLAYER_ENTERING_WORLD")
-ok("relog", hasLine("AB: 1, 0 Rank"), "relog into finished match lost the win: " .. lines())
+ok("relog", hasLine("AB: 1-0, 0 Rank"), "relog into finished match lost the win: " .. lines())
 fire("PVP_MATCH_COMPLETE", W.winner, 500)
-ok("relog", hasLine("AB: 1, 0 Rank"), "late PVP_MATCH_COMPLETE after relog double-counted: " .. lines())
+ok("relog", hasLine("AB: 1-0, 0 Rank"), "late PVP_MATCH_COMPLETE after relog double-counted: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
 -- Minor 5: resetpos, and reset says it clears today's counts.
@@ -590,7 +598,7 @@ ok("pos", tracker().userPlaced == false, "frame left user-placed after drag (lay
 visit("wsg", true, 150)
 slash("resetpos")
 ok("resetpos", DB.bgTracker.pos == nil and tracker().point and tracker().point[1] == "RIGHT", "resetpos did not restore the default spot")
-ok("resetpos", hasLine("WSG: 1, 150 Rank"), "resetpos cleared counts: " .. lines())
+ok("resetpos", hasLine("WSG: 1-0, 150 Rank"), "resetpos cleared counts: " .. lines())
 printed = {}
 slash("help?")
 ok("resetpos", table.concat(printed, " "):find("reset clears today's counts", 1, true) ~= nil, "usage line does not say reset clears today's counts")
@@ -641,7 +649,7 @@ fire("PVP_MATCH_COMPLETE", W.winner, 500)
 inside("av")
 fire("PLAYER_ENTERING_WORLD")
 gain(150); fire("UPDATE_FACTION")
-ok("av_late", hasLine("DS: 1, 150 Rank") and not lines():find("AV"), "DS RP arriving in AV lost or AV counted: " .. lines())
+ok("av_late", hasLine("DS: 1-0, 150 Rank") and not lines():find("AV"), "DS RP arriving in AV lost or AV counted: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 -- R3 minor 1: RP arriving after leaving AV, within 15 minutes of leaving WSG, is not credited to WSG.
 fresh()
@@ -651,7 +659,7 @@ fire("PVP_MATCH_COMPLETE", W.winner, 500)
 inside("av"); fire("PLAYER_ENTERING_WORLD")
 outside(); fire("PLAYER_ENTERING_WORLD")
 gain(150); fire("UPDATE_FACTION")
-ok("av_late", hasLine("WSG: 1, 0 Rank"), "RP arriving after leaving AV credited to WSG: " .. lines())
+ok("av_late", hasLine("WSG: 1-0, 0 Rank"), "RP arriving after leaving AV credited to WSG: " .. lines())
 -- Delayed RP into another untracked BG (Battle for Gilneas) credit the previous AB.
 fresh()
 inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
@@ -660,7 +668,7 @@ fire("PVP_MATCH_COMPLETE", W.winner, 500)
 W.map, W.name, W.itype, W.isBG, W.ui = 3005, "Battle for Gilneas", "pvp", true, 0
 fire("PLAYER_ENTERING_WORLD")
 gain(150); fire("UPDATE_FACTION")
-ok("av_late", hasLine("AB: 1, 150 Rank") and not lines():find("Gilneas"), "AB RP arriving in another BG lost: " .. lines())
+ok("av_late", hasLine("AB: 1-0, 150 Rank") and not lines():find("Gilneas"), "AB RP arriving in another BG lost: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
 -- Minor 2: missing Rank Point API says so once.
@@ -679,14 +687,14 @@ outside()
 -- Nit 3: idle rollover at the daily reset without any event.
 fresh()
 visit("wsg", true, 150)
-ok("day", hasLine("WSG: 1, 150 Rank"), "pre-reset: " .. lines())
+ok("day", hasLine("WSG: 1-0, 150 Rank"), "pre-reset: " .. lines())
 W.deferTimers = true
 boot()
 advance(W.resetIn + 1)
 W.resetIn = 80000
 advance(10)
 W.deferTimers = false
-ok("day", hasLine("WSG: 0, 0 Rank"), "idle daily reset did not clear rows: " .. lines())
+ok("day", hasLine("WSG: 0-0, 0 Rank"), "idle daily reset did not clear rows: " .. lines())
 
 
 -- ================================================================ round 2 review fixes (Claude, PR #6 R2)
@@ -707,14 +715,14 @@ advance(300)
 slash("on")
 advance(5 * 3600)
 gain(400); fire("UPDATE_FACTION"); settle()
-ok("off_inside", hasLine("AB: 0, 0 Rank") and hasLine("Total: 0, 0 Rank"), "points earned long after turning off inside a BG credited: " .. lines())
+ok("off_inside", hasLine("AB: 0-0, 0 Rank") and hasLine("Total: 0-0, 0 Rank"), "points earned long after turning off inside a BG credited: " .. lines())
 ok("off_inside", me().lastBG == nil and me().leftAt == nil, "turning off left lastBG/leftAt behind")
 -- backstop: a saved lastBG without leftAt (for example from an older save) is never credited outside
 fresh()
 visit("wsg", true, 0, true)
 me().lastBG, me().lastBGLabel, me().leftAt = "wsg", "WSG", nil
 gain(100); fire("UPDATE_FACTION"); settle()
-ok("off_inside", hasLine("WSG: 1, 0 Rank"), "lastBG without leftAt credited outside: " .. lines())
+ok("off_inside", hasLine("WSG: 1-0, 0 Rank"), "lastBG without leftAt credited outside: " .. lines())
 
 -- R2 must-fix 2 / scenario J: GUID not readable at ADDON_LOADED on a fresh login.
 for k in pairs(DB) do DB[k] = nil end
@@ -733,7 +741,7 @@ fire("PLAYER_LOGIN")
 W.guid = "Player-1-MAIN"
 fire("PLAYER_ENTERING_WORLD")
 ok("charkey", charKeys() == "Player-1-MAIN", "stray name-realm record created: " .. charKeys())
-ok("charkey", hasLine("WSG: 1, 150 Rank"), "main rows missing after late GUID: " .. lines())
+ok("charkey", hasLine("WSG: 1-0, 150 Rank"), "main rows missing after late GUID: " .. lines())
 -- the deferred login read still applies the stale-baseline check: logged out inside WSG,
 -- login outside 4 hours later with 1000 earned elsewhere
 fresh()
@@ -748,16 +756,16 @@ fire("PLAYER_LOGIN")
 W.guid = "Player-1-MAIN"
 fire("PLAYER_ENTERING_WORLD")
 ok("charkey", charKeys() == "Player-1-MAIN", "stray record after late GUID login: " .. charKeys())
-ok("charkey", hasLine("WSG: 1, 0 Rank"), "stale baseline credited on late-GUID login: " .. lines())
+ok("charkey", hasLine("WSG: 1-0, 0 Rank"), "stale baseline credited on late-GUID login: " .. lines())
 -- a name-realm record saved by an older build is folded into the GUID record
 fresh()
 DB.bgTracker.chars["Gabriel-Arch"] = { day = DB.bgTracker.chars["Player-1-MAIN"] and DB.bgTracker.chars["Player-1-MAIN"].day, rows = { ab = { wins = 2, rp = 70 } } }
 boot()
-ok("charkey", charKeys() == "Player-1-MAIN" and hasLine("AB: 2, 70 Rank"), "name-realm record not folded in: " .. charKeys() .. " " .. lines())
+ok("charkey", charKeys() == "Player-1-MAIN" and hasLine("AB: 2-0, 70 Rank"), "name-realm record not folded in: " .. charKeys() .. " " .. lines())
 -- a later session where the GUID is late again still finds the GUID record (remembered id)
 W.guid = nil
 boot()
-ok("charkey", charKeys() == "Player-1-MAIN" and hasLine("AB: 2, 70 Rank"), "remembered GUID not reused: " .. charKeys() .. " " .. lines())
+ok("charkey", charKeys() == "Player-1-MAIN" and hasLine("AB: 2-0, 70 Rank"), "remembered GUID not reused: " .. charKeys() .. " " .. lines())
 W.guid = "Player-1-MAIN"
 
 -- R2 minor 1 / scenario E: Gilneas entered 10 minutes after a WSG gives 200 at its end.
@@ -771,7 +779,7 @@ advance(150) -- short match, ends within 15 minutes of the WSG but more than 2 m
 W.complete = true; W.winner = W.myFaction
 fire("PVP_MATCH_COMPLETE", W.winner, 150)
 gain(200); fire("UPDATE_FACTION"); settle()
-ok("other_cutoff", hasLine("WSG: 1, 150 Rank"), "Gilneas RP credited to WSG: " .. lines())
+ok("other_cutoff", hasLine("WSG: 1-0, 150 Rank"), "Gilneas RP credited to WSG: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 -- Gilneas ends within 2 minutes of entering: its own reward still must not go to WSG.
 fresh()
@@ -784,7 +792,7 @@ advance(60)
 W.complete = true; W.winner = W.myFaction
 fire("PVP_MATCH_COMPLETE", W.winner, 60)
 gain(200); fire("UPDATE_FACTION"); settle()
-ok("other_cutoff", hasLine("WSG: 1, 150 Rank"), "Gilneas RP after its match end credited to WSG: " .. lines())
+ok("other_cutoff", hasLine("WSG: 1-0, 150 Rank"), "Gilneas RP after its match end credited to WSG: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 -- delayed WSG RP arriving in Gilneas within 2 minutes of entering, before Gilneas ends: credited
 fresh()
@@ -794,7 +802,7 @@ W.complete = false
 fire("PLAYER_ENTERING_WORLD")
 advance(60)
 gain(150); fire("UPDATE_FACTION"); settle()
-ok("other_cutoff", hasLine("WSG: 1, 150 Rank"), "delayed WSG RP in Gilneas within 2 minutes lost: " .. lines())
+ok("other_cutoff", hasLine("WSG: 1-0, 150 Rank"), "delayed WSG RP in Gilneas within 2 minutes lost: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 -- more than 2 minutes inside AV before AV ends: no longer credited to the previous DS
 fresh()
@@ -802,7 +810,7 @@ visit("ds", true, 0)
 inside("av"); fire("PLAYER_ENTERING_WORLD")
 advance(150)
 gain(150); fire("UPDATE_FACTION"); settle()
-ok("other_cutoff", hasLine("DS: 1, 0 Rank"), "RP more than 2 minutes into AV credited to DS: " .. lines())
+ok("other_cutoff", hasLine("DS: 1-0, 0 Rank"), "RP more than 2 minutes into AV credited to DS: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
 -- R2 minor 2: the jump cap can be changed in the saved settings.
@@ -812,7 +820,7 @@ inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 W.deferTimers = true
 gain(150); fire("UPDATE_FACTION"); advance(5)
 W.deferTimers = false
-ok("jumpcap", hasLine("AB: 0, 0 Rank"), "custom rpJumpCap not used: " .. lines())
+ok("jumpcap", hasLine("AB: 0-0, 0 Rank"), "custom rpJumpCap not used: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
 -- R2 minor 3: one brief low read is held; the next true read is credited normally.
@@ -825,7 +833,7 @@ fire("UPDATE_FACTION"); advance(1)
 W.earned = keepEarned + 150
 fire("UPDATE_FACTION"); advance(5)
 W.deferTimers = false
-ok("lowread", hasLine("DS: 0, 150 Rank"), "brief low read lost the real gain: " .. lines())
+ok("lowread", hasLine("DS: 0-0, 150 Rank"), "brief low read lost the real gain: " .. lines())
 -- a real drop (still lower on the next read) rebases, remembering the higher total (R3 minor 2)
 fresh()
 inside("ds"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
@@ -837,10 +845,10 @@ ok("lowread", me().dropHeld == nil or me().dropHeld == false, "real drop still h
 W.earned = W.earned + 40
 fire("UPDATE_FACTION"); advance(5)
 W.deferTimers = false
-ok("lowread", hasLine("DS: 0, 0 Rank"), "gain below the total from before the drop was credited: " .. lines())
+ok("lowread", hasLine("DS: 0-0, 0 Rank"), "gain below the total from before the drop was credited: " .. lines())
 W.earned = W.earned + 30 -- back to 10 above the total from before the drop
 fire("UPDATE_FACTION"); advance(5)
-ok("lowread", hasLine("DS: 0, 10 Rank") and me().dropFrom == nil, "gain above the total from before the drop not credited in part: " .. lines())
+ok("lowread", hasLine("DS: 0-0, 10 Rank") and me().dropFrom == nil, "gain above the total from before the drop not credited in part: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
 -- R2 nit 1: no idle daily-reset timer while the tracker is off.
@@ -875,7 +883,7 @@ W.complete = true; W.winner = W.myFaction
 fire("PVP_MATCH_COMPLETE", W.winner, 150)
 outside(); fire("PLAYER_ENTERING_WORLD") -- Gilneas reward paid with the zone-out
 gain(200); fire("UPDATE_FACTION"); settle()
-ok("r3_other_leave", hasLine("WSG: 1, 150 Rank"), "Gilneas RP paid on leaving Gilneas credited to WSG: " .. lines())
+ok("r3_other_leave", hasLine("WSG: 1-0, 150 Rank"), "Gilneas RP paid on leaving Gilneas credited to WSG: " .. lines())
 -- same, reward arriving with an UPDATE_FACTION just after leaving Gilneas
 fresh()
 visit("wsg", true, 150)
@@ -887,7 +895,7 @@ advance(150)
 outside(); fire("PLAYER_ENTERING_WORLD")
 advance(5)
 gain(200); fire("UPDATE_FACTION"); settle()
-ok("r3_other_leave", hasLine("WSG: 1, 150 Rank"), "Gilneas RP just after leaving Gilneas credited to WSG: " .. lines())
+ok("r3_other_leave", hasLine("WSG: 1-0, 150 Rank"), "Gilneas RP just after leaving Gilneas credited to WSG: " .. lines())
 -- leaving AV: same rule
 fresh()
 visit("wsg", true, 150)
@@ -895,7 +903,7 @@ inside("av"); fire("PLAYER_ENTERING_WORLD")
 advance(150)
 outside(); fire("PLAYER_ENTERING_WORLD")
 gain(200); fire("UPDATE_FACTION"); settle()
-ok("r3_other_leave", hasLine("WSG: 1, 150 Rank"), "RP after leaving AV credited to WSG: " .. lines())
+ok("r3_other_leave", hasLine("WSG: 1-0, 150 Rank"), "RP after leaving AV credited to WSG: " .. lines())
 -- Gilneas left straight into the next AB: the Gilneas reward does not land on the old WSG
 fresh()
 visit("wsg", true, 150)
@@ -905,14 +913,14 @@ W.complete = false
 fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 advance(150)
 inside("ab"); gain(200); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
-ok("r3_other_leave", hasLine("WSG: 1, 150 Rank"), "Gilneas RP on entering AB credited to WSG: " .. lines())
+ok("r3_other_leave", hasLine("WSG: 1-0, 150 Rank"), "Gilneas RP on entering AB credited to WSG: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 -- late WSG RP after leaving WSG to the outside (no untracked BG) still credit WSG
 fresh()
 visit("wsg", true, 0)
 advance(30)
 gain(150); fire("UPDATE_FACTION"); settle()
-ok("r3_other_leave", hasLine("WSG: 1, 150 Rank"), "late WSG RP outside lost: " .. lines())
+ok("r3_other_leave", hasLine("WSG: 1-0, 150 Rank"), "late WSG RP outside lost: " .. lines())
 
 -- R3 minor 2: DS inside, a read 500 below for 3 seconds, then the true +150 -> DS 0, 150.
 fresh()
@@ -926,7 +934,7 @@ advance(2)                        -- low for 3 seconds in all
 W.earned = r3Earned + 150
 fire("UPDATE_FACTION"); advance(5)
 W.deferTimers = false
-ok("r3_lowread", hasLine("DS: 0, 150 Rank"), "low read lasting 3 seconds overcounted on return: " .. lines())
+ok("r3_lowread", hasLine("DS: 0-0, 150 Rank"), "low read lasting 3 seconds overcounted on return: " .. lines())
 -- same with a reload while the read is low
 fresh()
 inside("ds"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
@@ -939,7 +947,7 @@ advance(2)
 W.earned = r3Earned + 150
 fire("UPDATE_FACTION"); advance(5)
 W.deferTimers = false
-ok("r3_lowread", hasLine("DS: 0, 150 Rank"), "low read across a reload overcounted on return: " .. lines())
+ok("r3_lowread", hasLine("DS: 0-0, 150 Rank"), "low read across a reload overcounted on return: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 
 -- R3 note 3: /pnotes bgtracker cap
@@ -956,7 +964,7 @@ inside("ab"); fire("PLAYER_ENTERING_WORLD"); fire("PLAYER_JOINED_PVP_MATCH")
 W.deferTimers = true
 gain(400); fire("UPDATE_FACTION"); advance(5)
 W.deferTimers = false
-ok("cap_slash", hasLine("AB: 0, 0 Rank"), "cap set by slash not used: " .. lines())
+ok("cap_slash", hasLine("AB: 0-0, 0 Rank"), "cap set by slash not used: " .. lines())
 outside(); fire("PLAYER_ENTERING_WORLD")
 for _, bad in ipairs({ "abc", "0", "-5", "12.5", "1e999", "5x" }) do
   printed = {}
@@ -972,6 +980,181 @@ ok("cap_slash", DB.bgTracker.rpJumpCap == nil, "cap default did not restore the 
 printed = {}
 slash("cap")
 ok("cap_slash", printed[#printed]:find("1500 (default)", 1, true) ~= nil, "cap after reset did not print the default: " .. tostring(printed[#printed]))
+
+
+-- ---------------------------------------------------------------- 0.19.0: daily W-L record
+local function visitDraw(k, winner, rpGain)
+  inside(k)
+  fire("PLAYER_ENTERING_WORLD")
+  fire("PLAYER_JOINED_PVP_MATCH")
+  W.complete = true
+  W.winner = winner
+  fire("PVP_MATCH_COMPLETE", W.winner, 600)
+  if rpGain and rpGain > 0 then W.earned = W.earned + rpGain; fire("UPDATE_FACTION") end
+  outside(); fire("PLAYER_ENTERING_WORLD")
+end
+
+fresh()
+visit("wsg", true, 100)
+visit("wsg", true, 100)
+visit("ab", false, 30)
+visit("ab", true, 100)
+visit("ds", false, 30)
+ok("wl", hasLine("WSG: 2-0, 200 Rank") and hasLine("AB: 1-1, 130 Rank") and hasLine("DS: 0-1, 30 Rank") and hasLine("Total: 3-2, 360 Rank"),
+  "W-L rows wrong: " .. lines())
+-- Horde player: myFaction 1, winner 0 is a loss, winner 1 a win
+W.myFaction = 1
+visit("ds", false, 0)
+ok("wl", hasLine("DS: 0-2, 30 Rank"), "Horde loss not counted: " .. lines())
+visit("ds", true, 0)
+ok("wl", hasLine("DS: 1-2, 30 Rank"), "Horde win not counted: " .. lines())
+W.myFaction = 0
+-- draws: winner 255, and a winner that is neither side
+visitDraw("wsg", 255, 10)
+ok("draw", hasLine("WSG: 2-0, 210 Rank"), "draw (255) counted as win or loss: " .. lines())
+visitDraw("ab", 2, 0)
+ok("draw", hasLine("AB: 1-1, 130 Rank"), "winner 2 counted as win or loss: " .. lines())
+-- AV loss never counted
+visit("av", false, 0)
+ok("wl_av", not lines():find("AV") and hasLine("Total: 4-3, 370 Rank"), "AV loss counted: " .. lines())
+-- reload keeps losses
+boot()
+ok("wl_reload", hasLine("DS: 1-2, 30 Rank") and hasLine("Total: 4-3, 370 Rank"), "reload lost losses: " .. lines())
+-- slash reset clears wins, losses and Rank
+slash("reset")
+ok("wl_reset", hasLine("WSG: 0-0, 0 Rank") and hasLine("AB: 0-0, 0 Rank") and hasLine("DS: 0-0, 0 Rank") and hasLine("Total: 0-0, 0 Rank"), "reset did not clear W-L: " .. lines())
+
+-- legacy 0.18.0 SavedVariables: rows without losses
+fresh()
+DB.bgTracker = { ver = 1, shown = true, chars = { ["Player-1-MAIN"] = { rows = { wsg = { wins = 3, rp = 450 }, ab = { wins = 1, rp = 35 } } } } }
+boot()
+local lr = DB.bgTracker.chars["Player-1-MAIN"].rows
+ok("legacy", lr.wsg and lr.wsg.losses == 0 and lr.ab and lr.ab.losses == 0, "legacy rows did not get losses = 0")
+ok("legacy", hasLine("WSG: 3-0, 450 Rank") and hasLine("AB: 1-0, 35 Rank") and hasLine("Total: 4-0, 485 Rank"), "legacy rows display wrong: " .. lines())
+visit("ab", false, 20)
+ok("legacy", hasLine("AB: 1-1, 55 Rank") and hasLine("Total: 4-1, 505 Rank"), "loss after legacy load wrong: " .. lines())
+
+-- daily reset clears losses too
+visit("wsg", false, 0)
+ok("wl_day", hasLine("WSG: 3-1, 450 Rank"), "WSG loss not counted: " .. lines())
+W.serverNow = W.serverNow + W.resetIn + 10
+W.resetIn = 80000
+boot()
+ok("wl_day", hasLine("WSG: 0-0, 0 Rank") and hasLine("AB: 0-0, 0 Rank") and hasLine("Total: 0-0, 0 Rank"), "daily reset did not clear losses: " .. lines())
+
+-- thousands separator
+ok("comma", ns.BGTrackerLogic.Comma(999) == "999" and ns.BGTrackerLogic.Comma(1000) == "1,000" and ns.BGTrackerLogic.Comma(1520) == "1,520"
+  and ns.BGTrackerLogic.Comma(1234567) == "1,234,567", "comma formatting wrong")
+fresh()
+for i = 1, 7 do visit("wsg", true, 0) end
+me().rows.wsg.rp = 740
+me().rows.ab = { wins = 5, losses = 2, rp = 640 }
+me().rows.ds = { wins = 1, losses = 1, rp = 140 }
+ns.BGTracker_Refresh()
+ok("mockup", hasLine("WSG: 7-0, 740 Rank") and hasLine("AB: 5-2, 640 Rank") and hasLine("DS: 1-1, 140 Rank") and hasLine("Total: 13-3, 1,520 Rank"),
+  "approved mockup rows not reproduced: " .. lines())
+
+-- ---------------------------------------------------------------- 0.19.0: Call to Arms
+local BGL = ns.BGTrackerLogic
+local function rm(y, m, d, h, mi) return BGL.RealmMinutes({ year = y, month = m, monthDay = d, hour = h, minute = mi }) end
+ok("cta_fallback", BGL.FallbackCtA(rm(2026, 12, 19, 19, 48)) == "ab", "Dec 19 fallback not AB")
+ok("cta_fallback", BGL.FallbackCtA(rm(2026, 12, 15, 8, 0)) == "ab" and BGL.FallbackCtA(rm(2026, 12, 15, 7, 59)) == "ds", "Dec 15 08:00 boundary wrong")
+ok("cta_fallback", BGL.FallbackCtA(rm(2026, 12, 22, 7, 59)) == "ab" and BGL.FallbackCtA(rm(2026, 12, 22, 8, 0)) == "wsg", "Dec 22 08:00 boundary wrong")
+ok("cta_fallback", BGL.FallbackCtA(rm(2026, 12, 29, 7, 59)) == "wsg" and BGL.FallbackCtA(rm(2026, 12, 29, 8, 0)) == "ds", "Dec 29 08:00 boundary wrong")
+ok("cta_fallback", BGL.FallbackCtA(rm(2027, 1, 5, 8, 0)) == "ab" and BGL.FallbackCtA(rm(2026, 4, 21, 8, 0)) == "ds" and BGL.FallbackCtA(rm(2026, 4, 20, 8, 0)) == nil, "cycle wrap or pre-anchor wrong")
+ok("cta_title", BGL.CtAKeyFromTitle("Call to Arms: Warsong Gulch") == "wsg" and BGL.CtAKeyFromTitle("CALL TO ARMS: ARATHI BASIN") == "ab"
+  and BGL.CtAKeyFromTitle("Call to Arms: Darkspear Islands") == "ds" and BGL.CtAKeyFromTitle("Call to Arms: Alterac Valley") == nil
+  and BGL.CtAKeyFromTitle("Arathi Basin") == nil, "title matching wrong")
+
+-- calendar model
+local CAL = { now = { year = 2026, month = 12, monthDay = 22, hour = 7, minute = 30, weekday = 3 }, events = {}, opened = 0, view = nil, dayArgs = {} }
+_G.C_DateAndTime.GetCurrentCalendarTime = function() return CAL.now end
+_G.C_Calendar = {
+  OpenCalendar = function() CAL.opened = CAL.opened + 1 end,
+  GetMonthInfo = function() local v = CAL.view or CAL.now; return { month = v.month, year = v.year, numDays = 31, firstWeekday = 1 } end,
+  GetNumDayEvents = function(off, day) CAL.dayArgs[#CAL.dayArgs + 1] = { off, day }; return #(CAL.events[day] or {}) end,
+  GetDayEvent = function(off, day, i) return (CAL.events[day] or {})[i] end,
+}
+local function ct(y, m, d, h, mi) return { year = y, month = m, monthDay = d, hour = h, minute = mi } end
+local function ev(title, seq, st, en) return { title = title, sequenceType = seq, startTime = st, endTime = en, calendarType = "HOLIDAY", isCustomTitle = true } end
+local function rowStyle(label)
+  for _, s in ipairs(tracker().strings) do
+    if s.shown and type(s.text) == "string" and s.text:sub(1, #label + 1) == label .. ":" then return s end
+  end
+end
+local function isGreen(s) return s and s.textColor and math.abs(s.textColor[1] - 0.18) < 1e-6 and s.textColor[2] == 1.0 and math.abs(s.textColor[3] - 0.36) < 1e-6 and s.fontFlags == "OUTLINE" end
+local function isWhite(s) return s and s.textColor and s.textColor[1] == 1 and s.textColor[2] == 1 and s.textColor[3] == 1 and s.fontObj == "GameFontHighlight" end
+
+-- Tuesday Dec 22 07:30 realm: AB ends 08:00, WSG starts 08:00 -> AB still active
+CAL.events = { [22] = {
+  ev("Call to Arms: Arathi Basin", "END", ct(2026, 12, 15, 8, 0), ct(2026, 12, 22, 8, 0)),
+  ev("Call to Arms: Warsong Gulch", "START", ct(2026, 12, 22, 8, 0), ct(2026, 12, 29, 8, 0)),
+  ev("Feast of Winter Veil", "ONGOING", ct(2026, 12, 16, 0, 0), ct(2027, 1, 2, 6, 0)),
+} }
+fresh()
+ok("cta_cal", CAL.opened >= 1, "OpenCalendar not requested")
+ok("cta_cal", isGreen(rowStyle("AB")) and isWhite(rowStyle("WSG")) and isWhite(rowStyle("DS")), "Tue 07:30: ending AB not bold green / others not white: " .. tostring(rowStyle("AB") and rowStyle("AB").fontFlags))
+ok("cta_cal", not lines():find("CtA"), "a (CtA) tag was added: " .. lines())
+-- at 08:00 WSG takes over, AB returns to white
+CAL.now = ct(2026, 12, 22, 8, 0)
+fire("CALENDAR_UPDATE_EVENT_LIST")
+ok("cta_cal", isGreen(rowStyle("WSG")) and isWhite(rowStyle("AB")) and isWhite(rowStyle("DS")), "Tue 08:00: WSG not bold green or AB not back to white")
+-- Tuesday 09:00 with only the ending AB entry listed: AB ended at 08:00, so the fallback decides (WSG)
+CAL.now = ct(2026, 12, 22, 9, 0)
+CAL.events = { [22] = { ev("Call to Arms: Arathi Basin", "END", ct(2026, 12, 15, 8, 0), ct(2026, 12, 22, 8, 0)) } }
+ns.BGTracker_Refresh()
+ok("cta_cal", isGreen(rowStyle("WSG")) and isWhite(rowStyle("AB")), "Tue 09:00: ended AB still highlighted")
+-- a day in the middle: ONGOING
+CAL.now = ct(2026, 12, 19, 19, 48)
+CAL.events = { [19] = { ev("Call to Arms: Arathi Basin", "ONGOING", ct(2026, 12, 15, 8, 0), ct(2026, 12, 22, 8, 0)) } }
+ns.BGTracker_Refresh()
+ok("cta_cal", isGreen(rowStyle("AB")) and isWhite(rowStyle("WSG")) and isWhite(rowStyle("DS")), "Dec 19 ongoing AB not bold green")
+-- the calendar wins over the fallback schedule: calendar says DS on Dec 19
+CAL.events = { [19] = { ev("Call to Arms: Darkspear Islands", "ONGOING", ct(2026, 12, 15, 8, 0), ct(2026, 12, 22, 8, 0)) } }
+ns.BGTracker_Refresh()
+ok("cta_cal", isGreen(rowStyle("DS")) and isWhite(rowStyle("AB")), "calendar result not preferred over the schedule")
+-- secret title is ignored -> fallback (AB on Dec 19)
+CAL.events = { [19] = { { title = secretStr("Call to Arms: Darkspear Islands"), sequenceType = "ONGOING", startTime = ct(2026, 12, 15, 8, 0), endTime = ct(2026, 12, 22, 8, 0), isCustomTitle = true } } }
+ns.BGTracker_Refresh()
+ok("cta_secret", isGreen(rowStyle("AB")) and isWhite(rowStyle("DS")), "secret calendar title used, or fallback not AB")
+-- player moved the calendar to another month: offset computed, today's day read
+CAL.events = { [19] = { ev("Call to Arms: Warsong Gulch", "ONGOING", ct(2026, 12, 15, 8, 0), ct(2026, 12, 22, 8, 0)) } }
+CAL.view = { month = 11, year = 2026 }
+CAL.dayArgs = {}
+ns.BGTracker_Refresh()
+local lastArgs = CAL.dayArgs[#CAL.dayArgs]
+ok("cta_offset", lastArgs and lastArgs[1] == 1 and lastArgs[2] == 19, "month offset not corrected: " .. tostring(lastArgs and lastArgs[1]) .. "/" .. tostring(lastArgs and lastArgs[2]))
+ok("cta_offset", isGreen(rowStyle("WSG")), "offset month read did not find the calendar event")
+CAL.view = nil
+-- no Call to Arms event from the calendar -> fallback schedule
+CAL.events = { [19] = { ev("Feast of Winter Veil", "ONGOING", ct(2026, 12, 16, 0, 0), ct(2027, 1, 2, 6, 0)) } }
+ns.BGTracker_Refresh()
+ok("cta_fallback_ui", isGreen(rowStyle("AB")) and isWhite(rowStyle("WSG")), "fallback not used when calendar has no Call to Arms event")
+CAL.now = ct(2026, 12, 23, 12, 0)
+CAL.events = {}
+ns.BGTracker_Refresh()
+ok("cta_fallback_ui", isGreen(rowStyle("WSG")) and isWhite(rowStyle("AB")), "fallback Dec 23 not WSG")
+CAL.now = ct(2026, 12, 30, 12, 0)
+ns.BGTracker_Refresh()
+ok("cta_fallback_ui", isGreen(rowStyle("DS")) and isWhite(rowStyle("WSG")), "fallback Dec 30 not DS")
+-- no calendar API at all -> fallback
+local savedCal = _G.C_Calendar
+_G.C_Calendar = nil
+CAL.now = ct(2026, 12, 19, 19, 48)
+ns.BGTracker_Refresh()
+ok("cta_fallback_ui", isGreen(rowStyle("AB")), "no C_Calendar: fallback not AB on Dec 19")
+_G.C_Calendar = savedCal
+-- Total row never turns green
+ok("cta_total", not isGreen(rowStyle("Total")), "Total row highlighted")
+-- off: CALENDAR_UPDATE_EVENT_LIST not registered (lesson 82)
+slash("off")
+local calReg = false
+for _, f in ipairs(frames) do if f.events["CALENDAR_UPDATE_EVENT_LIST"] then calReg = true end end
+ok("cta_off", not calReg, "calendar event still registered while the tracker is off")
+slash("on")
+calReg = false
+for _, f in ipairs(frames) do if f.events["CALENDAR_UPDATE_EVENT_LIST"] then calReg = true end end
+ok("cta_off", calReg, "calendar event not registered while the tracker is on")
 
 print(string.format("bg_tracker_sim: %d passed, %d failed", passes, fails))
 os.exit(fails == 0 and 0 or 1)

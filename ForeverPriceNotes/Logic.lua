@@ -3,7 +3,7 @@
 
 local _, ns = ...
 
-ns.VERSION = "0.18.0"
+ns.VERSION = "0.19.0"
 
 -- True when a protected LoadAddOn must not run.
 -- A missing InCombatLockdown (unit tests, or a client without that API) is

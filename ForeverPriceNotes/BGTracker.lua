@@ -28,6 +28,7 @@ local S = {
   rpLogged = nil,     -- last logged rpTotal for UPDATE_FACTION outside a BG
   resetToken = 0,     -- idle daily-reset timer generation
   calOpened = false,  -- C_Calendar.OpenCalendar() requested once this session
+  calPewRetry = false, -- OpenCalendar asked again on the first PLAYER_ENTERING_WORLD
   calLoads = 0,       -- calendar data requests made (re-requested on a calendar date change)
   calDate = nil,      -- last realm date read ("y-m-d")
   calKey = nil,       -- active Call to Arms BG from the calendar, nil = use the fallback
@@ -201,9 +202,11 @@ end
 -- Primary source: the client's own calendar (C_Calendar), read only. C_Calendar.OpenCalendar()
 -- asks the server for calendar data; it is the call Blizzard's CalendarFrame_OnShow and the
 -- guild news frame make, and it does not show CalendarFrame (ToggleCalendar does that).
--- The calendar's viewed month can be moved by the player, so today's month offset is
--- computed from C_Calendar.GetMonthInfo(0) and today's realm date; the viewed month is
--- never changed by this addon (no SetMonth / SetAbsMonth).
+-- GetNumDayEvents / GetDayEvent offsets are relative to the selected calendar month
+-- (C_Calendar.GetMonthInfo(0)), not to today. Before the calendar UI is opened that
+-- selected month is C_Calendar.GetMinDate (November 2004), so today's offset can be
+-- hundreds of months. The viewed month is never changed by this addon (no SetMonth /
+-- SetAbsMonth).
 -- Fallback: the fixed 21-day Forever schedule in BGTrackerLogic.lua, used only while the
 -- calendar has not returned any Call to Arms event of WSG, AB or DS.
 local function realmNow()
@@ -252,7 +255,8 @@ local function readCalendarCtA(now)
       if vm and vy then offset = (now.year - vy) * 12 + (now.month - vm) end
     end
   end
-  if math.abs(offset) > 1 then return nil, "viewed month far from today" end
+  -- A fresh session starts on November 2004, so |offset| is often > 1. Cap only absurd values.
+  if offset < -24 or offset > 400 then return nil, "calendar month offset out of range" end
   local n = B.CallPlain(C.GetNumDayEvents, offset, now.monthDay)
   n = tonumber(n)
   if not n or n <= 0 then return nil, "no events for today yet" end
@@ -918,6 +922,11 @@ local function onEvent(_, event, a1, a2)
   local changed = rolled
   if event == "PLAYER_ENTERING_WORLD" then
     enterWorld(c, "world")
+    -- OpenCalendar during the loading screen may not return; ask once more after the world is in.
+    if not S.calPewRetry then
+      S.calPewRetry = true
+      if S.calLoads < 8 then openCalendar(_G.C_Calendar or {}) end
+    end
     changed = true
   elseif event == "CALENDAR_UPDATE_EVENT_LIST" then
     changed = true

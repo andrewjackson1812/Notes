@@ -69,6 +69,7 @@ MUTANTS = [
     ("cta_rows_never_reset", [(U, '  else\n    fontObject(fs, "GameFontHighlight")\n    if fs.SetTextColor then fs:SetTextColor(1, 1, 1) end\n  end\nend', '  end\nend')]),
     ("cta_no_outline", [(U, 'if path and fs.SetFont then pcall(fs.SetFont, fs, path, size or 12, "OUTLINE") end', '')]),
     ("cta_month_offset_ignored", [(U, 'if vm and vy then offset = (now.year - vy) * 12 + (now.month - vm) end', 'if vm and vy then offset = 0 end')]),
+    ("cta_rejects_unopened_month", [(U, 'if offset < -24 or offset > 400 then return nil, "calendar month offset out of range" end', 'if math.abs(offset) > 1 then return nil, "viewed month far from today" end')]),
     ("cta_secret_title_used", [(U, '      local title = field(e, "title")', '      local okT, title = pcall(function() return e.title end)'),
                             (L, 'function B.CtAKeyFromTitle(title)\n  title = plainString(title)', 'function B.CtAKeyFromTitle(title)')]),
     ("cta_event_registered_when_off", [(U, '  if l and l.on then for _, e in ipairs(LOG_EVENTS) do want[e] = true end end', '  if l and l.on then for _, e in ipairs(LOG_EVENTS) do want[e] = true end end\n  want["CALENDAR_UPDATE_EVENT_LIST"] = true')]),

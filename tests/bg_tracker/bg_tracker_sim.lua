@@ -1069,11 +1069,38 @@ ok("cta_title", BGL.CtAKeyFromTitle("Call to Arms: Warsong Gulch") == "wsg" and 
 -- calendar model
 local CAL = { now = { year = 2026, month = 12, monthDay = 22, hour = 7, minute = 30, weekday = 3 }, events = {}, opened = 0, view = nil, dayArgs = {} }
 _G.C_DateAndTime.GetCurrentCalendarTime = function() return CAL.now end
+-- Before the calendar UI is opened, GetMonthInfo(0) is November 2004. Day-event offsets
+-- are relative to that selected month, matching Blizzard_Calendar.
+local function calSelected()
+  return CAL.view or { month = 11, year = 2004 }
+end
+local function calMonthAt(off)
+  local v = calSelected()
+  local m = v.month + (off or 0)
+  local y = v.year
+  while m > 12 do m = m - 12; y = y + 1 end
+  while m < 1 do m = m + 12; y = y - 1 end
+  return m, y
+end
+local function calIsToday(off, day)
+  local m, y = calMonthAt(off)
+  return y == CAL.now.year and m == CAL.now.month and day == CAL.now.monthDay
+end
 _G.C_Calendar = {
   OpenCalendar = function() CAL.opened = CAL.opened + 1 end,
-  GetMonthInfo = function() local v = CAL.view or CAL.now; return { month = v.month, year = v.year, numDays = 31, firstWeekday = 1 } end,
-  GetNumDayEvents = function(off, day) CAL.dayArgs[#CAL.dayArgs + 1] = { off, day }; return #(CAL.events[day] or {}) end,
-  GetDayEvent = function(off, day, i) return (CAL.events[day] or {})[i] end,
+  GetMonthInfo = function(off)
+    local m, y = calMonthAt(off or 0)
+    return { month = m, year = y, numDays = 31, firstWeekday = 1 }
+  end,
+  GetNumDayEvents = function(off, day)
+    CAL.dayArgs[#CAL.dayArgs + 1] = { off, day }
+    if not calIsToday(off, day) then return 0 end
+    return #(CAL.events[day] or {})
+  end,
+  GetDayEvent = function(off, day, i)
+    if not calIsToday(off, day) then return nil end
+    return (CAL.events[day] or {})[i]
+  end,
 }
 local function ct(y, m, d, h, mi) return { year = y, month = m, monthDay = d, hour = h, minute = mi } end
 local function ev(title, seq, st, en) return { title = title, sequenceType = seq, startTime = st, endTime = en, calendarType = "HOLIDAY", isCustomTitle = true } end
@@ -1085,7 +1112,16 @@ end
 local function isGreen(s) return s and s.textColor and math.abs(s.textColor[1] - 0.18) < 1e-6 and s.textColor[2] == 1.0 and math.abs(s.textColor[3] - 0.36) < 1e-6 and s.fontFlags == "OUTLINE" end
 local function isWhite(s) return s and s.textColor and s.textColor[1] == 1 and s.textColor[2] == 1 and s.textColor[3] == 1 and s.fontObj == "GameFontHighlight" end
 
+-- Fresh session: calendar UI never opened, selected month is November 2004.
+-- Today's Call to Arms must still be read from C_Calendar, not only the fallback.
+CAL.now = ct(2026, 12, 19, 19, 48)
+CAL.view = nil
+CAL.events = { [19] = { ev("Call to Arms: Darkspear Islands", "ONGOING", ct(2026, 12, 15, 8, 0), ct(2026, 12, 22, 8, 0)) } }
+fresh()
+ok("cta_cal", CAL.opened >= 1, "OpenCalendar not requested on a fresh session")
+ok("cta_cal", isGreen(rowStyle("DS")) and isWhite(rowStyle("AB")), "fresh session used the fallback instead of the calendar (selected month November 2004)")
 -- Tuesday Dec 22 07:30 realm: AB ends 08:00, WSG starts 08:00 -> AB still active
+CAL.now = ct(2026, 12, 22, 7, 30)
 CAL.events = { [22] = {
   ev("Call to Arms: Arathi Basin", "END", ct(2026, 12, 15, 8, 0), ct(2026, 12, 22, 8, 0)),
   ev("Call to Arms: Warsong Gulch", "START", ct(2026, 12, 22, 8, 0), ct(2026, 12, 29, 8, 0)),
@@ -1124,6 +1160,14 @@ CAL.dayArgs = {}
 ns.BGTracker_Refresh()
 local lastArgs = CAL.dayArgs[#CAL.dayArgs]
 ok("cta_offset", lastArgs and lastArgs[1] == 1 and lastArgs[2] == 19, "month offset not corrected: " .. tostring(lastArgs and lastArgs[1]) .. "/" .. tostring(lastArgs and lastArgs[2]))
+ok("cta_offset", isGreen(rowStyle("WSG")), "offset month read did not find the calendar event")
+-- default selected month November 2004: offset from that month to December 2026
+CAL.view = nil
+CAL.dayArgs = {}
+ns.BGTracker_Refresh()
+lastArgs = CAL.dayArgs[#CAL.dayArgs]
+local expectOff = (2026 - 2004) * 12 + (12 - 11)
+ok("cta_offset", lastArgs and lastArgs[1] == expectOff and lastArgs[2] == 19, "November 2004 default month offset wrong: " .. tostring(lastArgs and lastArgs[1]) .. "/" .. tostring(lastArgs and lastArgs[2]))
 ok("cta_offset", isGreen(rowStyle("WSG")), "offset month read did not find the calendar event")
 CAL.view = nil
 -- no Call to Arms event from the calendar -> fallback schedule

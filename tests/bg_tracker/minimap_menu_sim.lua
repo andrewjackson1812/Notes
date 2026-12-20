@@ -182,6 +182,85 @@ ok("inside_click_keeps", menuShown(), "a mouse down inside the menu closed it")
 C.deliver("GLOBAL_MOUSE_DOWN", "LeftButton")
 ok("outside_closes", not menuShown(), "click outside did not close the menu")
 
+-- 6b. 0.19.1: MouseIsOver can be missing or false while the cursor is still on the
+-- menu. GLOBAL_MOUSE_DOWN must not hide the menu before LeftButtonUp OnClick.
+local function clearMenuOver()
+  over = {}
+  local m = menu()
+  if m then
+    m._over = false
+    m.GetRect = nil
+  end
+  for _, r in ipairs(rows()) do r._over = false end
+end
+local function setMenuRect()
+  local m = menu()
+  if not m then return end
+  -- Menu is placed at the open cursor (1500, 900) as TOPLEFT; height is 52.
+  m.GetRect = function() return 1500, 848, 176, 52 end
+end
+local function clickToggle(kind, setup)
+  if not menuShown() then rightClick() end
+  ok("right_opens", menuShown(), "menu did not open before " .. kind)
+  local wasOn = trackerShown()
+  local wantLabel = wasOn and "BG Tracker: On" or "BG Tracker: Off"
+  ok("bg_option", label("bgtracker") == wantLabel, kind .. ": unexpected label " .. tostring(label("bgtracker")))
+  clearMenuOver()
+  setup()
+  C.deliver("GLOBAL_MOUSE_DOWN", "LeftButton")
+  ok("inside_click_keeps", menuShown(), kind .. ": GLOBAL_MOUSE_DOWN closed the menu before OnClick")
+  ok("bg_option", pick("bgtracker"), kind .. ": BG Tracker row not found")
+  ok("toggle", trackerShown() ~= wasOn, kind .. ": OnClick did not toggle BG Tracker")
+  ok("toggle_chat", lastPrint():find(wasOn and "BG Tracker off." or "BG Tracker on.", 1, true) ~= nil,
+    kind .. ": toggle did not print the slash-path message: " .. lastPrint())
+  ok("closes_on_pick", not menuShown(), kind .. ": menu stayed open after picking an option")
+  clearMenuOver()
+  _G.MouseIsOver = function(f) return over[f] == true end
+  cursor = { 1500, 900 }
+end
+
+clickToggle("MouseIsOver nil, menu IsMouseOver", function()
+  _G.MouseIsOver = nil
+  if menu() then menu()._over = true end
+end)
+clickToggle("MouseIsOver false, menu IsMouseOver", function()
+  _G.MouseIsOver = function() return false end
+  if menu() then menu()._over = true end
+end)
+clickToggle("MouseIsOver nil, row IsMouseOver", function()
+  _G.MouseIsOver = nil
+  local r = rowById("bgtracker")
+  if r then r._over = true end
+end)
+clickToggle("MouseIsOver false, row IsMouseOver", function()
+  _G.MouseIsOver = function() return false end
+  local r = rowById("bgtracker")
+  if r then r._over = true end
+end)
+clickToggle("MouseIsOver nil, cursor in GetRect", function()
+  _G.MouseIsOver = nil
+  setMenuRect()
+  cursor = { 1510, 880 }
+end)
+clickToggle("MouseIsOver false, cursor in GetRect", function()
+  _G.MouseIsOver = function() return false end
+  setMenuRect()
+  cursor = { 1510, 880 }
+end)
+
+-- Outside still closes when MouseIsOver is missing and the cursor is not in the menu.
+if not menuShown() then rightClick() end
+ok("right_opens", menuShown(), "menu did not open before outside-click with MouseIsOver nil")
+clearMenuOver()
+setMenuRect()
+_G.MouseIsOver = nil
+cursor = { 10, 10 }
+C.deliver("GLOBAL_MOUSE_DOWN", "LeftButton")
+ok("outside_closes", not menuShown(), "click outside did not close the menu when MouseIsOver was nil")
+_G.MouseIsOver = function(f) return over[f] == true end
+cursor = { 1500, 900 }
+if menu() then menu().GetRect = nil end
+
 -- 7. Escape (UISpecialFrames hides the frame) closes it and stops listening.
 rightClick()
 if menu() then menu():Hide() end
@@ -265,6 +344,11 @@ local core = read(ADDON .. "/Core.lua")
 ok("no_taint", core:find("UIDropDownMenu", 1, true) == nil and src:find("UIDropDownMenu", 1, true) == nil, "UIDropDownMenu used")
 ok("wired", core:find("ns.MinimapMenu_Toggle(self)", 1, true) ~= nil, "Core.lua right-click does not open the menu")
 ok("same_toggle", menuSrc:find('ns.BGTracker_Slash("")', 1, true) ~= nil, "menu does not use the /pnotes bgtracker toggle path")
+ok("static", menuSrc:find("f.IsMouseOver", 1, true) ~= nil, "mmOver does not call f:IsMouseOver first")
+ok("static", menuSrc:find("mmOverMenu(f)", 1, true) ~= nil, "GLOBAL_MOUSE_DOWN does not use mmOverMenu")
+ok("static", menuSrc:find('row:RegisterForClicks("LeftButtonUp", "RightButtonUp")', 1, true) ~= nil
+  or menuSrc:find('RegisterForClicks, row, "LeftButtonUp", "RightButtonUp"', 1, true) ~= nil,
+  "menu rows no longer register LeftButtonUp / RightButtonUp")
 
 -- 13. The menu never took keyboard focus.
 local focused = false

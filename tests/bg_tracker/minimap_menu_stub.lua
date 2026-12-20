@@ -60,6 +60,7 @@ local function widget(name, typ, parent)
   function t:GetWidth() return self._w or 0 end
   function t:GetHeight() return self._h or 0 end
   function t:GetEffectiveScale(_) return 1 end
+  function t:IsMouseOver() return self._over == true end
   function t:SetFrameStrata(s) self._strata = s end
   function t:GetFrameStrata() return self._strata or "MEDIUM" end
   function t:SetFrameLevel(l) self._level = l end

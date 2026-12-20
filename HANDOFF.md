@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.19.0: handoff notes
+# Notes (ForeverPriceNotes) 0.19.1: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.19.0** (Interface 16001) on branch `cursor/notes-0190-bg-cta-wl-957e`, based on `main` at `6cda1f2` (0.18.0, pull request #6 merged). Previous version: 0.18.0.
-- In game: 0.19.0 is not installed or checked in game yet, and waits for Claude's review and Tim's OK. What is installed on Tim's Mac is not checked here.
-- Pull requests #5 (0.17.0) and #6 (0.18.0) are merged into `main` (checked with `git log` on 19 Dec 2026).
+- Version **0.19.1** (Interface 16001) on branch `cursor/minimap-menu-click-fix-2e8e`, based on `main` at `6ffee89` (0.19.0, pull request #7 merged). Previous version: 0.19.0.
+- In game: 0.19.1 is not installed or checked in game yet. Tim confirmed the 0.19.0 minimap menu bug in game on WoW Forever / 12.0.1: clicking "BG Tracker: On" closed the menu without toggling. What is installed on Tim's Mac is not checked here.
+- Pull requests #5 (0.17.0), #6 (0.18.0) and #7 (0.19.0) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,15 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.19.1
+
+Minimap right-click menu click fix. Branch `cursor/minimap-menu-click-fix-2e8e`, based on 0.19.0 (`6ffee89`). Tim confirmed in game that clicking "BG Tracker: On" closed the menu immediately without toggling BG Tracker or printing in chat. `mmDismiss` listens to `GLOBAL_MOUSE_DOWN` and called `mmClose()` when `mmOver(f)` was false. `mmOver` only used `_G.MouseIsOver(f)`, so a miss hid the menu before the row's `LeftButtonUp` `OnClick`.
+
+- `mmOver(f)` now checks `f:IsMouseOver()` first (`pcall` + `mmPlain`), then `_G.MouseIsOver(f)`.
+- New `mmOverMenu(f)` is true when the menu, any `mmRows` row, or the cursor inside `f:GetRect()` (after `GetCursorPosition()` / `f:GetEffectiveScale()`) is under the mouse. All reads use `pcall` and `mmPlain` / `IsSecret`.
+- `GLOBAL_MOUSE_DOWN` uses `mmOverMenu(f)`, so a press on the menu or a row does not dismiss it before `OnClick`. Rows still `RegisterForClicks("LeftButtonUp", "RightButtonUp")`. The right-click reopen guard is unchanged. `GLOBAL_MOUSE_DOWN` is still unregistered on hide.
+- Version 0.19.1 in the TOC and `Logic.lua` (`ns.VERSION`). Tests: `tests/bg_tracker/minimap_menu_sim.lua`.
 
 ## 0.19.0
 

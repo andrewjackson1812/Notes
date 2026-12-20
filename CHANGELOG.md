@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.19.1 (19 Dec 2026): minimap menu click fix
+
+- Clicking "BG Tracker: On" / "BG Tracker: Off" in the Notes minimap right-click menu now toggles BG Tracker. A mouse-down on the menu or a menu row no longer hides the menu before the row click. Outside clicks still close the menu.
+- Version 0.19.1 in the TOC and `Logic.lua` (`ns.VERSION`).
+
 ## 0.19.0 (19 Dec 2026): BG Tracker daily W-L record and Call to Arms highlight
 
 - **Daily W-L record.** Each BG Tracker row now shows today's wins and losses: `WSG: 7-0, 740 Rank`, `AB: 5-2, 640 Rank`, `DS: 1-1, 140 Rank`, and `Total: 13-3, 1,520 Rank` (Tim's approved mockup). Rank Points of 1,000 or more use a thousands comma, as in the mockup.

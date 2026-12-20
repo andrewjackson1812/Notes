@@ -1128,6 +1128,7 @@ end
 --   "Hide minimap button"                (the old right-click action, kept as a menu option)
 -- Closes on: picking an item, a second right-click on the button, a click outside (GLOBAL_MOUSE_DOWN,
 -- registered only while shown), Escape (listed in UISpecialFrames, appended), and when the button hides.
+-- 0.19.1: a press on the menu or a menu row must not hide the menu before LeftButtonUp OnClick.
 -- Never takes keyboard focus (no edit box) and calls no protected API.
 local MM_NAME = "ForeverPriceNotesMinimapMenu"
 local MM_W, MM_ROW_H, MM_PAD = 176, 20, 6
@@ -1150,9 +1151,51 @@ function ns.BGTracker_IsShown()
 end
 
 local function mmOver(f)
-  if not f or type(_G.MouseIsOver) ~= "function" then return false end
+  if not f then return false end
+  -- Prefer the frame's own IsMouseOver: on Forever / 12.0.1, MouseIsOver can be
+  -- missing or return false while the cursor is still over our menu row.
+  if type(f.IsMouseOver) == "function" then
+    local ok, v = pcall(f.IsMouseOver, f)
+    if ok and mmPlain(v) == true then return true end
+  end
+  if type(_G.MouseIsOver) ~= "function" then return false end
   local ok, v = pcall(_G.MouseIsOver, f)
   return ok and mmPlain(v) == true
+end
+
+-- Cursor inside f:GetRect() after dividing GetCursorPosition by f:GetEffectiveScale().
+-- Used when IsMouseOver / MouseIsOver miss a press on our own menu.
+local function mmCursorIn(f)
+  if not f then return false end
+  if type(_G.GetCursorPosition) ~= "function" then return false end
+  local okC, cx, cy = pcall(_G.GetCursorPosition)
+  if not okC then return false end
+  cx, cy = tonumber(mmPlain(cx)), tonumber(mmPlain(cy))
+  if not cx or not cy then return false end
+  if type(f.GetEffectiveScale) ~= "function" then return false end
+  local okS, scale = pcall(f.GetEffectiveScale, f)
+  scale = okS and tonumber(mmPlain(scale)) or nil
+  if not scale or scale <= 0 then return false end
+  cx, cy = cx / scale, cy / scale
+  if type(f.GetRect) ~= "function" then return false end
+  local okR, left, bottom, width, height = pcall(f.GetRect, f)
+  if not okR then return false end
+  left = tonumber(mmPlain(left))
+  bottom = tonumber(mmPlain(bottom))
+  width = tonumber(mmPlain(width))
+  height = tonumber(mmPlain(height))
+  if not (left and bottom and width and height) then return false end
+  return cx >= left and cx <= (left + width) and cy >= bottom and cy <= (bottom + height)
+end
+
+-- True when the press is on the menu frame, any menu row, or inside the menu rect.
+-- GLOBAL_MOUSE_DOWN must not hide the menu before the row's LeftButtonUp OnClick.
+local function mmOverMenu(f)
+  if mmOver(f) then return true end
+  for i = 1, #mmRows do
+    if mmOver(mmRows[i]) then return true end
+  end
+  return mmCursorIn(f)
 end
 
 local function mmNow()
@@ -1234,22 +1277,42 @@ local function mmPick(id)
   end
 end
 
--- Keep the menu on screen: move it left/up when it would run past the right/bottom edge.
+-- Keep the menu on screen: sit just below the minimap button, then clamp.
+-- Prefer owner:GetRect() so the menu does not cover the button and swallow a
+-- second right-click. Fall back to the cursor only when GetRect is nil or secret.
 local function mmPlace(owner)
   mm:ClearAllPoints()
   local cx, cy
-  if type(_G.GetCursorPosition) == "function" then
-    local ok, x, y = pcall(_G.GetCursorPosition)
-    if ok then cx, cy = tonumber(mmPlain(x)), tonumber(mmPlain(y)) end
-  end
   local scale = 1
   if _G.UIParent and _G.UIParent.GetEffectiveScale then
     local ok, s = pcall(_G.UIParent.GetEffectiveScale, _G.UIParent)
     s = ok and tonumber(mmPlain(s)) or nil
     if s and s > 0 then scale = s end
   end
+  if owner and type(owner.GetRect) == "function" then
+    local ok, left, bottom = pcall(owner.GetRect, owner)
+    if ok then
+      left, bottom = tonumber(mmPlain(left)), tonumber(mmPlain(bottom))
+      if left and bottom then
+        local ownerScale = scale
+        if type(owner.GetEffectiveScale) == "function" then
+          local okS, s = pcall(owner.GetEffectiveScale, owner)
+          s = okS and tonumber(mmPlain(s)) or nil
+          if s and s > 0 then ownerScale = s end
+        end
+        cx = left * ownerScale / scale
+        cy = bottom * ownerScale / scale
+      end
+    end
+  end
+  if not (cx and cy) then
+    if type(_G.GetCursorPosition) == "function" then
+      local ok, x, y = pcall(_G.GetCursorPosition)
+      if ok then cx, cy = tonumber(mmPlain(x)), tonumber(mmPlain(y)) end
+    end
+    if cx and cy then cx, cy = cx / scale, cy / scale end
+  end
   if cx and cy and _G.UIParent then
-    cx, cy = cx / scale, cy / scale
     local sw = _G.UIParent.GetWidth and tonumber(mmPlain(_G.UIParent:GetWidth())) or nil
     local sh = _G.UIParent.GetHeight and tonumber(mmPlain(_G.UIParent:GetHeight())) or nil
     local w, h = mm:GetWidth() or MM_W, mm:GetHeight() or 0
@@ -1310,7 +1373,7 @@ local function mmBuild(owner)
       return
     end
     if event ~= "GLOBAL_MOUSE_DOWN" or not f:IsShown() then return end
-    if mmOver(f) then return end
+    if mmOverMenu(f) then return end
     -- A right press on the minimap button itself: remember it, so the right-click that
     -- follows (OnClick on mouse up) closes the menu instead of opening it again.
     -- A left press must not leave that flag set, or the next right-click cannot open.

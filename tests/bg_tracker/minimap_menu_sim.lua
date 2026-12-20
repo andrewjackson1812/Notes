@@ -5,11 +5,14 @@
 -- Loads the whole addon from its TOC. Uses the shared check kit when present;
 -- otherwise a self-contained stub in this folder, so the check runs standalone.
 local function kitSim()
+  -- ipairs() stops at a nil first slot, so an unset WOW_ADDON_CHECKS_ROOT
+  -- would skip later roots. Walk the list by index instead.
   local roots = {
     os.getenv("WOW_ADDON_CHECKS_ROOT"),
     "/workspace/wow_addon_checks",
   }
-  for _, root in ipairs(roots) do
+  for i = 1, 2 do
+    local root = roots[i]
     if type(root) == "string" and root ~= "" then
       local p = root .. "/lua/sim_common.lua"
       local f = io.open(p, "r")
@@ -182,6 +185,131 @@ ok("inside_click_keeps", menuShown(), "a mouse down inside the menu closed it")
 C.deliver("GLOBAL_MOUSE_DOWN", "LeftButton")
 ok("outside_closes", not menuShown(), "click outside did not close the menu")
 
+-- 6b. 0.19.1: MouseIsOver can be missing or false while the cursor is still on the
+-- menu. GLOBAL_MOUSE_DOWN must not hide the menu before LeftButtonUp OnClick.
+-- Hover must update both harnesses: the fallback stub reads frame._over, and the
+-- shared kit's MouseIsOver / IsMouseOver read C.model.mouseOver.
+local function setFrameOver(f, on)
+  if not f then return end
+  on = on == true
+  f._over = on
+  if type(f.IsMouseOver) ~= "function" or f._fpnHoverPatched ~= true then
+    f.IsMouseOver = function(self) return self._over == true end
+    f._fpnHoverPatched = true
+  end
+  if type(C.model) == "table" then
+    if on then
+      C.model.mouseOver = f
+    elseif C.model.mouseOver == f then
+      C.model.mouseOver = nil
+    end
+  end
+end
+local function clearMenuOver()
+  over = {}
+  if type(C.model) == "table" then C.model.mouseOver = nil end
+  local m = menu()
+  if m then
+    setFrameOver(m, false)
+    m.GetRect = nil
+  end
+  for _, r in ipairs(rows()) do setFrameOver(r, false) end
+end
+local function setMenuRect()
+  local m = menu()
+  if not m then return end
+  -- Menu is placed at the open cursor (1500, 900) as TOPLEFT; height is 52.
+  m.GetRect = function() return 1500, 848, 176, 52 end
+end
+local function clickToggle(kind, setup)
+  if not menuShown() then rightClick() end
+  ok("right_opens", menuShown(), "menu did not open before " .. kind)
+  local wasOn = trackerShown()
+  local wantLabel = wasOn and "BG Tracker: On" or "BG Tracker: Off"
+  ok("bg_option", label("bgtracker") == wantLabel, kind .. ": unexpected label " .. tostring(label("bgtracker")))
+  clearMenuOver()
+  setup()
+  C.deliver("GLOBAL_MOUSE_DOWN", "LeftButton")
+  ok("inside_click_keeps", menuShown(), kind .. ": GLOBAL_MOUSE_DOWN closed the menu before OnClick")
+  ok("bg_option", pick("bgtracker"), kind .. ": BG Tracker row not found")
+  ok("toggle", trackerShown() ~= wasOn, kind .. ": OnClick did not toggle BG Tracker")
+  ok("toggle_chat", lastPrint():find(wasOn and "BG Tracker off." or "BG Tracker on.", 1, true) ~= nil,
+    kind .. ": toggle did not print the slash-path message: " .. lastPrint())
+  ok("closes_on_pick", not menuShown(), kind .. ": menu stayed open after picking an option")
+  clearMenuOver()
+  _G.MouseIsOver = function(f) return over[f] == true end
+  cursor = { 1500, 900 }
+end
+
+clickToggle("MouseIsOver nil, menu IsMouseOver", function()
+  _G.MouseIsOver = nil
+  setFrameOver(menu(), true)
+end)
+clickToggle("MouseIsOver false, menu IsMouseOver", function()
+  _G.MouseIsOver = function() return false end
+  setFrameOver(menu(), true)
+end)
+clickToggle("MouseIsOver nil, row IsMouseOver", function()
+  _G.MouseIsOver = nil
+  setFrameOver(rowById("bgtracker"), true)
+end)
+clickToggle("MouseIsOver false, row IsMouseOver", function()
+  _G.MouseIsOver = function() return false end
+  setFrameOver(rowById("bgtracker"), true)
+end)
+clickToggle("MouseIsOver nil, cursor in GetRect", function()
+  _G.MouseIsOver = nil
+  setMenuRect()
+  cursor = { 1510, 880 }
+end)
+clickToggle("MouseIsOver false, cursor in GetRect", function()
+  _G.MouseIsOver = function() return false end
+  setMenuRect()
+  cursor = { 1510, 880 }
+end)
+
+-- Outside still closes when MouseIsOver is missing and the cursor is not in the menu.
+if not menuShown() then rightClick() end
+ok("right_opens", menuShown(), "menu did not open before outside-click with MouseIsOver nil")
+clearMenuOver()
+setMenuRect()
+_G.MouseIsOver = nil
+cursor = { 10, 10 }
+C.deliver("GLOBAL_MOUSE_DOWN", "LeftButton")
+ok("outside_closes", not menuShown(), "click outside did not close the menu when MouseIsOver was nil")
+_G.MouseIsOver = function(f) return over[f] == true end
+cursor = { 1500, 900 }
+if menu() then menu().GetRect = nil end
+
+-- 6c. UI scale: GetCursorPosition is in screen units; GetRect is in frame units.
+-- A cursor inside the scaled rect must keep the menu open. A screen cursor that
+-- would land inside the rect only if scale were ignored must close it.
+if not menuShown() then rightClick() end
+ok("right_opens", menuShown(), "menu did not open before UI scale checks")
+clearMenuOver()
+setMenuRect()
+_G.MouseIsOver = nil
+if menu() then menu().GetEffectiveScale = function() return 0.75 end end
+cursor = { 1510 * 0.75, 880 * 0.75 }
+C.deliver("GLOBAL_MOUSE_DOWN", "LeftButton")
+ok("inside_click_keeps", menuShown(), "scaled inside cursor closed the menu")
+if ns.MinimapMenu_Close then ns.MinimapMenu_Close() end
+rightClick()
+ok("right_opens", menuShown(), "menu did not reopen for unscaled-looking cursor")
+clearMenuOver()
+setMenuRect()
+_G.MouseIsOver = nil
+if menu() then menu().GetEffectiveScale = function() return 0.75 end end
+cursor = { 1510, 880 }
+C.deliver("GLOBAL_MOUSE_DOWN", "LeftButton")
+ok("outside_closes", not menuShown(), "screen cursor that is inside only if unscaled did not close the menu")
+_G.MouseIsOver = function(f) return over[f] == true end
+cursor = { 1500, 900 }
+if menu() then
+  menu().GetRect = nil
+  menu().GetEffectiveScale = function() return 1 end
+end
+
 -- 7. Escape (UISpecialFrames hides the frame) closes it and stops listening.
 rightClick()
 if menu() then menu():Hide() end
@@ -265,6 +393,11 @@ local core = read(ADDON .. "/Core.lua")
 ok("no_taint", core:find("UIDropDownMenu", 1, true) == nil and src:find("UIDropDownMenu", 1, true) == nil, "UIDropDownMenu used")
 ok("wired", core:find("ns.MinimapMenu_Toggle(self)", 1, true) ~= nil, "Core.lua right-click does not open the menu")
 ok("same_toggle", menuSrc:find('ns.BGTracker_Slash("")', 1, true) ~= nil, "menu does not use the /pnotes bgtracker toggle path")
+ok("static", menuSrc:find("f.IsMouseOver", 1, true) ~= nil, "mmOver does not call f:IsMouseOver first")
+ok("static", menuSrc:find("mmOverMenu(f)", 1, true) ~= nil, "GLOBAL_MOUSE_DOWN does not use mmOverMenu")
+ok("static", menuSrc:find('row:RegisterForClicks("LeftButtonUp", "RightButtonUp")', 1, true) ~= nil
+  or menuSrc:find('RegisterForClicks, row, "LeftButtonUp", "RightButtonUp"', 1, true) ~= nil,
+  "menu rows no longer register LeftButtonUp / RightButtonUp")
 
 -- 13. The menu never took keyboard focus.
 local focused = false

@@ -11,7 +11,7 @@ local function kitSim()
     os.getenv("WOW_ADDON_CHECKS_ROOT"),
     "/workspace/wow_addon_checks",
   }
-  for i = 1, 3 do
+  for i = 1, 2 do
     local root = roots[i]
     if type(root) == "string" and root ~= "" then
       local p = root .. "/lua/sim_common.lua"
@@ -280,6 +280,35 @@ ok("outside_closes", not menuShown(), "click outside did not close the menu when
 _G.MouseIsOver = function(f) return over[f] == true end
 cursor = { 1500, 900 }
 if menu() then menu().GetRect = nil end
+
+-- 6c. UI scale: GetCursorPosition is in screen units; GetRect is in frame units.
+-- A cursor inside the scaled rect must keep the menu open. A screen cursor that
+-- would land inside the rect only if scale were ignored must close it.
+if not menuShown() then rightClick() end
+ok("right_opens", menuShown(), "menu did not open before UI scale checks")
+clearMenuOver()
+setMenuRect()
+_G.MouseIsOver = nil
+if menu() then menu().GetEffectiveScale = function() return 0.75 end end
+cursor = { 1510 * 0.75, 880 * 0.75 }
+C.deliver("GLOBAL_MOUSE_DOWN", "LeftButton")
+ok("inside_click_keeps", menuShown(), "scaled inside cursor closed the menu")
+if ns.MinimapMenu_Close then ns.MinimapMenu_Close() end
+rightClick()
+ok("right_opens", menuShown(), "menu did not reopen for unscaled-looking cursor")
+clearMenuOver()
+setMenuRect()
+_G.MouseIsOver = nil
+if menu() then menu().GetEffectiveScale = function() return 0.75 end end
+cursor = { 1510, 880 }
+C.deliver("GLOBAL_MOUSE_DOWN", "LeftButton")
+ok("outside_closes", not menuShown(), "screen cursor that is inside only if unscaled did not close the menu")
+_G.MouseIsOver = function(f) return over[f] == true end
+cursor = { 1500, 900 }
+if menu() then
+  menu().GetRect = nil
+  menu().GetEffectiveScale = function() return 1 end
+end
 
 -- 7. Escape (UISpecialFrames hides the frame) closes it and stops listening.
 rightClick()

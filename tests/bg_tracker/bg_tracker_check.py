@@ -88,6 +88,8 @@ MENU_MUTANTS = [
     ("state_label_fixed", [(B, 'label = "BG Tracker: " .. (mmShown() and "On" or "Off")', 'label = "BG Tracker: On"')]),
     ("pick_keeps_menu_open", [(B, '  local owner = mmOwner\n  mmClose()\n', '  local owner = mmOwner\n')]),
     ("no_outside_close", [(B, '    if mmOverMenu(f) then return end\n    -- A right press', '    if true then return end\n    -- A right press')]),
+    ("dismiss_uses_mmOver", [(B, '    if mmOverMenu(f) then return end\n    -- A right press', '    if mmOver(f) then return end\n    -- A right press')]),
+    ("overmenu_skips_cursor", [(B, '  return mmCursorIn(f)\nend', '  return false\nend')]),
     ("second_right_reopens", [(B, '    if mmClosedByOwnerActive() then\n      mmClearClosedByOwner()', '    if false then\n      mmClearClosedByOwner()'),
                               (B, '  if mm and mm:IsShown() then\n    mmMarkClosedByOwner()', '  if false then\n    mmMarkClosedByOwner()')]),
     ("hide_option_removed", [(B, '    { id = "hide", label = "Hide minimap button" },\n', '')]),

@@ -1277,22 +1277,42 @@ local function mmPick(id)
   end
 end
 
--- Keep the menu on screen: move it left/up when it would run past the right/bottom edge.
+-- Keep the menu on screen: sit just below the minimap button, then clamp.
+-- Prefer owner:GetRect() so the menu does not cover the button and swallow a
+-- second right-click. Fall back to the cursor only when GetRect is nil or secret.
 local function mmPlace(owner)
   mm:ClearAllPoints()
   local cx, cy
-  if type(_G.GetCursorPosition) == "function" then
-    local ok, x, y = pcall(_G.GetCursorPosition)
-    if ok then cx, cy = tonumber(mmPlain(x)), tonumber(mmPlain(y)) end
-  end
   local scale = 1
   if _G.UIParent and _G.UIParent.GetEffectiveScale then
     local ok, s = pcall(_G.UIParent.GetEffectiveScale, _G.UIParent)
     s = ok and tonumber(mmPlain(s)) or nil
     if s and s > 0 then scale = s end
   end
+  if owner and type(owner.GetRect) == "function" then
+    local ok, left, bottom = pcall(owner.GetRect, owner)
+    if ok then
+      left, bottom = tonumber(mmPlain(left)), tonumber(mmPlain(bottom))
+      if left and bottom then
+        local ownerScale = scale
+        if type(owner.GetEffectiveScale) == "function" then
+          local okS, s = pcall(owner.GetEffectiveScale, owner)
+          s = okS and tonumber(mmPlain(s)) or nil
+          if s and s > 0 then ownerScale = s end
+        end
+        cx = left * ownerScale / scale
+        cy = bottom * ownerScale / scale
+      end
+    end
+  end
+  if not (cx and cy) then
+    if type(_G.GetCursorPosition) == "function" then
+      local ok, x, y = pcall(_G.GetCursorPosition)
+      if ok then cx, cy = tonumber(mmPlain(x)), tonumber(mmPlain(y)) end
+    end
+    if cx and cy then cx, cy = cx / scale, cy / scale end
+  end
   if cx and cy and _G.UIParent then
-    cx, cy = cx / scale, cy / scale
     local sw = _G.UIParent.GetWidth and tonumber(mmPlain(_G.UIParent:GetWidth())) or nil
     local sh = _G.UIParent.GetHeight and tonumber(mmPlain(_G.UIParent:GetHeight())) or nil
     local w, h = mm:GetWidth() or MM_W, mm:GetHeight() or 0

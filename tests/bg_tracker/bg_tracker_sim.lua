@@ -74,6 +74,12 @@ local function advance(sec)
   W.resetIn = math.max(0, W.resetIn - sec) -- the reset countdown runs down with time
   runTimers(W.serverNow)
 end
+local function hasTimerDelay(sec)
+  for _, tm in ipairs(timers) do
+    if tm.at - W.serverNow == sec then return true end
+  end
+  return false
+end
 local function settle() advance(2) end
 _G.InCombatLockdown = function() return W.combat end
 local function seasonTotal() local t = 0; for i = 1, W.level do t = t + LEVEL_COST[i] end; return t + W.earned end
@@ -1188,6 +1194,39 @@ CAL.now = ct(2026, 12, 19, 19, 48)
 ns.BGTracker_Refresh()
 ok("cta_fallback_ui", isGreen(rowStyle("AB")), "no C_Calendar: fallback not AB on Dec 19")
 _G.C_Calendar = savedCal
+-- player/guild events titled like Call to Arms must not highlight that BG
+CAL.now = ct(2026, 12, 19, 19, 48)
+CAL.view = nil
+CAL.events = { [19] = {
+  { title = "Call to Arms: Warsong Gulch premade", sequenceType = "ONGOING", startTime = ct(2026, 12, 19, 18, 0), endTime = ct(2026, 12, 19, 22, 0), calendarType = "GUILD_EVENT", isCustomTitle = true },
+  { title = "Call to Arms: Warsong Gulch premade", sequenceType = "ONGOING", startTime = ct(2026, 12, 19, 18, 0), endTime = ct(2026, 12, 19, 22, 0), calendarType = "PLAYER", isCustomTitle = true },
+} }
+ns.BGTracker_Refresh()
+ok("cta_holiday", isGreen(rowStyle("AB")) and isWhite(rowStyle("WSG")), "non-holiday Call to Arms title highlighted WSG: " .. lines())
+-- secret calendarType on a real holiday still counts (guard drops the secret, does not treat it as non-holiday)
+CAL.events = { [19] = { { title = "Call to Arms: Darkspear Islands week", sequenceType = "ONGOING", startTime = ct(2026, 12, 15, 8, 0), endTime = ct(2026, 12, 22, 8, 0), calendarType = secret("HOLIDAY"), isCustomTitle = true } } }
+ns.BGTracker_Refresh()
+ok("cta_holiday", isGreen(rowStyle("DS")) and isWhite(rowStyle("AB")), "secret calendarType blocked a holiday Call to Arms row")
+-- non-08:00 calendar end arms the changeover timer for endMin + 60s
+CAL.now = ct(2026, 12, 19, 19, 48)
+CAL.events = { [19] = { ev("Call to Arms: Darkspear Islands week", "ONGOING", ct(2026, 12, 19, 18, 0), ct(2026, 12, 19, 20, 0)) } }
+fresh()
+ok("cta_end_timer", isGreen(rowStyle("DS")), "non-08:00 holiday not highlighted before its end")
+ok("cta_end_timer", hasTimerDelay((20 * 60 - (19 * 60 + 48)) * 60 + 60), "changeover timer not armed for endMin + 60s")
+CAL.now = ct(2026, 12, 19, 20, 1)
+advance((20 * 60 - (19 * 60 + 48)) * 60 + 60)
+ok("cta_end_timer", isGreen(rowStyle("AB")) and isWhite(rowStyle("DS")), "non-08:00 calendar end did not refresh the highlight: " .. lines())
+-- PLAYER_ENTERING_WORLD retries OpenCalendar even while login GUID is still pending
+for k in pairs(DB) do DB[k] = nil end
+W.guid = nil
+CAL.opened = 0
+CAL.now = ct(2026, 12, 19, 19, 48)
+CAL.events = { [19] = { ev("Call to Arms: Arathi Basin", "ONGOING", ct(2026, 12, 15, 8, 0), ct(2026, 12, 22, 8, 0)) } }
+boot()
+local openedAtLogin = CAL.opened
+fire("PLAYER_ENTERING_WORLD")
+ok("cta_pew", CAL.opened > openedAtLogin, "PLAYER_ENTERING_WORLD during loginPending skipped the OpenCalendar retry")
+W.guid = "Player-1-MAIN"
 -- Total row never turns green
 ok("cta_total", not isGreen(rowStyle("Total")), "Total row highlighted")
 -- off: CALENDAR_UPDATE_EVENT_LIST not registered (lesson 82)

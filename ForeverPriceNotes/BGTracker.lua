@@ -34,6 +34,7 @@ local S = {
   calKey = nil,       -- active Call to Arms BG from the calendar, nil = use the fallback
   calNote = "not read", -- why the calendar did or did not decide (diagnostic)
   ctaKey = nil, ctaSource = nil, -- active Call to Arms BG shown, and "calendar" / "schedule"
+  ctaEndMin = nil,    -- realm-time end minute of the active calendar entry, if it has one
   ctaToken = 0,       -- Call to Arms changeover timer generation
 }
 
@@ -207,8 +208,9 @@ end
 -- selected month is C_Calendar.GetMinDate (November 2004), so today's offset can be
 -- hundreds of months. The viewed month is never changed by this addon (no SetMonth /
 -- SetAbsMonth).
--- Fallback: the fixed 21-day Forever schedule in BGTrackerLogic.lua, used only while the
--- calendar has not returned any Call to Arms event of WSG, AB or DS.
+-- Fallback: the fixed 21-day Forever schedule in BGTrackerLogic.lua, used whenever the
+-- calendar has no currently active Call to Arms entry for WSG, AB or DS (including when
+-- entries were returned but none is active now).
 local function realmNow()
   local D = _G.C_DateAndTime
   if type(D) ~= "table" or type(D.GetCurrentCalendarTime) ~= "function" then return nil end
@@ -264,17 +266,22 @@ local function readCalendarCtA(now)
   for i = 1, math.min(n, 60) do
     local ok, e = pcall(C.GetDayEvent, offset, now.monthDay, i)
     if ok and type(e) == "table" and not B.IsSecret(e) then
-      local title = field(e, "title")
-      if type(title) == "string" and field(e, "isCustomTitle") == false and type(rawget(_G, title)) == "string" then
-        title = rawget(_G, title) -- some events pass a global string key
-      end
-      local key = B.CtAKeyFromTitle(title)
-      if key then
-        seen = seen + 1
-        entries[#entries + 1] = {
-          key = key, seq = field(e, "sequenceType"),
-          startMin = timeMinutes(field(e, "startTime")), endMin = timeMinutes(field(e, "endTime")),
-        }
+      local calType = field(e, "calendarType") -- secret calendarType is dropped by field()
+      if type(calType) == "string" and calType ~= "HOLIDAY" then
+        -- Player and guild events can reuse a Call to Arms title; only holidays count.
+      else
+        local title = field(e, "title")
+        if type(title) == "string" and field(e, "isCustomTitle") == false and type(rawget(_G, title)) == "string" then
+          title = rawget(_G, title) -- some events pass a global string key
+        end
+        local key = B.CtAKeyFromTitle(title)
+        if key then
+          seen = seen + 1
+          entries[#entries + 1] = {
+            key = key, seq = field(e, "sequenceType"),
+            startMin = timeMinutes(field(e, "startTime")), endMin = timeMinutes(field(e, "endTime")),
+          }
+        end
       end
     end
   end
@@ -297,9 +304,15 @@ updateCtA = function()
     local entries
     entries, note = readCalendarCtA(now)
     if entries then
-      calKey = B.CtAFromEntries(entries, nowMin)
+      local active = B.CtAActiveEntry(entries, nowMin)
+      calKey = active and active.key or nil
+      S.ctaEndMin = active and tonumber(active.endMin) or nil
       if not calKey then note = note .. ", none active now" end
+    else
+      S.ctaEndMin = nil
     end
+  else
+    S.ctaEndMin = nil
   end
   S.calKey, S.calNote = calKey, note
   if calKey then
@@ -307,6 +320,7 @@ updateCtA = function()
   else
     S.ctaKey = nowMin and B.FallbackCtA(nowMin) or nil
     S.ctaSource = S.ctaKey and "schedule" or nil
+    S.ctaEndMin = nil
   end
   return S.ctaKey
 end
@@ -321,11 +335,18 @@ scheduleCtA = function()
   local now = realmNow()
   local nowMin = now and B.RealmMinutes(now) or nil
   if not nowMin then return end
+  updateCtA()
   local mins = B.MinutesToCtAChange(nowMin)
   if not mins then return end
+  local delay = mins * 60 + 60
+  -- A calendar entry can end off the Tuesday 08:00 boundary: wake a minute after that end too.
+  if S.ctaSource == "calendar" and S.ctaEndMin and S.ctaEndMin > nowMin then
+    local endDelay = (S.ctaEndMin - nowMin) * 60 + 60
+    if endDelay < delay then delay = endDelay end
+  end
   local token = S.ctaToken
   -- Realm minutes have no seconds: wake a minute after the changeover.
-  pcall(T.After, mins * 60 + 60, function()
+  pcall(T.After, delay, function()
     if token ~= S.ctaToken then return end
     local t = state()
     if not t or not t.shown then return end
@@ -909,6 +930,12 @@ local function onEvent(_, event, a1, a2)
   local t = state()
   if not t then return end
   logEvent(event, a1, a2)
+  -- OpenCalendar during the loading screen may not return; ask once more after the world is in.
+  -- Do this before the loginPending early return, which also fires on PLAYER_ENTERING_WORLD.
+  if event == "PLAYER_ENTERING_WORLD" and t.shown and not S.calPewRetry then
+    S.calPewRetry = true
+    if S.calLoads < 8 then openCalendar(_G.C_Calendar or {}) end
+  end
   if S.loginPending and (event == "PLAYER_LOGIN" or B.PlayerGUID() or event == "PLAYER_ENTERING_WORLD") then
     S.loginPending = false
     startCharacter(t, charState(t))
@@ -922,11 +949,6 @@ local function onEvent(_, event, a1, a2)
   local changed = rolled
   if event == "PLAYER_ENTERING_WORLD" then
     enterWorld(c, "world")
-    -- OpenCalendar during the loading screen may not return; ask once more after the world is in.
-    if not S.calPewRetry then
-      S.calPewRetry = true
-      if S.calLoads < 8 then openCalendar(_G.C_Calendar or {}) end
-    end
     changed = true
   elseif event == "CALENDAR_UPDATE_EVENT_LIST" then
     changed = true
@@ -1087,7 +1109,6 @@ function ns.BGTracker_Init(a)
     return
   end
   startCharacter(t, charState(t))
-  scheduleCtA()
 end
 
 -- Test/diagnostic view of what is registered (never used by the UI).

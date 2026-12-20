@@ -72,6 +72,9 @@ MUTANTS = [
     ("cta_rejects_unopened_month", [(U, 'if offset < -24 or offset > 400 then return nil, "calendar month offset out of range" end', 'if math.abs(offset) > 1 then return nil, "viewed month far from today" end')]),
     ("cta_secret_title_used", [(U, '      local title = field(e, "title")', '      local okT, title = pcall(function() return e.title end)'),
                             (L, 'function B.CtAKeyFromTitle(title)\n  title = plainString(title)', 'function B.CtAKeyFromTitle(title)')]),
+    ("cta_nonholiday_counted", [(U, '      if type(calType) == "string" and calType ~= "HOLIDAY" then', '      if false then')]),
+    ("cta_end_timer_tuesday_only", [(U, '    if endDelay < delay then delay = endDelay end', '    if false then delay = endDelay end')]),
+    ("cta_pew_after_login_pending", [(U, '  if event == "PLAYER_ENTERING_WORLD" and t.shown and not S.calPewRetry then\n    S.calPewRetry = true\n    if S.calLoads < 8 then openCalendar(_G.C_Calendar or {}) end\n  end\n  if S.loginPending and (event == "PLAYER_LOGIN" or B.PlayerGUID() or event == "PLAYER_ENTERING_WORLD") then', '  if S.loginPending and (event == "PLAYER_LOGIN" or B.PlayerGUID() or event == "PLAYER_ENTERING_WORLD") then')]),
     ("cta_event_registered_when_off", [(U, '  if l and l.on then for _, e in ipairs(LOG_EVENTS) do want[e] = true end end', '  if l and l.on then for _, e in ipairs(LOG_EVENTS) do want[e] = true end end\n  want["CALENDAR_UPDATE_EVENT_LIST"] = true')]),
 ]
 

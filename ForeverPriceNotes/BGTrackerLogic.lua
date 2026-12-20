@@ -551,8 +551,8 @@ function B.CtAEntryActive(e, now)
 end
 
 -- entries: list of { key = , seq = , startMin = , endMin = } for today's Call to Arms events
--- of the three tracked BGs. Returns the active key, or nil when none is active.
-function B.CtAFromEntries(entries, now)
+-- of the three tracked BGs. Returns the active entry, or nil when none is active.
+function B.CtAActiveEntry(entries, now)
   now = tonumber(now)
   if type(entries) ~= "table" or not now then return nil end
   local found
@@ -562,6 +562,13 @@ function B.CtAFromEntries(entries, now)
       if not found or (tonumber(e.startMin) or -math.huge) > (tonumber(found.startMin) or -math.huge) then found = e end
     end
   end
+  return found
+end
+
+-- Returns the active key, or nil when none is active. The 21-day schedule is the fallback
+-- whenever this returns nil, including when entries were returned but none is active now.
+function B.CtAFromEntries(entries, now)
+  local found = B.CtAActiveEntry(entries, now)
   return found and found.key or nil
 end
 

@@ -429,7 +429,11 @@ local function skillFromArgs(args)
 end
 
 local function lineReqType(line)
-  local t = B.Plain(line.usageRequirementType)
+  -- Forever 1.60.1 Blizzard UI reads lineData.requirementType on UsageRequirement lines
+  -- (Blizzard_PerksProgramElements.lua). Keep the older field names as fallbacks.
+  local t = B.Plain(line.requirementType)
+  if type(t) == "number" then return t end
+  t = B.Plain(line.usageRequirementType)
   if type(t) == "number" then return t end
   local ur = B.Plain(line.usageRequirement)
   if type(ur) == "table" then

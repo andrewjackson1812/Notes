@@ -95,6 +95,29 @@ do
   check("nested usageRequirement skill", B.ExtractRecipeSkill(data) == 225, B.ExtractRecipeSkill(data))
 end
 
+-- Forever 1.60.1 Blizzard UI field: line.requirementType (PerksProgramElements.lua)
+do
+  local data = tip({
+    { type = 43, requirementType = 2, leftText = "Requires Blacksmithing (35)" },
+  })
+  check("requirementType 2 Skill", B.ExtractRecipeSkill(data) == 35, B.ExtractRecipeSkill(data))
+end
+
+do
+  local data = tip({
+    { type = 43, requirementType = 5, leftText = "Requires Blacksmithing (35)" },
+  })
+  check("requirementType 5 Level exclusion", B.ExtractRecipeSkill(data) == nil, B.ExtractRecipeSkill(data))
+end
+
+do
+  local data = tip({
+    { type = 43, requirementType = 5, leftText = "Requires Level 40" },
+    { type = 43, requirementType = 2, leftText = "Requires Alchemy (150)" },
+  })
+  check("requirementType 5 skipped, later Skill kept", B.ExtractRecipeSkill(data) == 150, B.ExtractRecipeSkill(data))
+end
+
 -- Text fallback without structured type
 do
   local data = tip({

@@ -181,6 +181,17 @@ local function hydrateSkill(id)
 end
 A.hydrateSkill = hydrateSkill
 
+-- A loaded recipe only needs its skill. queueLoad re-requests the item and
+-- clears full, skill, and skillReady.
+local function queuePending(id, i)
+  if i and i.c == B.CLASS.Recipe and i.full and not i.skillReady then
+    queueSkill(id)
+    return
+  end
+  queueLoad(id)
+  if i and i.c == B.CLASS.Recipe then queueSkill(id) end
+end
+
 -- ------------------------------------------------------------- categories
 local function treeEnv()
   local seen = {}
@@ -300,8 +311,7 @@ local function run()
       local pass, unknown = B.FilterPasses(f, { lvl = shown, q = q or i.q, usable = i.usable })
       if unknown then
         counts.loading = counts.loading + 1
-        queueLoad(id)
-        if i.c == B.CLASS.Recipe then queueSkill(id) end
+        queuePending(id, i)
       end
       ok = pass
     end
@@ -499,10 +509,7 @@ local function paint()
       if r.lvl == nil then
         local inf = full(r.id)
         r.lvl = shownLevel(inf)
-        if r.lvl == nil then
-          queueLoad(r.id)
-          if inf.c == B.CLASS.Recipe then queueSkill(r.id) end
-        end
+        if r.lvl == nil then queuePending(r.id, inf) end
       end
       setCol(row, row.ahpLevel, P.cols.level, r.lvl == nil and "..." or (r.lvl > 0 and tostring(r.lvl) or ""))
       setCol(row, row.ahpQty, P.cols.qty, tostring(r.qty))
@@ -1266,15 +1273,21 @@ function A.tick(elapsed)
     while sn < LOAD_PER_TICK and #A.skillQ > 0 do
       local id = table.remove(A.skillQ, 1)
       A.skillQueued[id] = nil
-      if hydrateSkill(id) then
-        rebuild = true
-      else
+      if not hydrateSkill(id) then
         -- Item cache not ready: request the load; full() queues skill after it lands.
         queueLoad(id)
       end
       sn = sn + 1
     end
-    if n > 0 or sn > 0 then A.settle = 8
+    if n > 0 or sn > 0 then
+      A.settle = 8
+      -- Rebuild now only when the displayed level is the sort or the filter.
+      -- Otherwise the existing settle pass rebuilds every 4th tick.
+      if sn > 0 then
+        local f = filters()
+        local levelFilter = (tonumber(f.minLevel) or 0) > 0 or (tonumber(f.maxLevel) or 0) > 0
+        if A.sort == "level" or levelFilter then rebuild = true end
+      end
     elseif (A.settle or 0) > 0 then
       A.settle = A.settle - 1
       if A.settle % 4 == 0 then rebuild = true end

@@ -118,6 +118,33 @@ do
   check("requirementType 5 skipped, later Skill kept", B.ExtractRecipeSkill(data) == 150, B.ExtractRecipeSkill(data))
 end
 
+-- Claude review probes: rank comes from parentheses, not skill-line id or line type.
+do
+  local data = tip({
+    { type = 43, requirementType = 2, leftText = "Requires Tailoring (225)",
+      args = { { field = "type", intVal = 43 } } },
+  })
+  check("args type 43 does not beat Tailoring 225", B.ExtractRecipeSkill(data) == 225, B.ExtractRecipeSkill(data))
+end
+
+do
+  local data = tip({
+    { type = 43, requirementType = 2, requirement = 197, leftText = "Requires Tailoring (225)" },
+  })
+  check("skill-line id 197 does not beat Tailoring 225", B.ExtractRecipeSkill(data) == 225, B.ExtractRecipeSkill(data))
+end
+
+do
+  local saved = Enum.TooltipDataUsageRequirementType.Skill
+  Enum.TooltipDataUsageRequirementType.Skill = 7
+  local data = tip({
+    { type = 43, requirementType = 2, requirement = 225 },
+  })
+  local got = B.ExtractRecipeSkill(data)
+  Enum.TooltipDataUsageRequirementType.Skill = saved
+  check("live Enum Skill 7 ignores requirementType 2", got == nil, got)
+end
+
 -- Text fallback without structured type
 do
   local data = tip({

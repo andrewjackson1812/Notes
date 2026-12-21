@@ -415,16 +415,30 @@ local function skillFromText(text)
   return nil
 end
 
+-- Rank only. field "type" is the line type (43), not the profession rank.
+local RANK_ARG_FIELDS = { requirement = true, skillLevel = true, rank = true }
 local function skillFromArgs(args)
   args = B.Plain(args)
   if type(args) ~= "table" then return nil end
   for i = 1, #args do
     local a = B.Plain(args[i])
     if type(a) == "table" then
-      local n = tonumber(B.Plain(a.intVal) or B.Plain(a.intValue))
-      if n and n > 0 then return n end
+      local field = B.Plain(a.field)
+      if type(field) == "string" and RANK_ARG_FIELDS[field] then
+        local n = tonumber(B.Plain(a.intVal) or B.Plain(a.intValue))
+        if n and n > 0 then return n end
+      end
     end
   end
+  return nil
+end
+
+-- Locale-free number in parentheses. Used only on a line already known to be Skill.
+local function parenRank(text)
+  text = B.Plain(text)
+  if type(text) ~= "string" or text == "" then return nil end
+  local n = tonumber(text:match("%((%d+)%)"))
+  if n and n > 0 then return n end
   return nil
 end
 
@@ -444,6 +458,10 @@ local function lineReqType(line)
 end
 
 local function skillFromStructured(line)
+  -- Forever can put the profession skill-line id in line.requirement (197 for
+  -- Tailoring) while the rank is the number in parentheses (225).
+  local fromText = parenRank(line.leftText)
+  if fromText then return fromText end
   local n = tonumber(B.Plain(line.requirement))
   if n and n > 0 then return n end
   local ur = B.Plain(line.usageRequirement)
@@ -451,9 +469,7 @@ local function skillFromStructured(line)
     n = tonumber(B.Plain(ur.requirement))
     if n and n > 0 then return n end
   end
-  n = skillFromArgs(line.args)
-  if n then return n end
-  return skillFromText(line.leftText)
+  return skillFromArgs(line.args)
 end
 
 -- Pure: skill number from C_TooltipInfo.GetItemByID data, or nil.
@@ -472,8 +488,7 @@ function B.ExtractRecipeSkill(data)
       if type(line) == "table" then
         local lt = B.Plain(line.type)
         local reqType = lineReqType(line)
-        if (lt == usageType or lt == B.TOOLTIP_LINE_USAGE_REQUIREMENT)
-            and (reqType == skillType or reqType == B.TOOLTIP_REQ_SKILL) then
+        if lt == usageType and reqType == skillType then
           local n = skillFromStructured(line)
           if n then return n end
         end

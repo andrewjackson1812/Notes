@@ -1048,13 +1048,42 @@ end
 -- and oreName. Spots within SHARED_SPOT of another linked ore collapse
 -- to one physical vein that still lists every ore there. Single-ore
 -- callers keep using CollectNodes.
+-- Same sources as CollectNodes, but hidden catalog pins stay in the list
+-- so a merge can see a "Not here" mark on either linked ore.
+local function CollectNodesForMerge(gm, zone, oreId, oreName, marks)
+    local nodes = {}
+    if type(gm) == "table" and type(gm.GetNodesForZone) == "function" and zone and oreId then
+        for coord, nodeID in gm:GetNodesForZone(zone, Logic.MINING_TYPE, true) do
+            if nodeID == oreId and type(coord) == "number" then
+                local x, y
+                if type(gm.DecodeLoc) == "function" then
+                    x, y = gm:DecodeLoc(coord)
+                else
+                    x, y = Logic.DecodeLoc(coord)
+                end
+                if type(x) == "number" and type(y) == "number" then
+                    nodes[#nodes + 1] = { x = x, y = y, coord = coord, source = "gathermate2" }
+                end
+            end
+        end
+    end
+    if #nodes == 0 and type(oreName) == "string" and type(zone) == "number" then
+        local fb = Logic.FallbackNodes(oreName, zone)
+        Logic.ApplyVeinMarks(fb, marks, oreName, zone)
+        for i = 1, #fb do
+            nodes[#nodes + 1] = fb[i]
+        end
+    end
+    return nodes
+end
+
 function Logic.CollectNodesMulti(gm, zone, oreIds, oreNames, marks)
     local nodes = {}
     local list = Logic.OreIdList(oreIds)
     for i = 1, #list do
         local oreId = list[i]
         local oreName = OreNameOf(oreNames, oreId)
-        local part = Logic.CollectNodes(gm, zone, oreId, oreName, marks)
+        local part = CollectNodesForMerge(gm, zone, oreId, oreName, marks)
         for j = 1, #part do
             local src = part[j]
             local node = {
@@ -1083,19 +1112,34 @@ function Logic.CollectNodesMulti(gm, zone, oreIds, oreNames, marks)
             end
             if merged then
                 attachOre(merged, oreId, node.oreName)
-                if node.unconfirmed and not merged.playerConfirmed then
+                -- A confirmed pin stays confirmed even if the other ore's
+                -- pin at this rock is one-source. A hide mark on either
+                -- pin hides the merged rock, whichever ore loaded first.
+                if node.playerConfirmed or merged.playerConfirmed then
+                    merged.playerConfirmed = true
+                end
+                local mergedConfirmed = merged.playerConfirmed or not merged.unconfirmed
+                local nodeConfirmed = node.playerConfirmed or not node.unconfirmed
+                if mergedConfirmed or nodeConfirmed then
+                    merged.unconfirmed = nil
+                else
                     merged.unconfirmed = true
                 end
-                if node.playerConfirmed then
-                    merged.playerConfirmed = true
-                    merged.unconfirmed = nil
+                if node.hidden or merged.hidden then
+                    merged.hidden = true
                 end
             else
                 nodes[#nodes + 1] = node
             end
         end
     end
-    return nodes
+    local visible = {}
+    for i = 1, #nodes do
+        if not nodes[i].hidden then
+            visible[#visible + 1] = nodes[i]
+        end
+    end
+    return visible
 end
 
 -- Per-stop ore counts, e.g. "Rich Thorium Vein (3), Heavy Thorium Vein (2)".

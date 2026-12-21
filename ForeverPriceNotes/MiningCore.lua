@@ -562,7 +562,7 @@ function ns.Mining_OnMined()
     end
     if marked > 0 then
         local zname = (Map.MapName and Map.MapName(zone)) or "this zone"
-        Say("Marked the vein you mined in " .. zname .. " confirmed for every linked ore at that spot.")
+        Say("Marked the vein you mined in " .. zname .. " confirmed.")
     end
 end
 
@@ -1742,8 +1742,13 @@ function ns.Mining_BlockLegToNext(stopIndex, mapId)
     end
     local list = db.blockedLegs[mapId]
     local leg = { ax = a.x, ay = a.y, bx = b.x, by = b.y }
+    local eps = route.matchEps
+    if type(eps) ~= "number" then
+        eps = Logic.BlockedMatchEps(route.clusters)
+    end
     for j = 1, #list do
-        if Logic.LegMatchesBlocked(a, b, list[j]) then
+        if Logic.LegMatchesBlocked(a, b, list[j], eps) then
+            Say("That leg is already blocked.")
             return true
         end
     end

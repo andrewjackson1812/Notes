@@ -358,6 +358,35 @@ do
   local stale = { oreId = 175404, oreIds = { [566779] = true, [324] = true } }
   Logic.NormalizeOreIds(stale)
   check("stale oreIds reset to oreId", stale.oreIds[175404] == true and stale.oreIds[566779] == nil and stale.oreId == 175404)
+
+  -- Merge keeps a confirmed pin, and a hide mark on either ore drops the rock.
+  local function nearSpot(nodes, x, y)
+    for i = 1, #nodes do
+      local dx, dy = nodes[i].x - x, nodes[i].y - y
+      if dx * dx + dy * dy <= (Logic.SHARED_SPOT * Logic.SHARED_SPOT) then
+        return nodes[i]
+      end
+    end
+    return nil
+  end
+  local ids = { [566779] = true, [175404] = true }
+  local confirmedMarks = {}
+  confirmedMarks[Logic.VeinKey("Heavy Thorium Vein", 2482, 0.4650, 0.3450)] = "confirmed"
+  local confirmedMerge = Logic.CollectNodesMulti(nil, 2482, ids, NAMES, confirmedMarks)
+  local confirmedNode = nearSpot(confirmedMerge, 0.4660, 0.3450)
+  check("merged spot stays confirmed if either pin is confirmed",
+    confirmedNode ~= nil and confirmedNode.playerConfirmed == true and not confirmedNode.unconfirmed,
+    confirmedNode and tostring(confirmedNode.playerConfirmed))
+
+  local hideHeavy = {}
+  hideHeavy[Logic.VeinKey("Heavy Thorium Vein", 2482, 0.4650, 0.3450)] = "hidden"
+  local hiddenA = Logic.CollectNodesMulti(nil, 2482, ids, NAMES, hideHeavy)
+  check("hide on Heavy drops the shared rock", nearSpot(hiddenA, 0.4660, 0.3450) == nil)
+
+  local hideRich = {}
+  hideRich[Logic.VeinKey("Rich Thorium Vein", 2482, 0.4660, 0.3450)] = "hidden"
+  local hiddenB = Logic.CollectNodesMulti(nil, 2482, ids, NAMES, hideRich)
+  check("hide on Rich drops the shared rock", nearSpot(hiddenB, 0.4660, 0.3450) == nil)
 end
 
 -- Tightened match window: a parallel hop 0.02 away is a different leg.
@@ -387,6 +416,35 @@ do
   end
   check("blocking one leg leaves the parallel leg usable", usesParallel(closed) == true or routeKey(closed) ~= routeKey(open))
   check("blocking one leg does not mark the parallel hop blocked", Logic.LegIsBlocked(stops[3], stops[4], blocked, closed.matchEps) == false)
+
+  -- Two neighboring legs 0.02 apart must both be stored when the route uses the tight window.
+  local legAB = { ax = 0.10, ay = 0.10, bx = 0.40, by = 0.10 }
+  local legCD = { ax = 0.10, ay = 0.12, bx = 0.40, by = 0.12 }
+  check("default 0.04 would treat the 0.02 neighbor as the same leg",
+    Logic.LegMatchesBlocked(stops[3], stops[4], legAB) == true)
+  check("tight eps keeps the 0.02 neighbor distinct",
+    Logic.LegMatchesBlocked(stops[3], stops[4], legAB, eps) == false)
+  local coreSrc = io.open(root .. "/ForeverPriceNotes/MiningCore.lua", "r"):read("*a")
+  check("BlockLegToNext passes the route match window",
+    coreSrc:find("Logic.LegMatchesBlocked(a, b, list[j], eps)", 1, true) ~= nil)
+  check("already-blocked chat line",
+    coreSrc:find('Say("That leg is already blocked.")', 1, true) ~= nil)
+
+  local stored = {}
+  local function storeLeg(leg, matchEps)
+    local a = { x = leg.ax, y = leg.ay }
+    local b = { x = leg.bx, y = leg.by }
+    for i = 1, #stored do
+      if Logic.LegMatchesBlocked(a, b, stored[i], matchEps) then
+        return false
+      end
+    end
+    stored[#stored + 1] = leg
+    return true
+  end
+  check("first neighboring leg stored", storeLeg(legAB, eps) == true)
+  check("second neighboring leg stored", storeLeg(legCD, eps) == true)
+  check("both neighboring legs stored", #stored == 2, #stored)
 end
 
 -- Bug 1: the link box calls CB, which must be an upvalue, not a nil global.

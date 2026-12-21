@@ -370,23 +370,28 @@ do
     return nil
   end
   local ids = { [566779] = true, [175404] = true }
+  -- 0.1610, 0.6190 is a shared rock with no other pin inside 0.002.
   local confirmedMarks = {}
-  confirmedMarks[Logic.VeinKey("Heavy Thorium Vein", 2482, 0.4650, 0.3450)] = "confirmed"
+  confirmedMarks[Logic.VeinKey("Heavy Thorium Vein", 2482, 0.1610, 0.6190)] = "confirmed"
   local confirmedMerge = Logic.CollectNodesMulti(nil, 2482, ids, NAMES, confirmedMarks)
-  local confirmedNode = nearSpot(confirmedMerge, 0.4660, 0.3450)
+  local confirmedNode = nearSpot(confirmedMerge, 0.1610, 0.6190)
   check("merged spot stays confirmed if either pin is confirmed",
     confirmedNode ~= nil and confirmedNode.playerConfirmed == true and not confirmedNode.unconfirmed,
     confirmedNode and tostring(confirmedNode.playerConfirmed))
 
   local hideHeavy = {}
-  hideHeavy[Logic.VeinKey("Heavy Thorium Vein", 2482, 0.4650, 0.3450)] = "hidden"
+  hideHeavy[Logic.VeinKey("Heavy Thorium Vein", 2482, 0.1610, 0.6190)] = "hidden"
   local hiddenA = Logic.CollectNodesMulti(nil, 2482, ids, NAMES, hideHeavy)
-  check("hide on Heavy drops the shared rock", nearSpot(hiddenA, 0.4660, 0.3450) == nil)
+  check("hide on Heavy drops the shared rock", nearSpot(hiddenA, 0.1610, 0.6190) == nil)
 
   local hideRich = {}
-  hideRich[Logic.VeinKey("Rich Thorium Vein", 2482, 0.4660, 0.3450)] = "hidden"
+  hideRich[Logic.VeinKey("Rich Thorium Vein", 2482, 0.1610, 0.6190)] = "hidden"
   local hiddenB = Logic.CollectNodesMulti(nil, 2482, ids, NAMES, hideRich)
-  check("hide on Rich drops the shared rock", nearSpot(hiddenB, 0.4660, 0.3450) == nil)
+  check("hide on Rich drops the shared rock", nearSpot(hiddenB, 0.1610, 0.6190) == nil)
+
+  local coreMsg = io.open(root .. "/ForeverPriceNotes/MiningCore.lua", "r"):read("*a")
+  check("mined chat line", coreMsg:find('Say("Marked the vein you mined in " .. zname .. " confirmed.")', 1, true) ~= nil)
+  check("old mined chat line gone", coreMsg:find("confirmed for every linked ore", 1, true) == nil)
 end
 
 -- Tightened match window: a parallel hop 0.02 away is a different leg.

@@ -325,7 +325,13 @@ local function StatusText(route, zone, oreId, gm)
     end
     if not route or route.nodeCount == 0 then
         -- 0.3.37: say plainly that there is nothing to draw and where there is.
-        return Logic.NoNodesMessage(ore, zoneName, Logic.SuggestZones((ZonesForOre(oreId)), zone), gm ~= nil)
+        local msg = Logic.NoNodesMessage(ore, zoneName, Logic.SuggestZones((ZonesForOre(oreId)), zone), gm ~= nil)
+        local blocked = BlockedLegsFor(zone)
+        local blockedN = blocked and #blocked or 0
+        if blockedN > 0 then
+            msg = msg .. string.format(" %d blocked %s in this zone.", blockedN, blockedN == 1 and "leg" or "legs")
+        end
+        return msg
     end
     -- 0.3.37: shorter (more list rows fit at 480x380) and no bare 4+ digit
     -- number: yards get a thousands separator (names, not numbers).
@@ -338,6 +344,11 @@ local function StatusText(route, zone, oreId, gm)
         "%s in %s: %d %s, %d %s%s. Nodes may be down.",
         ore, zoneName, n, n == 1 and "node" or "nodes", stops, stops == 1 and "stop" or "stops", yards
     )
+    local blocked = BlockedLegsFor(zone)
+    local blockedN = blocked and #blocked or 0
+    if blockedN > 0 then
+        line = line .. string.format(" %d blocked %s in this zone.", blockedN, blockedN == 1 and "leg" or "legs")
+    end
     local src = Logic.NodeSourceSummary and Logic.NodeSourceSummary(route.nodes)
     if type(src) == "string" and src ~= "" then
         line = line .. " " .. src
@@ -460,7 +471,7 @@ end
 
 -- state is "confirmed", "hidden", or nil / "reset" to clear the mark.
 -- Never writes the shipped catalog (lesson: in-game confirms live in SavedVariables).
-function ns.Mining_SetVeinMark(name, mapID, x, y, state, reason)
+function ns.Mining_SetVeinMark(name, mapID, x, y, state, reason, silent)
     if not db then
         return
     end
@@ -488,6 +499,9 @@ function ns.Mining_SetVeinMark(name, mapID, x, y, state, reason)
     Build(reason or "vein-mark")
     local zname = (Map.MapName and Map.MapName(mapID)) or "this zone"
     local oname = (type(name) == "string" and name ~= "") and name or "vein"
+    if silent then
+        return
+    end
     if state == "confirmed" then
         Say("Marked a " .. oname .. " vein in " .. zname .. " confirmed.")
     elseif state == "hidden" then
@@ -513,22 +527,43 @@ function ns.Mining_OnMined()
     end
     local w, h = Map.ZoneSize(zone)
     local ids = Logic.OreIdList(LinkedOreIds())
-    local best, bestOre, bestD
+    local best, bestD
+    local pools = {}
     for i = 1, #ids do
         local ore = OreName(ids[i])
         if type(ore) == "string" then
             local nodes = Logic.FallbackNodes(ore, zone)
             Logic.ApplyVeinMarks(nodes, VeinMarks(), ore, zone)
+            pools[#pools + 1] = { ore = ore, nodes = nodes }
             local hit, dist = Logic.NearestUnconfirmed(nodes, px, py, w, h)
             if hit and (not bestD or (dist and dist < bestD)) then
-                best, bestOre, bestD = hit, ore, dist
+                best, bestD = hit, dist
             end
         end
     end
     if not best then
         return
     end
-    ns.Mining_SetVeinMark(bestOre, zone, best.x, best.y, "confirmed", "mined")
+    local eps = Logic.SHARED_SPOT or 0.002
+    local marked = 0
+    for i = 1, #pools do
+        local pool = pools[i]
+        for j = 1, #pool.nodes do
+            local n = pool.nodes[j]
+            if type(n) == "table" and n.unconfirmed and not n.playerConfirmed and not n.hidden
+                and type(n.x) == "number" and type(n.y) == "number" then
+                local dx, dy = n.x - best.x, n.y - best.y
+                if dx * dx + dy * dy <= eps * eps then
+                    ns.Mining_SetVeinMark(pool.ore, zone, n.x, n.y, "confirmed", "mined", true)
+                    marked = marked + 1
+                end
+            end
+        end
+    end
+    if marked > 0 then
+        local zname = (Map.MapName and Map.MapName(zone)) or "this zone"
+        Say("Marked the vein you mined in " .. zname .. " confirmed for every linked ore at that spot.")
+    end
 end
 
 local function SpellNameFromID(id)
@@ -641,16 +676,21 @@ ns.Mining_RankedZonesForOre = RankedZonesForOre
 
 local function RankedZonesForLinked()
     local ids = Logic.OreIdList(LinkedOreIds())
+    local primary = (db and db.oreId) or ids[1]
     if #ids <= 1 then
-        return RankedZonesForOre(ids[1] or (db and db.oreId))
+        return RankedZonesForOre(primary)
     end
+    -- Guide picks and veins/hr follow the primary ore. Other linked ores
+    -- add their zones so a shared route can still be opened there.
     local merged, seen = {}, {}
-    for i = 1, #ids do
-        local list = ZonesForOre(ids[i])
+    local function take(list, primaryList)
         for j = 1, #list do
             local z = list[j]
             if type(z) == "table" and type(z.id) == "number" and not seen[z.id] then
                 seen[z.id] = true
+                if not primaryList then
+                    z.est = EstimateFor(OreName(primary), z.id)
+                end
                 merged[#merged + 1] = z
             elseif type(z) == "table" and seen[z.id] then
                 for k = 1, #merged do
@@ -662,11 +702,18 @@ local function RankedZonesForLinked()
             end
         end
     end
-    local label = LinkedOreLabel()
-    for i = 1, #merged do
-        merged[i].est = nil
+    local primaryZones = ZonesForOre(primary)
+    local ore = OreName(primary)
+    for i = 1, #primaryZones do
+        primaryZones[i].est = EstimateFor(ore, primaryZones[i].id)
     end
-    return Logic.RankForOre(merged, label, EffectiveFaction())
+    take(primaryZones, true)
+    for i = 1, #ids do
+        if ids[i] ~= primary then
+            take(ZonesForOre(ids[i]), false)
+        end
+    end
+    return Logic.RankForOre(merged, ore, EffectiveFaction())
 end
 
 function RefreshLists()
@@ -720,7 +767,14 @@ function Build(reason)
     route.zone = zone
     route.oreId = oreId
     route.oreKey = oreKey
-    route.oreIds = LinkedOreIds()
+    local oreCopy = {}
+    local liveIds = LinkedOreIds()
+    if type(liveIds) == "table" then
+        for id, on in pairs(liveIds) do
+            oreCopy[id] = on
+        end
+    end
+    route.oreIds = oreCopy
     route.nodes = nodes
     route.width = width
     route.height = height
@@ -1187,6 +1241,7 @@ UI.Bind({
                 end
             end
             if n <= 1 then
+                Say("One ore always stays linked.")
                 return
             end
             db.oreIds[id] = nil
@@ -1640,9 +1695,13 @@ function ns.Mining_ClearBlockedLegs(mapId)
     end
     local n = ns.Mining_BlockedLegCount(mapId)
     db.blockedLegs[mapId] = nil
+    local zname = (Map.MapName and Map.MapName(mapId)) or "this zone"
     if n > 0 then
         Build("clear-blocked")
         RefreshLists()
+        Say("Cleared " .. tostring(n) .. " blocked " .. (n == 1 and "leg" or "legs") .. " in " .. zname .. ".")
+    else
+        Say("No blocked legs in " .. zname .. ".")
     end
     return n
 end
@@ -1661,9 +1720,9 @@ function ns.Mining_BlockLegToNext(stopIndex, mapId)
     if n < 2 then
         return false
     end
-    local i = tonumber(stopIndex) or 1
-    if i < 1 or i > n then
-        i = 1
+    local i = tonumber(stopIndex)
+    if type(i) ~= "number" or i < 1 or i > n or i ~= math.floor(i) then
+        return false
     end
     local nxt = (i == n) and 1 or (i + 1)
     local a = route.clusters[route.order[i]]
@@ -1689,8 +1748,26 @@ function ns.Mining_BlockLegToNext(stopIndex, mapId)
         end
     end
     list[#list + 1] = leg
+    local zname = (Map.MapName and Map.MapName(mapId)) or "this zone"
     Build("block-leg")
     RefreshLists()
+    Say("Blocked the leg to the next stop in " .. zname .. ".")
+    local rebuilt = Map.GetRoute()
+    local eps = rebuilt and rebuilt.matchEps
+    local still = false
+    if type(rebuilt) == "table" and type(rebuilt.order) == "table" and type(rebuilt.clusters) == "table" then
+        for k = 1, #rebuilt.order do
+            local p = rebuilt.clusters[rebuilt.order[k]]
+            local q = rebuilt.clusters[rebuilt.order[(k == #rebuilt.order) and 1 or (k + 1)]]
+            if Logic.LegMatchesBlocked(p, q, leg, eps) then
+                still = true
+                break
+            end
+        end
+    end
+    if still then
+        Say("That leg is still used: there is no other way to link these stops.")
+    end
     return true
 end
 

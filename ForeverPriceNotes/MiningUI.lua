@@ -15,7 +15,7 @@ local PANEL_NAME = "ForeverPriceNotesMining"
 UI.PAGES = { "ore", "zone", "options" }
 UI.PAGE_LABELS = { ore = "Ore", zone = "Zone", options = "Options" }
 UI.ACTION_LABELS = { "Build route", "Show on map" }
-UI.SUBTITLE_TEXT = "Approximate straight-line loop. It does not follow roads or avoid rivers, mountains, or towns."
+UI.SUBTITLE_TEXT = "Approximate straight-line loop. It does not follow roads or avoid rivers or towns. Mount Hyjal avoids the main ridge, and you can block any leg by right-clicking a numbered stop."
 UI.ORE_HINT = "Highest Mining skill first. Click [ ] to link ores. Click a name to pick only that ore."
 UI.ZONE_HINT = "Your zone first. Click a zone for its ores."
 -- 0.3.37 (Tim, Nov 29 2026 13:59 EST): Ore -> its zones ranked best first;
@@ -328,6 +328,7 @@ local built = false
 local page = "ore"
 local shown = false
 local callbacks = {}
+local CB
 local api = {}
 local oreList, zoneList = {}, {}
 local allZoneList, zoneOreList = {}, {}
@@ -682,7 +683,7 @@ local function bindCheck(check, getter, setter)
     return check
 end
 
-local function CB(name, ...)
+CB = function(name, ...)
     local fn = callbacks[name]
     if type(fn) == "function" then
         return fn(...)
@@ -1097,11 +1098,6 @@ function UI.Layout()
                 b = MakeRow(panel)
                 b:SetScript("OnClick", function(self)
                     if not self._id then
-                        return
-                    end
-                    -- Link-box clicks must not also pick the ore.
-                    if self.link and self.link.IsShown and self.link:IsShown()
-                        and self.link.IsMouseOver and self.link:IsMouseOver() then
                         return
                     end
                     local key = ViewKey()

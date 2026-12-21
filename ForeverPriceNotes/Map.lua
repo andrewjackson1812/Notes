@@ -2731,6 +2731,9 @@ local function ensureVeinMenu()
   menu:SetHeight(62)
   menu:SetFrameStrata("TOOLTIP")
   menu:EnableMouse(true)
+  if menu.SetClampedToScreen then
+    menu:SetClampedToScreen(true)
+  end
   menu:Hide()
   local bg = menu:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints(menu)
@@ -2786,6 +2789,9 @@ local function ensureStopMenu()
   menu:SetHeight(80)
   menu:SetFrameStrata("TOOLTIP")
   menu:EnableMouse(true)
+  if menu.SetClampedToScreen then
+    menu:SetClampedToScreen(true)
+  end
   menu:Hide()
   local bg = menu:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints(menu)

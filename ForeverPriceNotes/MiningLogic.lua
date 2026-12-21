@@ -133,7 +133,7 @@ local function endpointNear(ax, ay, bx, by, eps)
 end
 
 -- Match a stored blocked leg to a candidate hop, either direction, each
--- endpoint within BLOCKED_LEG_EPS map units.
+-- endpoint within eps map units (default BLOCKED_LEG_EPS).
 function Logic.LegMatchesBlocked(a, b, leg, eps)
     if type(a) ~= "table" or type(b) ~= "table" or type(leg) ~= "table" then
         return false
@@ -165,15 +165,40 @@ function Logic.LegIsBlocked(a, b, blocked, eps)
     return false
 end
 
-Logic._legCtx = Logic._legCtx or { mapId = nil, blocked = nil }
-
-function Logic.SetLegContext(mapId, blocked)
-    Logic._legCtx = Logic._legCtx or {}
-    Logic._legCtx.mapId = mapId
-    Logic._legCtx.blocked = blocked
+-- Stops can sit 0.02 apart. A fixed 0.04 window then treats several
+-- different hops as the same blocked leg. Use the smaller of the default
+-- window and 45% of the closest pair of stops.
+function Logic.BlockedMatchEps(points)
+    local gap
+    if type(points) == "table" then
+        for i = 1, #points do
+            local a = points[i]
+            if type(a) == "table" and type(a.x) == "number" and type(a.y) == "number" then
+                for j = i + 1, #points do
+                    local b = points[j]
+                    if type(b) == "table" and type(b.x) == "number" and type(b.y) == "number" then
+                        local dx, dy = a.x - b.x, a.y - b.y
+                        local d = math.sqrt(dx * dx + dy * dy)
+                        if d > 1e-9 and (not gap or d < gap) then
+                            gap = d
+                        end
+                    end
+                end
+            end
+        end
+    end
+    local cap = Logic.BLOCKED_LEG_EPS or 0.04
+    if not gap then
+        return cap
+    end
+    local tight = 0.45 * gap
+    if tight < cap then
+        return tight
+    end
+    return cap
 end
 
-function Logic.LegCost(a, b, distFn, mapId, blocked)
+function Logic.LegCost(a, b, distFn, mapId, blocked, eps)
     local d
     if type(distFn) == "function" then
         d = distFn(a, b)
@@ -183,14 +208,7 @@ function Logic.LegCost(a, b, distFn, mapId, blocked)
     if type(d) ~= "number" then
         d = math.huge
     end
-    local ctx = Logic._legCtx
-    if mapId == nil and type(ctx) == "table" then
-        mapId = ctx.mapId
-    end
-    if blocked == nil and type(ctx) == "table" then
-        blocked = ctx.blocked
-    end
-    if Logic.CrossesTerrain(a, b, mapId) or Logic.LegIsBlocked(a, b, blocked) then
+    if Logic.CrossesTerrain(a, b, mapId) or Logic.LegIsBlocked(a, b, blocked, eps) then
         d = d + (Logic.TERRAIN_PENALTY or 100000)
     end
     return d
@@ -239,23 +257,48 @@ function Logic.Cluster(points, distFn, threshold)
     return clusters
 end
 
-function Logic.TourLength(points, order, distFn)
-    local n = #order
-    if n == 0 then
+-- Straight-line length. Never adds TERRAIN_PENALTY.
+function Logic.PlainTourLength(points, order, distFn)
+    local n = type(order) == "table" and #order or 0
+    if n < 2 or type(points) ~= "table" then
         return 0
     end
-    if n == 1 then
+    local step = distFn
+    if type(step) ~= "function" then
+        step = function(a, b)
+            return Logic.MapDistance(a, b)
+        end
+    end
+    local s = 0
+    for i = 1, n do
+        local nxt = i == n and 1 or (i + 1)
+        local d = step(points[order[i]], points[order[nxt]])
+        if type(d) == "number" then
+            s = s + d
+        end
+    end
+    return s
+end
+
+-- costFn, when passed, is the local penalty function for this build only.
+-- With no costFn the length is the plain distance.
+function Logic.TourLength(points, order, distFn, costFn)
+    if type(costFn) ~= "function" then
+        return Logic.PlainTourLength(points, order, distFn)
+    end
+    local n = type(order) == "table" and #order or 0
+    if n < 2 or type(points) ~= "table" then
         return 0
     end
     local s = 0
     for i = 1, n do
         local nxt = i == n and 1 or (i + 1)
-        s = s + Logic.LegCost(points[order[i]], points[order[nxt]], distFn)
+        s = s + costFn(points[order[i]], points[order[nxt]])
     end
     return s
 end
 
-function Logic.NearestNeighbor(points, distFn, start)
+function Logic.NearestNeighbor(points, distFn, start, costFn)
     local n = #points
     local order = {}
     if n == 0 then
@@ -263,6 +306,10 @@ function Logic.NearestNeighbor(points, distFn, start)
     end
     if not start or start < 1 or start > n then
         start = 1
+    end
+    local step = costFn
+    if type(step) ~= "function" then
+        step = distFn
     end
     local used = {}
     order[1] = start
@@ -272,7 +319,7 @@ function Logic.NearestNeighbor(points, distFn, start)
         local best, bestD = nil, math.huge
         for i = 1, n do
             if not used[i] then
-                local d = Logic.LegCost(points[last], points[i], distFn)
+                local d = step(points[last], points[i])
                 if d < bestD then
                     best = i
                     bestD = d
@@ -297,12 +344,16 @@ local function reverseSegment(order, i, j)
     end
 end
 
-function Logic.TwoOpt(points, order, distFn, maxPasses)
+function Logic.TwoOpt(points, order, distFn, maxPasses, costFn)
     local n = #order
     if n < 4 then
         return order
     end
     maxPasses = maxPasses or Logic.MAX_TWO_OPT_PASSES
+    local step = costFn
+    if type(step) ~= "function" then
+        step = distFn
+    end
     for _ = 1, maxPasses do
         local improved = false
         for i = 1, n - 2 do
@@ -312,8 +363,8 @@ function Logic.TwoOpt(points, order, distFn, maxPasses)
                     local j2 = (j == n) and 1 or (j + 1)
                     local a, b = points[order[i]], points[order[i2]]
                     local c, d = points[order[j]], points[order[j2]]
-                    local current = Logic.LegCost(a, b, distFn) + Logic.LegCost(c, d, distFn)
-                    local swapped = Logic.LegCost(a, c, distFn) + Logic.LegCost(b, d, distFn)
+                    local current = step(a, b) + step(c, d)
+                    local swapped = step(a, c) + step(b, d)
                     if swapped + 1e-9 < current then
                         reverseSegment(order, i2, j)
                         improved = true
@@ -365,7 +416,6 @@ function Logic.BuildLoop(nodes, opts)
     local distFn = function(a, b)
         return Logic.MapDistance(a, b, width, height)
     end
-    Logic.SetLegContext(opts.mapId, opts.blockedLegs)
     if type(nodes) ~= "table" or #nodes == 0 then
         return {
             clusters = {},
@@ -373,22 +423,40 @@ function Logic.BuildLoop(nodes, opts)
             length = 0,
             nodeCount = 0,
             clusterCount = 0,
+            forcedCrossings = 0,
             message = opts.emptyMessage or Logic.EmptyMessage(opts.oreName, opts.zoneName, opts.gmLoaded ~= false),
         }
     end
     local clusters = Logic.Cluster(nodes, distFn, threshold)
+    local matchEps = Logic.BlockedMatchEps(clusters)
+    local costFn = function(a, b)
+        return Logic.LegCost(a, b, distFn, opts.mapId, opts.blockedLegs, matchEps)
+    end
     local start = 1
     if opts.startX and opts.startY then
         start = Logic.NearestIndex(clusters, opts.startX, opts.startY, distFn)
     end
-    local order = Logic.NearestNeighbor(clusters, distFn, start)
-    order = Logic.TwoOpt(clusters, order, distFn, opts.maxPasses or Logic.MAX_TWO_OPT_PASSES)
+    local order = Logic.NearestNeighbor(clusters, distFn, start, costFn)
+    order = Logic.TwoOpt(clusters, order, distFn, opts.maxPasses or Logic.MAX_TWO_OPT_PASSES, costFn)
+    local forced = 0
+    if #order >= 2 then
+        for i = 1, #order do
+            local nxt = i == #order and 1 or (i + 1)
+            local a, b = clusters[order[i]], clusters[order[nxt]]
+            if Logic.CrossesTerrain(a, b, opts.mapId) or Logic.LegIsBlocked(a, b, opts.blockedLegs, matchEps) then
+                forced = forced + 1
+            end
+        end
+    end
     return {
         clusters = clusters,
         order = order,
-        length = Logic.TourLength(clusters, order, distFn),
+        -- Shown length is plain yards. The penalty only steers the loop.
+        length = Logic.PlainTourLength(clusters, order, distFn),
         nodeCount = #nodes,
         clusterCount = #clusters,
+        forcedCrossings = forced,
+        matchEps = matchEps,
         message = nil,
         usedYards = hasSize and true or false,
         threshold = threshold,
@@ -895,6 +963,12 @@ function Logic.NormalizeOreIds(db)
         db.oreIds[db.oreId] = true
         n = 1
     end
+    -- A non-empty oreIds set that does not contain the saved primary ore
+    -- is stale (a downgrade wrote oreId, then the addon was upgraded again).
+    if type(db.oreId) == "number" and n > 0 and not db.oreIds[db.oreId] then
+        db.oreIds = { [db.oreId] = true }
+        return db
+    end
     if type(db.oreId) ~= "number" or not db.oreIds[db.oreId] then
         local primary
         for id, on in pairs(db.oreIds) do
@@ -906,6 +980,7 @@ function Logic.NormalizeOreIds(db)
     end
     return db
 end
+Logic.SyncOreSelection = Logic.NormalizeOreIds
 
 local function OreNameOf(oreNames, oreId)
     if type(oreNames) == "function" then
@@ -917,8 +992,62 @@ local function OreNameOf(oreNames, oreId)
     return nil
 end
 
+-- Two catalog pins this close are the same rock (Heavy and Rich Thorium
+-- share many Mount Hyjal spots).
+Logic.SHARED_SPOT = 0.002
+
+local function attachOre(node, oreId, oreName)
+    node.oreIds = node.oreIds or {}
+    if type(node.oreNames) ~= "table" then
+        node.oreNames = {}
+    end
+    if type(oreId) == "number" then
+        node.oreIds[oreId] = true
+        if node.oreId == nil then
+            node.oreId = oreId
+        end
+    end
+    if type(oreName) == "string" and oreName ~= "" then
+        local seen = false
+        for i = 1, #node.oreNames do
+            if node.oreNames[i] == oreName then
+                seen = true
+                break
+            end
+        end
+        if not seen then
+            node.oreNames[#node.oreNames + 1] = oreName
+        end
+    end
+    if #node.oreNames > 1 then
+        local names = {}
+        for i = 1, #node.oreNames do
+            names[i] = node.oreNames[i]
+        end
+        table.sort(names)
+        node.oreNames = names
+        node.oreName = table.concat(names, " + ")
+        node.name = node.oreName
+    elseif node.oreNames[1] then
+        node.oreName = node.oreName or node.oreNames[1]
+        node.name = node.name or node.oreName
+    end
+end
+
+local function sameSpot(a, b)
+    if type(a) ~= "table" or type(b) ~= "table" then
+        return false
+    end
+    local dx = (a.x or 0) - (b.x or 0)
+    local dy = (a.y or 0) - (b.y or 0)
+    local eps = Logic.SHARED_SPOT or 0.002
+    return dx * dx + dy * dy <= eps * eps
+end
+
 -- Collect nodes for every linked ore. Each node is tagged with oreId
--- and oreName. Single-ore callers keep using CollectNodes.
+-- and oreName. Spots within SHARED_SPOT of another linked ore collapse
+-- to one physical vein that still lists every ore there. Single-ore
+-- callers keep using CollectNodes.
 function Logic.CollectNodesMulti(gm, zone, oreIds, oreNames, marks)
     local nodes = {}
     local list = Logic.OreIdList(oreIds)
@@ -941,7 +1070,29 @@ function Logic.CollectNodesMulti(gm, zone, oreIds, oreNames, marks)
                 oreId = oreId,
                 oreName = oreName or src.name,
             }
-            nodes[#nodes + 1] = node
+            attachOre(node, oreId, node.oreName)
+            local merged
+            if type(oreId) == "number" then
+                for k = 1, #nodes do
+                    local prev = nodes[k]
+                    if sameSpot(prev, node) and type(prev.oreIds) == "table" and not prev.oreIds[oreId] then
+                        merged = prev
+                        break
+                    end
+                end
+            end
+            if merged then
+                attachOre(merged, oreId, node.oreName)
+                if node.unconfirmed and not merged.playerConfirmed then
+                    merged.unconfirmed = true
+                end
+                if node.playerConfirmed then
+                    merged.playerConfirmed = true
+                    merged.unconfirmed = nil
+                end
+            else
+                nodes[#nodes + 1] = node
+            end
         end
     end
     return nodes
@@ -956,12 +1107,20 @@ function Logic.StopOreBreakdown(cluster, nodes)
     for m = 1, #cluster.members do
         local n = nodes[cluster.members[m]]
         if type(n) == "table" then
-            local name = n.oreName or n.name or "Vein"
-            if not counts[name] then
-                counts[name] = 0
-                names[#names + 1] = name
+            local listed
+            if type(n.oreNames) == "table" and #n.oreNames > 0 then
+                listed = n.oreNames
+            else
+                listed = { n.oreName or n.name or "Vein" }
             end
-            counts[name] = counts[name] + 1
+            for t = 1, #listed do
+                local name = listed[t]
+                if not counts[name] then
+                    counts[name] = 0
+                    names[#names + 1] = name
+                end
+                counts[name] = counts[name] + 1
+            end
         end
     end
     if #names == 0 then
@@ -1337,6 +1496,9 @@ function Logic.VeinTooltip(n)
         return nil
     end
     local name = (type(n.name) == "string" and n.name ~= "") and n.name or "This vein"
+    if type(n.oreNames) == "table" and #n.oreNames > 1 then
+        name = table.concat(n.oreNames, " + ")
+    end
     if n.hidden then
         return name .. " (hidden)"
     end
@@ -1467,7 +1629,7 @@ function Logic.ZoneEstimate(name, mapID, width, height, clusterYards, marks)
                 for k = 1, #m do
                     pts[k] = nodes[m[k]]
                 end
-                walk = walk + Logic.TourLength(pts, Logic.NearestNeighbor(pts, distFn, 1), distFn)
+                walk = walk + Logic.PlainTourLength(pts, Logic.NearestNeighbor(pts, distFn, 1), distFn)
             end
         end
         local yards = (r.length or 0) + walk

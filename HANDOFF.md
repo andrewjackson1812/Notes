@@ -63,7 +63,8 @@ All-zone ore linking and terrain routes. Branch `cursor/mining-ore-link-terrain-
 - `MiningCore.lua`, `MiningArrow.lua`, and `Map.lua` use the linked set for `Build()`, status text, `Mining_ActionMessage`, and the arrow token `route.oreKey`. Numbered-stop tooltips show the ore breakdown.
 - Terrain layer 1: `Logic.TERRAIN[mapId]` barrier segments, `Logic.SegmentsCross`, `Logic.LegCost` with `Logic.TERRAIN_PENALTY` 100000, used by `TourLength`, `NearestNeighbor`, `TwoOpt`, and `BuildLoop`. Mount Hyjal (`2482`) has 3 segments from `(0.330, 0.520)` to `(0.680, 0.500)`.
 - Terrain layer 2: `ForeverPriceNotesDB.mining.blockedLegs[mapId]` stores `{ ax, ay, bx, by }`. Matching is symmetric within 0.04 map units per endpoint. `Mining_BlockLegToNext`, `Mining_ClearBlockedLegs`, and `Mining_BlockedLegCount` live in `MiningCore.lua`. The Notes map numbered-stop right-click menu adds **Block leg to next stop** and, when N > 0, **Clear blocked legs in this zone (N)**, with height sized to the visible rows.
-- Version 0.19.2 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/mining_0192.lua`.
+- Review fixes (not checked in game): link-box callback is a local upvalue; shown length uses `PlainTourLength` and there is no module-wide leg context; shared spots within 0.002 collapse and a mine marks every linked ore there; blocked-leg matching uses the smaller of 0.04 and 45% of the closest stops; chat reports block, clear, a leg that cannot be avoided, and refusing to unlink the last ore; a stale `oreIds` set that does not contain `oreId` resets to that ore; the status line shows the blocked-leg count; zone ranking follows the primary ore.
+- Version 0.19.2 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/mining_0192.lua`. Checksums: `ForeverPriceNotes_v0.19.2.FILES.SHA256SUMS`.
 
 ## 0.19.1
 

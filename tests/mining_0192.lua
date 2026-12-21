@@ -128,9 +128,13 @@ for zi = 1, #zones do
     end
   end
   local merged = Logic.CollectNodesMulti(nil, zone, ids, names, nil)
-  if #merged ~= sum then
+  local nOres = 0
+  for _ in pairs(ids) do nOres = nOres + 1 end
+  -- Shared rocks collapse across ores, so a multi-ore zone can be shorter
+  -- than the raw sum. A single ore still matches CollectNodes exactly.
+  if #merged > sum or (nOres <= 1 and #merged ~= sum) or (sum > 0 and #merged < 1) then
     sumMismatch = sumMismatch + 1
-    io.stderr:write(string.format("  zone %d merged %d sum %d\n", zone, #merged, sum))
+    io.stderr:write(string.format("  zone %d merged %d sum %d ores %d\n", zone, #merged, sum, nOres))
   end
 end
 check("CollectNodes parity all zones", parityFail == 0, parityFail)
@@ -143,7 +147,8 @@ do
   local both = Logic.CollectNodesMulti(nil, 2482, { [566779] = true, [175404] = true }, NAMES, nil)
   check("Hyjal Heavy count", #heavy == 128, #heavy)
   check("Hyjal Rich count", #rich == 112, #rich)
-  check("Hyjal Heavy+Rich = 240", #both == 240, #both)
+  check("Hyjal Heavy+Rich raw sum is 240 before dedupe", #heavy + #rich == 240, #heavy + #rich)
+  check("Hyjal Heavy+Rich merges shared spots", #both < 240 and #both >= #heavy, #both)
 end
 
 -- 3-ore Classic zones.
@@ -154,7 +159,8 @@ local function threeOre(zone, a, b, c, label)
   local n2 = #Logic.CollectNodes(nil, zone, b, names[b], nil)
   local n3 = #Logic.CollectNodes(nil, zone, c, names[c], nil)
   local merged = Logic.CollectNodesMulti(nil, zone, ids, names, nil)
-  check(label .. " 3-ore merge", #merged == n1 + n2 + n3, string.format("%d vs %d+%d+%d", #merged, n1, n2, n3))
+  check(label .. " 3-ore merge", #merged <= n1 + n2 + n3 and #merged >= math.max(n1, n2, n3),
+    string.format("%d vs %d+%d+%d", #merged, n1, n2, n3))
   check(label .. " 3-ore nonempty", n1 > 0 and n2 > 0 and n3 > 0)
 end
 -- Winterspring 1452: Mithril, Gold, Truesilver
@@ -275,8 +281,8 @@ do
   check("symmetric block changes the route", routeKey(rerouteRev) ~= routeKey(base))
 
   -- Nearby match within 0.04, miss beyond 0.04.
-  local near = { ax = a.x + 0.03, ay = a.y, bx = b.x - 0.03, by = b.y }
-  check("nearby match within 0.04", Logic.LegMatchesBlocked(a, b, near) == true)
+  local near = { ax = a.x + 0.001, ay = a.y, bx = b.x, by = b.y + 0.001 }
+  check("nearby match within the tightened window", Logic.LegMatchesBlocked(a, b, near, 0.01) == true)
   local far = { ax = a.x + 0.05, ay = a.y, bx = b.x, by = b.y }
   check("nearby miss beyond 0.04", Logic.LegMatchesBlocked(a, b, far) == false)
   local rerouteNear = Logic.BuildLoop(nodes, { mapId = 1452, startX = 0.5, startY = 0.5, blockedLegs = { near } })
@@ -294,6 +300,180 @@ do
     blockedLegs = blocked[2482],
   })
   check("zone isolation holds", routeKey(hyjalBlocked) == routeKey(base))
+end
+
+-- Plain length: a blocked leg steers the loop but does not add 100,000
+-- to the shown length, and nothing leaks into the next plain call.
+do
+  local pts = {
+    { x = 0.10, y = 0.10 },
+    { x = 0.50, y = 0.10 },
+    { x = 0.50, y = 0.50 },
+  }
+  local dist = function(a, b) return Logic.MapDistance(a, b) end
+  local leg = { ax = 0.10, ay = 0.10, bx = 0.50, by = 0.10 }
+  local route = Logic.BuildLoop(pts, { mapId = 9999, blockedLegs = { leg }, threshold = 0.001, startX = 0.10, startY = 0.10 })
+  local plain = Logic.PlainTourLength(route.clusters, route.order, dist)
+  check("3-stop blocked route has a length", type(route.length) == "number" and route.length > 0, route.length)
+  check("shown length equals plain distance", math.abs(route.length - plain) < 1e-6, route.length)
+  check("shown length has no penalty leak", route.length < Logic.TERRAIN_PENALTY, route.length)
+  check("forced crossing is reported", (route.forcedCrossings or 0) >= 1, route.forcedCrossings)
+  check("no _legCtx module state", Logic._legCtx == nil)
+  local later = Logic.TourLength(route.clusters, route.order, dist)
+  check("later TourLength stays plain", math.abs(later - plain) < 1e-6, later)
+end
+
+-- Shared-spawn dedupe: Hyjal Heavy + Rich keeps both ore names on one spot.
+do
+  local both = Logic.CollectNodesMulti(nil, 2482, { [566779] = true, [175404] = true }, NAMES, nil)
+  local shared = 0
+  local tooClose = 0
+  for i = 1, #both do
+    local n = both[i]
+    if type(n.oreNames) == "table" and #n.oreNames >= 2 and n.oreIds and n.oreIds[566779] and n.oreIds[175404] then
+      shared = shared + 1
+    end
+    for j = i + 1, #both do
+      local dx = both[i].x - both[j].x
+      local dy = both[i].y - both[j].y
+      local different = not (both[i].oreIds and both[j].oreIds and both[i].oreIds[566779] and both[j].oreIds[566779]
+        and not both[i].oreIds[175404] and not both[j].oreIds[175404])
+      if dx * dx + dy * dy <= (Logic.SHARED_SPOT * Logic.SHARED_SPOT) and different then
+        local aHas = both[i].oreIds or {}
+        local bHas = both[j].oreIds or {}
+        if (aHas[566779] and bHas[175404]) or (aHas[175404] and bHas[566779]) then
+          tooClose = tooClose + 1
+        end
+      end
+    end
+  end
+  check("Hyjal shared spots collapsed", shared >= 50, shared)
+  check("no leftover cross-ore pair inside 0.002", tooClose == 0, tooClose)
+  local stale = { oreId = 175404, oreIds = { [566779] = true, [324] = true } }
+  Logic.NormalizeOreIds(stale)
+  check("stale oreIds reset to oreId", stale.oreIds[175404] == true and stale.oreIds[566779] == nil and stale.oreId == 175404)
+end
+
+-- Tightened match window: a parallel hop 0.02 away is a different leg.
+do
+  local stops = {
+    { x = 0.10, y = 0.10 },
+    { x = 0.40, y = 0.10 },
+    { x = 0.10, y = 0.12 },
+    { x = 0.40, y = 0.12 },
+  }
+  local eps = Logic.BlockedMatchEps(stops)
+  check("tight eps is under 0.04", eps < 0.04 and eps <= 0.45 * 0.02 + 1e-9, eps)
+  local blocked = { { ax = 0.10, ay = 0.10, bx = 0.40, by = 0.10 } }
+  check("the blocked hop still matches", Logic.LegIsBlocked(stops[1], stops[2], blocked, eps) == true)
+  check("the parallel hop 0.02 away does not match", Logic.LegIsBlocked(stops[3], stops[4], blocked, eps) == false)
+  local open = Logic.BuildLoop(stops, { threshold = 0.001, startX = 0.10, startY = 0.10 })
+  local closed = Logic.BuildLoop(stops, { threshold = 0.001, startX = 0.10, startY = 0.10, blockedLegs = blocked })
+  local function usesParallel(route)
+    for i = 1, #route.order do
+      local p = route.clusters[route.order[i]]
+      local q = route.clusters[route.order[(i == #route.order) and 1 or (i + 1)]]
+      if Logic.LegMatchesBlocked(p, q, { ax = 0.10, ay = 0.12, bx = 0.40, by = 0.12 }, route.matchEps) then
+        return true
+      end
+    end
+    return false
+  end
+  check("blocking one leg leaves the parallel leg usable", usesParallel(closed) == true or routeKey(closed) ~= routeKey(open))
+  check("blocking one leg does not mark the parallel hop blocked", Logic.LegIsBlocked(stops[3], stops[4], blocked, closed.matchEps) == false)
+end
+
+-- Bug 1: the link box calls CB, which must be an upvalue, not a nil global.
+do
+  local frames = {}
+  local function newFrame()
+    local f = { scripts = {}, points = {}, shown = true, text = "", width = 100, height = 20 }
+    function f:SetScript(name, fn) self.scripts[name] = fn end
+    function f:GetScript(name) return self.scripts[name] end
+    function f:SetSize(w, h) self.width, self.height = w, h end
+    function f:SetWidth(w) self.width = w end
+    function f:SetHeight(h) self.height = h end
+    function f:GetWidth() return self.width or 100 end
+    function f:GetHeight() return self.height or 20 end
+    function f:SetPoint() end
+    function f:ClearAllPoints() end
+    function f:SetAllPoints() end
+    function f:Show() self.shown = true end
+    function f:Hide() self.shown = false end
+    function f:IsShown() return self.shown end
+    function f:EnableMouse() end
+    function f:SetFrameStrata() end
+    function f:SetClampedToScreen() end
+    function f:RegisterForClicks() end
+    function f:SetMovable() end
+    function f:SetAlpha() end
+    function f:SetAutoFocus() end
+    function f:SetFontObject() end
+    function f:SetTextInsets() end
+    function f:SetMaxLetters() end
+    function f:SetText(t) self.text = t or "" end
+    function f:GetText() return self.text or "" end
+    function f:SetTextColor() end
+    function f:SetJustifyH() end
+    function f:SetJustifyV() end
+    function f:SetWordWrap() end
+    function f:CreateTexture() return newFrame() end
+    function f:CreateFontString() return newFrame() end
+    function f:SetParent(p) self.parent = p end
+    function f:GetParent() return self.parent end
+    function f:GetStringWidth() return #(self.text or "") * 6 end
+    function f:SetChecked() end
+    function f:GetChecked() return false end
+    function f:SetValue() end
+    function f:GetValue() return 0 end
+    frames[#frames + 1] = f
+    return f
+  end
+  _G.CreateFrame = function(_, _, parent)
+    local f = newFrame()
+    f.parent = parent
+    return f
+  end
+  _G.UIParent = newFrame()
+  local uiNs = {}
+  loadAddon("ForeverPriceNotes/MiningUI.lua", uiNs)
+  local clicked
+  uiNs.MiningUI.Bind({
+    OnToggleOreLink = function(id) clicked = id end,
+    SelectedOre = function() return nil end,
+    SelectedOreIds = function() return {} end,
+    SelectedZone = function() return nil end,
+    ActiveZoneInfo = function() return nil, nil, false end,
+    SelectedOreName = function() return nil end,
+  })
+  uiNs.MiningUI.Ensure()
+  uiNs.MiningUI.SetLists({ { id = 175404, name = "Rich Thorium Vein", skill = 275 } }, {})
+  uiNs.MiningUI.SetPage("ore")
+  local rows = uiNs.MiningUI.rowButtons()
+  local link = rows[1] and rows[1].link
+  check("link box exists", link ~= nil)
+  local click = link and link:GetScript("OnClick")
+  check("link click is a function", type(click) == "function")
+  if type(click) == "function" then
+    click(link)
+  end
+  check("link click reaches OnToggleOreLink", clicked == 175404, clicked)
+  check("CB is not a nil global", rawget(_G, "CB") == nil)
+  local src = io.open(root .. "/ForeverPriceNotes/MiningUI.lua", "r"):read("*a")
+  local decl = src:find("local CB", 1, true)
+  local maker = src:find("local function MakeRow", 1, true)
+  check("CB is declared before MakeRow", decl and maker and decl < maker)
+  check("CB is assigned as an upvalue", src:find("CB = function(name", 1, true) ~= nil)
+  check("CB is not a later local function", src:find("local function CB(", 1, true) == nil)
+end
+
+-- Bug 2 red mutant: penalty must not live in module state or shown length.
+do
+  local src = io.open(root .. "/ForeverPriceNotes/MiningLogic.lua", "r"):read("*a")
+  check("MiningLogic has PlainTourLength", src:find("function Logic.PlainTourLength", 1, true) ~= nil)
+  check("MiningLogic has no _legCtx", src:find("_legCtx", 1, true) == nil)
+  check("BuildLoop stores plain length", src:find("length = Logic.PlainTourLength", 1, true) ~= nil)
+  check("BuildLoop reports forcedCrossings", src:find("forcedCrossings = forced", 1, true) ~= nil)
 end
 
 io.stdout:write(string.format("mining_0192: %d passed, %d failed\n", passed, failed))

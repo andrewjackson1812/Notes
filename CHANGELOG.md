@@ -6,6 +6,7 @@
 - Routes, status text, the arrow label, and the arrow route identity use the linked set. Numbered-stop tooltips on the Notes map show the ore breakdown for that stop, for example `Rich Thorium Vein (3), Heavy Thorium Vein (2)`. Two linked ores show as `A + B`; three or more show as `N ores`.
 - **Terrain routes.** Built-in barriers penalize a straight-line leg that crosses a ridge. Mount Hyjal has a ridge from `(0.330, 0.520)` to `(0.680, 0.500)` so Heavy Thorium, Rich Thorium, and Heavy+Rich loops walk around the southern Foothill basin and the upper central basin, with the west and east connections left open.
 - **Block a leg.** Right-click a numbered stop on the Notes map and choose **Block leg to next stop**. The hop is saved per zone in `ForeverPriceNotesDB.mining.blockedLegs` and the route rebuilds around it. Matching is symmetric and allows 0.04 map units at each end. When the zone has blocked legs, the same menu also offers **Clear blocked legs in this zone (N)**. The menu height follows the visible rows.
+- Review fixes on the same version: the ore link box calls a local callback, shown loop length stays a plain distance, shared rocks count once, a blocked leg uses a tighter match, and chat says when a block or a clear happens.
 - Version 0.19.2 in the TOC and `Logic.lua` (`ns.VERSION`). 0.19.2 is not installed or checked in game yet.
 
 ## 0.19.1 (19 Dec 2026): minimap menu click fix

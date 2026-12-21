@@ -341,7 +341,13 @@ do
       if dx * dx + dy * dy <= (Logic.SHARED_SPOT * Logic.SHARED_SPOT) and different then
         local aHas = both[i].oreIds or {}
         local bHas = both[j].oreIds or {}
-        if (aHas[566779] and bHas[175404]) or (aHas[175404] and bHas[566779]) then
+        -- A leftover pair is one Heavy-only pin beside one Rich-only pin.
+        -- A second Heavy pin next to an already merged rock is a separate vein.
+        local aHeavyOnly = aHas[566779] and not aHas[175404]
+        local aRichOnly = aHas[175404] and not aHas[566779]
+        local bHeavyOnly = bHas[566779] and not bHas[175404]
+        local bRichOnly = bHas[175404] and not bHas[566779]
+        if (aHeavyOnly and bRichOnly) or (aRichOnly and bHeavyOnly) then
           tooClose = tooClose + 1
         end
       end
@@ -401,6 +407,8 @@ do
     function f:Show() self.shown = true end
     function f:Hide() self.shown = false end
     function f:IsShown() return self.shown end
+    function f:SetShown(v) self.shown = v and true or false end
+    function f:IsMouseOver() return false end
     function f:EnableMouse() end
     function f:SetFrameStrata() end
     function f:SetClampedToScreen() end

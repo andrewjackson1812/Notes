@@ -2721,6 +2721,26 @@ local function veinFillColors(n)
   return 0.90, 0.35, 0.12, 1, 0.90, 0.35, 0.12, 1, 7
 end
 
+-- A merged rock keeps each ore's own pin in node.parts. Marks must use
+-- those names and coordinates; the combined display name is not a key.
+local function markVeinFromMenu(n, zone, state)
+  if type(n) ~= "table" or type(ns.Mining_SetVeinMark) ~= "function" then
+    return
+  end
+  local mapID = n.mapID or zone
+  if type(n.parts) == "table" and #n.parts > 0 then
+    for i = 1, #n.parts do
+      local part = n.parts[i]
+      if type(part) == "table" then
+        local silent = i < #n.parts
+        ns.Mining_SetVeinMark(part.name, mapID, part.x, part.y, state, "menu", silent)
+      end
+    end
+    return
+  end
+  ns.Mining_SetVeinMark(n.name, mapID, n.x, n.y, state, "menu")
+end
+
 local function ensureVeinMenu()
   if M.veinMenu then
     return M.veinMenu
@@ -2755,10 +2775,7 @@ local function ensureVeinMenu()
       local n = menu.fpnNode
       local zone = menu.fpnZone
       menu:Hide()
-      if type(n) ~= "table" or type(ns.Mining_SetVeinMark) ~= "function" then
-        return
-      end
-      ns.Mining_SetVeinMark(n.name, n.mapID or zone, n.x, n.y, state, "menu")
+      markVeinFromMenu(n, zone, state)
     end)
     return b
   end
@@ -2894,11 +2911,7 @@ function ns.Map_ShowStopMenu(btn)
         end
         return
       end
-      local n = menu.fpnNode
-      if type(n) ~= "table" or type(ns.Mining_SetVeinMark) ~= "function" then
-        return
-      end
-      ns.Mining_SetVeinMark(n.name, n.mapID or menu.fpnZone, n.x, n.y, action, "menu")
+      markVeinFromMenu(menu.fpnNode, menu.fpnZone, action)
     end)
   end
   if menu.ClearAllPoints then menu:ClearAllPoints() end

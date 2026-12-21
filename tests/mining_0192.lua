@@ -394,6 +394,65 @@ do
   check("old mined chat line gone", coreMsg:find("confirmed for every linked ore", 1, true) == nil)
 end
 
+-- Menu marks on a merged rock must use each ore's own pin, not the combined name.
+do
+  local ids = { [566779] = true, [175404] = true }
+  local marks = {}
+  local before = Logic.CollectNodesMulti(nil, 2482, ids, NAMES, marks)
+  check("Hyjal Heavy+Rich starts at 187", #before == 187, #before)
+  local rock
+  for i = 1, #before do
+    local n = before[i]
+    if type(n.parts) == "table" and #n.parts >= 2 and math.abs(n.x - 0.1610) < 0.0001 and math.abs(n.y - 0.6190) < 0.0001 then
+      rock = n
+      break
+    end
+  end
+  check("merged rock keeps each ore pin", rock ~= nil and #rock.parts >= 2, rock and #rock.parts)
+
+  -- Same path as the map menu: mark every part, never the combined display name.
+  local function menuMark(node, state)
+    if type(node) ~= "table" or type(node.parts) ~= "table" then
+      return
+    end
+    for i = 1, #node.parts do
+      local part = node.parts[i]
+      local key = Logic.VeinKey(part.name, 2482, part.x, part.y)
+      if state == "reset" then
+        marks[key] = nil
+      else
+        marks[key] = state
+      end
+    end
+  end
+  menuMark(rock, "hidden")
+  local dead = false
+  for key in pairs(marks) do
+    if type(key) == "string" and key:find("Heavy Thorium Vein + Rich Thorium Vein", 1, true) then
+      dead = true
+    end
+  end
+  check("menu hide writes no combined-name key", dead == false)
+  local hidden = Logic.CollectNodesMulti(nil, 2482, ids, NAMES, marks)
+  check("menu hide removes the merged rock", #hidden == 186, #hidden)
+  local stillThere = false
+  for i = 1, #hidden do
+    if math.abs(hidden[i].x - 0.1610) < 0.0001 and math.abs(hidden[i].y - 0.6190) < 0.0001 then
+      stillThere = true
+    end
+  end
+  check("hidden merged rock is gone", stillThere == false)
+
+  menuMark(rock, "reset")
+  local restored = Logic.CollectNodesMulti(nil, 2482, ids, NAMES, marks)
+  check("menu reset brings the merged rock back", #restored == 187, #restored)
+
+  local mapSrc = io.open(root .. "/ForeverPriceNotes/Map.lua", "r"):read("*a")
+  check("map menu marks each part", mapSrc:find("markVeinFromMenu", 1, true) ~= nil)
+  check("vein menu uses the parts path", mapSrc:find("markVeinFromMenu(n, zone, state)", 1, true) ~= nil)
+  check("stop menu uses the parts path", mapSrc:find("markVeinFromMenu(menu.fpnNode, menu.fpnZone, action)", 1, true) ~= nil)
+end
+
 -- Tightened match window: a parallel hop 0.02 away is a different leg.
 do
   local stops = {

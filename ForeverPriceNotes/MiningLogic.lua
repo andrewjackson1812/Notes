@@ -1100,6 +1100,10 @@ function Logic.CollectNodesMulti(gm, zone, oreIds, oreNames, marks)
                 oreName = oreName or src.name,
             }
             attachOre(node, oreId, node.oreName)
+            -- Keep each ore's own pin. The merged display name is not a mark key.
+            node.parts = {
+                { name = oreName or src.name, x = src.x, y = src.y, oreId = oreId },
+            }
             local merged
             if type(oreId) == "number" then
                 for k = 1, #nodes do
@@ -1127,6 +1131,12 @@ function Logic.CollectNodesMulti(gm, zone, oreIds, oreNames, marks)
                 end
                 if node.hidden or merged.hidden then
                     merged.hidden = true
+                end
+                if type(merged.parts) ~= "table" then
+                    merged.parts = {}
+                end
+                for p = 1, #node.parts do
+                    merged.parts[#merged.parts + 1] = node.parts[p]
                 end
             else
                 nodes[#nodes + 1] = node

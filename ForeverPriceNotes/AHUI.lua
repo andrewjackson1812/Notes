@@ -2,11 +2,14 @@
 -- Auction House Browse page (Blizzard_AuctionHouseUI): category tree on the
 -- left (AHBrowse.lua, from Camelot/Blizzard_AuctionData.lua), name search box,
 -- Filter dropdown (level range, Usable items, rarity), sortable columns
--- (Name with icon and quality color, Level, Qty, Unit Price, House), result
--- count. Prices are the helper's snapshot (Data.lua), not live listings.
+-- (Name with icon and quality color, Level or Skill, Qty, Unit Price, House),
+-- result count. Prices are the helper's snapshot (Data.lua), not live listings.
 -- Item class/subclass/slot/icon: C_Item.GetItemInfoInstant (client data, no
 -- server query). Required level, quality and "usable": the item cache, asked
 -- a few items at a time only while the tab is shown and never in combat.
+-- 0.19.3: Recipes show required profession skill (C_TooltipInfo.GetItemByID
+-- during that same hydration pass). Never query tooltips on frame render and
+-- never touch Blizzard's AuctionHouseFrame.
 -- Search and browse only: no buying and no Auction House frame contact of
 -- any kind (the real Auction House stays untouched; lesson 62).
 -- Never SetFocus (lesson 19). Layout: AH_B.Plan (the kit checks the same plan).
@@ -15,7 +18,8 @@ local B = ns.AH_B
 
 local A = { shown = false, rows = {}, houseBtns = {}, treeBtns = {}, bar = {}, heads = {}, offset = 0,
   query = "", results = {}, counts = {}, treeOffset = 0, treeOpen = false, filterOpen = false,
-  optionsOpen = false, sort = "price", desc = false, cat = nil, loadQ = {}, loadQueued = {} }
+  optionsOpen = false, sort = "price", desc = false, cat = nil, loadQ = {}, loadQueued = {},
+  skillQ = {}, skillQueued = {}, skillHot = {}, skillHotAt = 1, skillAt = 1 }
 ns.AH_UI = A
 local api = {}
 local noticeShown = false
@@ -109,6 +113,7 @@ A.instant = instant
 
 -- Required level, quality and "usable" need the item cache. Only read it;
 -- loads are queued (see tick) and never requested from here.
+local queueSkill
 local function full(id)
   local i = instant(id)
   if i.full then return i end
@@ -134,6 +139,7 @@ local function full(id)
     if okL and type(pl) == "number" then i.usable = i.lvl <= pl end
   end
   i.full = true
+  if i.c == B.CLASS.Recipe and not i.skillReady then queueSkill(id) end
   return i
 end
 A.full = full
@@ -142,6 +148,47 @@ local function queueLoad(id)
   if A.loadQueued[id] then return end
   A.loadQueued[id] = true
   A.loadQ[#A.loadQ + 1] = id
+end
+
+-- Recipe skill: queued here, read in tick after GetItemInfo has loaded.
+-- hot = true puts a visible row ahead of the snapshot queue.
+queueSkill = function(id, hot)
+  B.QueueSkill(A, id, hot)
+end
+A.queueSkill = queueSkill
+
+local function shownLevel(i)
+  return B.DisplayLevel(i)
+end
+A.shownLevel = shownLevel
+
+local function hydrateSkill(id)
+  local i = instant(id)
+  if i.skillReady then return true end
+  if i.c ~= B.CLASS.Recipe then
+    i.skillReady = true
+    return true
+  end
+  -- Only cache after GetItemInfo has loaded, so uncached items retry cleanly.
+  if not i.full then
+    full(id)
+    if not i.full then return false end
+  end
+  i.skill = B.ReadRecipeSkill(id)
+  i.skillReady = true
+  return true
+end
+A.hydrateSkill = hydrateSkill
+
+-- A loaded recipe only needs its skill. queueLoad re-requests the item and
+-- clears full, skill, and skillReady.
+local function queuePending(id, i, hot)
+  if i and i.c == B.CLASS.Recipe and i.full and not i.skillReady then
+    queueSkill(id, hot)
+    return
+  end
+  queueLoad(id)
+  if i and i.c == B.CLASS.Recipe then queueSkill(id, hot) end
 end
 
 -- ------------------------------------------------------------- categories
@@ -254,17 +301,24 @@ local function run()
       low = name:lower()
       if hasText and not B.NameMatches(pq, low) then ok = false end
     end
-    if ok and not plainF then
+    if ok then
       full(id)
-      local pass, unknown = B.FilterPasses(f, { lvl = i.lvl, q = q or i.q, usable = i.usable })
-      if unknown then counts.loading = counts.loading + 1; queueLoad(id) end
+      if i.c == B.CLASS.Recipe and not i.skillReady then queueSkill(id) end
+    end
+    local shown = ok and shownLevel(i) or nil
+    if ok and not plainF then
+      local pass, unknown = B.FilterPasses(f, { lvl = shown, q = q or i.q, usable = i.usable })
+      if unknown then
+        counts.loading = counts.loading + 1
+        queuePending(id, i)
+      end
       ok = pass
     end
     if ok then
       for _, hid in ipairs(hids) do
         local row = e.rowFor(hid, id)
         if row then
-          out[#out + 1] = { id = id, name = name, low = low, q = q or i.q, lvl = i.lvl, icon = i.icon,
+          out[#out + 1] = { id = id, name = name, low = low, q = q or i.q, lvl = shown, icon = i.icon,
             house = hid, min = row[1] or 0, qty = row[3] or 0 }
         end
       end
@@ -345,7 +399,7 @@ local function filterLabels()
   for i, k in ipairs(A.FILTER_ROWS) do
     local qi = k:match("^q(%d)$")
     if qi then out[i] = B.QUALITY_NAMES[tonumber(qi)] .. "      "
-    elseif k == "levels" then out[i] = "Min 00  to  Max 00"
+    elseif k == "levels" then out[i] = "Min 000  to  Max 000"
     elseif k == "Usable items" then out[i] = "Usable items      "
     else out[i] = k end
   end
@@ -379,7 +433,7 @@ function A.plan(w, h)
   return B.Plan(w, h, { measure = measure, houses = houseList(), treeRows = treeRows(), treeOffset = A.treeOffset,
     treeOpen = A.treeOpen, status = statusText(), asof = (asofText()), hint = hintText(), hintShort = hintText(true), all = A.house == "all",
     filterOpen = A.filterOpen, optionsOpen = A.optionsOpen, filterRows = filterLabels(), optionRows = optionLabels(),
-    filterLabel = filterButtonLabel(),
+    filterLabel = filterButtonLabel(), levelHeader = B.DetailHeader(A.cat),
     autoCooldown = d.autoCooldown, autoRate = d.autoRate,
     autoCooldownSec = d.autoCooldownSec, autoRateCount = d.autoRateCount,
     autoRateWindow = d.autoRateWindow, autoBlockLimit = d.autoBlockLimit })
@@ -453,8 +507,8 @@ local function paint()
       row.ahpName:SetTextColor(c[1], c[2], c[3])
       if r.lvl == nil then
         local inf = full(r.id)
-        r.lvl = inf.lvl
-        if r.lvl == nil then queueLoad(r.id) end
+        r.lvl = shownLevel(inf)
+        if r.lvl == nil then queuePending(r.id, inf, true) end
       end
       setCol(row, row.ahpLevel, P.cols.level, r.lvl == nil and "..." or (r.lvl > 0 and tostring(r.lvl) or ""))
       setCol(row, row.ahpQty, P.cols.qty, tostring(r.qty))
@@ -966,7 +1020,7 @@ local function build()
   ts:Hide()
   A.treeSlider = ts
 
-  local HELP = { name = "Sort by name.", level = "Sort by required level (loads from the game a few items at a time).",
+  local HELP = { name = "Sort by name.",
     qty = "Sort by how many are listed.", price = "Sort by the cheapest price per item.", house = "Sort by auction house." }
   for _, id in ipairs({ "name", "level", "qty", "price", "house" }) do
     local hb = makeButton(panel, id)
@@ -977,7 +1031,10 @@ local function build()
       if d then d.searchSort, d.searchSortDesc = A.sort, A.desc end
       update()
     end)
-    hb:SetScript("OnEnter", function(self) tip(self, self.fpnLabel:GetText(), HELP[id] .. " Click again to reverse.") end)
+    hb:SetScript("OnEnter", function(self)
+      local help = (id == "level") and B.DetailHeaderTip(A.cat) or HELP[id]
+      tip(self, self.fpnLabel:GetText(), help .. " Click again to reverse.")
+    end)
     hb:SetScript("OnLeave", hideTip)
     A.heads[id] = hb
   end
@@ -1042,13 +1099,13 @@ local function build()
     if not ok or not eb then eb = CreateFrame("EditBox", name, fp) end
     eb:SetAutoFocus(false)
     if eb.SetNumeric then eb:SetNumeric(true) end
-    eb:SetMaxLetters(2)
+    eb:SetMaxLetters(3)
     eb:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
     eb:SetScript("OnEnterPressed", function(self) self:ClearFocus() end)
     eb:SetScript("OnTextChanged", function(self, userInput)
       if not userInput then return end
       local v = tonumber(self:GetText() or "") or 0
-      filters()[key] = math.max(0, math.min(99, math.floor(v)))
+      filters()[key] = B.ClampFilterLevel(v)
       update()
     end)
     return eb
@@ -1203,10 +1260,33 @@ function A.tick(elapsed)
       local id = table.remove(A.loadQ, 1)
       A.loadQueued[id] = nil
       if e then e.requestItem(id) end
-      if INFO[id] then INFO[id].full = nil end
+      if INFO[id] then
+        INFO[id].full = nil
+        INFO[id].skillReady = nil
+        INFO[id].skill = nil
+      end
       n = n + 1
     end
-    if n > 0 then A.settle = 8
+    -- Recipe skill: same chunked pass, after the item cache load. Never query
+    -- tooltips from paint. Visible rows are taken before the snapshot queue.
+    local batch = B.TakeSkills(A, LOAD_PER_TICK, 64)
+    local sn = #batch
+    for si = 1, sn do
+      local id = batch[si]
+      if not hydrateSkill(id) then
+        -- Item cache not ready: request the load; full() queues skill after it lands.
+        queueLoad(id)
+      end
+    end
+    if n > 0 or sn > 0 then
+      A.settle = 8
+      -- Rebuild now only when the displayed level is the sort or the filter.
+      -- Otherwise paint the rows already on screen so "..." clears as skills land.
+      if sn > 0 then
+        local f = filters()
+        local levelFilter = (tonumber(f.minLevel) or 0) > 0 or (tonumber(f.maxLevel) or 0) > 0
+        if A.sort == "level" or levelFilter then rebuild = true else paint() end
+      end
     elseif (A.settle or 0) > 0 then
       A.settle = A.settle - 1
       if A.settle % 4 == 0 then rebuild = true end

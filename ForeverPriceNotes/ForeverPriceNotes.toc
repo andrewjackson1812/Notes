@@ -2,7 +2,7 @@
 ## Title: Notes
 ## Notes: Account-wide notes with item and quest links, auction prices, a zone map with pins, a kill tracker, a gold tracker with named dungeon and raid sessions, a built-in Forever quests tab, a notes calculator with gold prices and quest or craft shopping lists, Track quest in a note with live kill and item counts, linkable quest items and rewards, and its own quest map, minimap, tracker, tooltips, and Find (replaces Questie), a Quests search for NPCs, objects, items and places with map pins and shaded spawn areas, full quest chains, quest reward search with AH-style and BiS filters, plus Best in Slot lists from Forever sources, share to chat, attunements grouped by raid, dungeon maps, a Mining tab with ore routes (was ForeverMining), and a Professions tab with trainers, tier levels, patterns, and crafting materials, plus your average item level on the character sheet, a Gear Plan tab (BiS gear slot by slot with stats, your own plans), a Tier tab (tier sets for every class with drop chances and set bonuses), a PvP tab (gear, best in slot, talent grids, and ranks), and a Rep filter on the Quests tab (every quest for one reputation faction in all zones, with xp and rep totals), and a waypoint arrow (/wayp 45.2 60.1) that points to typed coordinates with the distance in yards
 ## Author: Tim
-## Version: 0.19.2
+## Version: 0.19.3
 ## SavedVariables: ForeverPriceNotesDB
 ## OptionalDeps: ForeverAHPrices, GatherMate2, ForeverMining
 

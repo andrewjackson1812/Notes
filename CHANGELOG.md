@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.3 (21 Dec 2026): AH Level column matches Forever skill and required level
+
+- The AH tab Level column now follows WoW Forever 1.60.1's Auction House (`Blizzard_AuctionHouseUI/Camelot/Blizzard_AuctionData.lua`). Weapons, Armor, Consumables, and All keep the header **Level** and show required character level (`minLevel` from `C_Item.GetItemInfo`). Recipes, including every Recipe subcategory (Alchemy, Blacksmithing, Cooking, Enchanting, Engineering, First Aid, Leatherworking, Tailoring, Book), switch the header to **Skill** and show required profession skill.
+- In All, a recipe with a profession skill still shows that skill. A class book or other recipe that only has a character level falls back to `minLevel`. The column header hover text matches Skill or Level.
+- Recipe skill is read with `C_TooltipInfo.GetItemByID` during the existing chunked item-load pass, after `GetItemInfo` has loaded the item. Tooltips are not queried on frame render, and Blizzard's Auction House frame is not touched. Tooltip fields go through `issecretvalue`. Structured `UsageRequirement` / `Skill` lines and the text `Requires Blacksmithing (35)` are both read; `Requires Level 40` is never treated as a skill.
+- Sort and Min/Max filter use the displayed Level or Skill value. Min and Max accept 3 digits (0 to 300).
+- Version 0.19.3 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/ah_level_0193.lua`. Checksums: `ForeverPriceNotes_v0.19.3.FILES.SHA256SUMS`. 0.19.3 is not installed or checked in game yet.
+
 ## 0.19.2 (21 Dec 2026): all-zone ore linking and terrain routes
 
 - **Linked ores.** The Mining tab can route more than one ore at once in every zone. A `[ ]` / `[x]` box on the left of each ore row (Ore list and Zone page ore list) links or unlinks that ore. The last remaining ore stays linked. Clicking the ore name picks only that ore. Linked ores are saved in `ForeverPriceNotesDB.mining.oreIds` as `{ [oreId] = true }`. `db.oreId` stays the primary ore. An older save that only has `oreId` is copied into `oreIds` on load.

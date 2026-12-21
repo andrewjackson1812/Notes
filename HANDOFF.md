@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.19.1: handoff notes
+# Notes (ForeverPriceNotes) 0.19.2: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.19.1** (Interface 16001) on branch `cursor/minimap-menu-click-fix-2e8e`, based on `main` at `6ffee89` (0.19.0, pull request #7 merged). Previous version: 0.19.0.
-- In game: 0.19.1 is not installed or checked in game yet. Tim confirmed the 0.19.0 minimap menu bug in game on WoW Forever / 12.0.1: clicking "BG Tracker: On" closed the menu without toggling. What is installed on Tim's Mac is not checked here.
-- Pull requests #5 (0.17.0), #6 (0.18.0) and #7 (0.19.0) are merged into `main`.
+- Version **0.19.2** (Interface 16001) on branch `cursor/mining-ore-link-terrain-a1bf`, based on `main` at `d586d5d` (0.19.1, pull request #8 merged). Previous version: 0.19.1.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 is not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0) and #8 (0.19.1) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,18 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.19.2
+
+All-zone ore linking and terrain routes. Branch `cursor/mining-ore-link-terrain-a1bf`, based on 0.19.1 (`d586d5d`). Not installed or checked in game yet.
+
+- Linked ores: `ForeverPriceNotesDB.mining.oreIds` is a set `{ [oreId] = true }`. `db.oreId` stays the primary ore. Load migrates a lone `oreId` into `oreIds` when the set is missing or empty. Works in all 43 zones that ship coordinates in `MiningOreData.lua`.
+- `Logic.CollectNodesMulti` keeps `Logic.CollectNodes` for single-ore callers and tags each node with `oreId` / `oreName`. `Logic.StopOreBreakdown`, `Logic.OreSelectionLabel`, and `Logic.OreSelectionKey` format the linked set and per-stop counts.
+- Mining UI: `[x]` / `[ ]` on the left of each ore row in the Ore list and the Zone page ore list. The link box links or unlinks; the last ore cannot be unlinked. Clicking the name selects only that ore. No `SetFocus`.
+- `MiningCore.lua`, `MiningArrow.lua`, and `Map.lua` use the linked set for `Build()`, status text, `Mining_ActionMessage`, and the arrow token `route.oreKey`. Numbered-stop tooltips show the ore breakdown.
+- Terrain layer 1: `Logic.TERRAIN[mapId]` barrier segments, `Logic.SegmentsCross`, `Logic.LegCost` with `Logic.TERRAIN_PENALTY` 100000, used by `TourLength`, `NearestNeighbor`, `TwoOpt`, and `BuildLoop`. Mount Hyjal (`2482`) has 3 segments from `(0.330, 0.520)` to `(0.680, 0.500)`.
+- Terrain layer 2: `ForeverPriceNotesDB.mining.blockedLegs[mapId]` stores `{ ax, ay, bx, by }`. Matching is symmetric within 0.04 map units per endpoint. `Mining_BlockLegToNext`, `Mining_ClearBlockedLegs`, and `Mining_BlockedLegCount` live in `MiningCore.lua`. The Notes map numbered-stop right-click menu adds **Block leg to next stop** and, when N > 0, **Clear blocked legs in this zone (N)**, with height sized to the visible rows.
+- Version 0.19.2 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/mining_0192.lua`.
 
 ## 0.19.1
 

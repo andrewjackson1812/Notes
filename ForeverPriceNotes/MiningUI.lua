@@ -16,12 +16,12 @@ UI.PAGES = { "ore", "zone", "options" }
 UI.PAGE_LABELS = { ore = "Ore", zone = "Zone", options = "Options" }
 UI.ACTION_LABELS = { "Build route", "Show on map" }
 UI.SUBTITLE_TEXT = "Approximate straight-line loop. It does not follow roads or avoid rivers, mountains, or towns."
-UI.ORE_HINT = "Highest Mining skill first. Click an ore for its zones."
+UI.ORE_HINT = "Highest Mining skill first. Click [ ] to link ores. Click a name to pick only that ore."
 UI.ZONE_HINT = "Your zone first. Click a zone for its ores."
 -- 0.3.37 (Tim, Nov 29 2026 13:59 EST): Ore -> its zones ranked best first;
 -- Zone -> its ores ranked best first. "~N veins/hr est." is an estimate.
 UI.ORE_ZONES_HINT = "Zones: Wowhead and Icy Veins picks first, then most veins/hr (estimate):"
-UI.ZONE_ORES_HINT = "Ores here, most veins/hr first (estimate):"
+UI.ZONE_ORES_HINT = "Ores here, most veins/hr first. Click [ ] to link ores:"
 UI.BACK_ORES = "All ores"
 UI.BACK_ZONES = "All zones"
 UI.SEARCH_HINT = { ore_list = "Search ores", ore_detail = "Search zones", zone_list = "Search zones", zone_detail = "Search ores" }
@@ -469,6 +469,32 @@ local function MakeRow(parent)
     end
     note:SetTextColor(COLORS.dim[1], COLORS.dim[2], COLORS.dim[3])
     b.note = note
+    -- 0.19.2: link box on the left of ore rows. Own button so a click
+    -- does not also pick the ore. Never takes keyboard focus.
+    local link = _G.CreateFrame("Button", nil, b)
+    link:SetSize(22, 18)
+    link:SetPoint("LEFT", b, "LEFT", 2, 0)
+    link:EnableMouse(true)
+    if link.RegisterForClicks then
+        link:RegisterForClicks("LeftButtonUp")
+    end
+    local linkFS = link:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    linkFS:SetPoint("CENTER", link, "CENTER", 0, 0)
+    linkFS:SetText("[ ]")
+    linkFS:SetTextColor(COLORS.gold[1], COLORS.gold[2], COLORS.gold[3])
+    link.text = linkFS
+    link:Hide()
+    link:SetScript("OnClick", function(self)
+        local row = self:GetParent()
+        if row and row._id then
+            CB("OnToggleOreLink", row._id, row._name)
+        end
+    end)
+    link:SetScript("OnEnter", function(self)
+        Tip(self, "Link ore", "Add or remove this ore from the route. The last remaining ore stays linked.")
+    end)
+    link:SetScript("OnLeave", HideTip)
+    b.link = link
     b:SetScript("OnEnter", function(self)
         if self._tipTitle then
             Tip(self, self._tipTitle, self._tip)
@@ -991,7 +1017,7 @@ function UI.Layout()
             hintText = ore and (ore .. ": Wowhead and Icy Veins picks first, then most veins/hr (estimate).") or nil
         else
             local _, zname = CB("ActiveZoneInfo")
-            hintText = zname and (zname .. ": ores, most veins/hr first (estimate).") or nil
+            hintText = zname and (zname .. ": ores, most veins/hr first. Click [ ] to link ores.") or nil
         end
     end
     local plan = UI.TabPlan(w, h, {
@@ -1073,6 +1099,11 @@ function UI.Layout()
                     if not self._id then
                         return
                     end
+                    -- Link-box clicks must not also pick the ore.
+                    if self.link and self.link.IsShown and self.link:IsShown()
+                        and self.link.IsMouseOver and self.link:IsMouseOver() then
+                        return
+                    end
                     local key = ViewKey()
                     if key == "ore_list" then
                         -- pick the ore, then show its zones ranked best first
@@ -1140,9 +1171,11 @@ function UI.Layout()
 end
 
 -- Fit a row: name on the left, short note on the right only when both fit.
-local function FillRow(b, label, note, rowW, shortNote)
+-- leftPad leaves room for the ore-link box on ore rows.
+local function FillRow(b, label, note, rowW, shortNote, leftPad)
+    leftPad = tonumber(leftPad) or 6
     b.text:SetText(label or "")
-    local avail = (rowW or 0) - 12
+    local avail = (rowW or 0) - leftPad - 6
     local lw = Measure(label or "")
     if note and note ~= "" and shortNote and lw + 8 + Measure(note) > avail then
         note = shortNote
@@ -1151,15 +1184,28 @@ local function FillRow(b, label, note, rowW, shortNote)
         b.note:SetText(note)
         b.note:Show()
         b.text:ClearAllPoints()
-        b.text:SetPoint("LEFT", b, "LEFT", 6, 0)
+        b.text:SetPoint("LEFT", b, "LEFT", leftPad, 0)
         b.text:SetPoint("RIGHT", b.note, "LEFT", -8, 0)
     else
         b.note:SetText("")
         b.note:Hide()
         b.text:ClearAllPoints()
-        b.text:SetPoint("LEFT", b, "LEFT", 6, 0)
+        b.text:SetPoint("LEFT", b, "LEFT", leftPad, 0)
         b.text:SetPoint("RIGHT", b, "RIGHT", -6, 0)
     end
+end
+
+local function PaintOreLink(b, oreId, show)
+    if not b or not b.link then
+        return
+    end
+    if not show then
+        b.link:Hide()
+        return
+    end
+    local linked = CB("OreLinked", oreId) == true
+    b.link.text:SetText(linked and "[x]" or "[ ]")
+    b.link:Show()
 end
 
 function UI.PaintLists()
@@ -1167,6 +1213,7 @@ function UI.PaintLists()
         return
     end
     local selectedOre = CB("SelectedOre")
+    local selectedIds = CB("SelectedOreIds") or {}
     local selectedZone = CB("SelectedZone")
     local key = ViewKey()
     local n = W.rowCount or 0
@@ -1195,10 +1242,11 @@ function UI.PaintLists()
                 end
                 local zones = Logic and Logic.OreZoneList and Logic.OreZoneList(item.name) or {}
                 local note = (#zones == 1) and "1 zone" or ((#zones > 1) and (tostring(#zones) .. " zones") or nil)
-                FillRow(b, label, note, rowW)
+                FillRow(b, label, note, rowW, nil, 26)
+                PaintOreLink(b, item.id, true)
                 b._tipTitle = item.name or "Ore"
                 b._tip = item.zoneTooltip or item.zoneText
-                StyleRow(b, selectedOre == item.id)
+                StyleRow(b, selectedIds[item.id] == true or selectedOre == item.id)
             elseif key == "ore_detail" then
                 -- guide picks show their tag (Wowhead / Icy Veins); the rest the estimate
                 local note = Logic.GuideNote and Logic.GuideNote(item) or nil
@@ -1206,6 +1254,7 @@ function UI.PaintLists()
                 if note and item.est then
                     note = note .. ", " .. Logic.RankNote(item)
                 end
+                PaintOreLink(b, item.id, false)
                 FillRow(b, item.name or "Unknown zone", note or Logic.RankNote(item), rowW, short or Logic.RankNote(item, true))
                 b._tipTitle = item.name or "Zone"
                 local tip = Logic.EstimateTooltip(item.est, oreName, item.name) or UI.NoEstimateTip(item)
@@ -1221,6 +1270,7 @@ function UI.PaintLists()
                 end
             elseif key == "zone_list" then
                 local note = item.current and "your zone" or ((item.ores or 0) == 1 and "1 ore" or (tostring(item.ores or 0) .. " ores"))
+                PaintOreLink(b, item.id, false)
                 FillRow(b, item.name or "Unknown zone", note, rowW)
                 b._tipTitle = item.name or "Zone"
                 b._tip = item.current and "The zone you are in. The route follows you when you change zones."
@@ -1235,17 +1285,21 @@ function UI.PaintLists()
                 if Logic and Logic.FormatOreName then
                     label = Logic.FormatOreName(label, item.skill)
                 end
-                FillRow(b, label, Logic.RankNote(item), rowW, Logic.RankNote(item, true))
+                FillRow(b, label, Logic.RankNote(item), rowW, Logic.RankNote(item, true), 26)
+                PaintOreLink(b, item.id, true)
                 b._tipTitle = item.name or "Ore"
                 b._tip = Logic.EstimateTooltip(item.est, item.name, activeZoneName) or UI.NoEstimateTip(item)
                 if Logic.GuideTooltip then
                     b._tip = Logic.GuideTooltip(item, item.name) .. "\n" .. (b._tip or "")
                 end
-                StyleRow(b, selectedOre == item.id)
+                StyleRow(b, selectedIds[item.id] == true or selectedOre == item.id)
             end
             b:Show()
         else
             b._id, b._name, b._tip, b._tipTitle, b._current, b._noData = nil, nil, nil, nil, nil, nil
+            if b.link then
+                b.link:Hide()
+            end
             b:Hide()
         end
     end

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.2 (21 Dec 2026): all-zone ore linking and terrain routes
+
+- **Linked ores.** The Mining tab can route more than one ore at once in every zone. A `[ ]` / `[x]` box on the left of each ore row (Ore list and Zone page ore list) links or unlinks that ore. The last remaining ore stays linked. Clicking the ore name picks only that ore. Linked ores are saved in `ForeverPriceNotesDB.mining.oreIds` as `{ [oreId] = true }`. `db.oreId` stays the primary ore. An older save that only has `oreId` is copied into `oreIds` on load.
+- Routes, status text, the arrow label, and the arrow route identity use the linked set. Numbered-stop tooltips on the Notes map show the ore breakdown for that stop, for example `Rich Thorium Vein (3), Heavy Thorium Vein (2)`. Two linked ores show as `A + B`; three or more show as `N ores`.
+- **Terrain routes.** Built-in barriers penalize a straight-line leg that crosses a ridge. Mount Hyjal has a ridge from `(0.330, 0.520)` to `(0.680, 0.500)` so Heavy Thorium, Rich Thorium, and Heavy+Rich loops walk around the southern Foothill basin and the upper central basin, with the west and east connections left open.
+- **Block a leg.** Right-click a numbered stop on the Notes map and choose **Block leg to next stop**. The hop is saved per zone in `ForeverPriceNotesDB.mining.blockedLegs` and the route rebuilds around it. Matching is symmetric and allows 0.04 map units at each end. When the zone has blocked legs, the same menu also offers **Clear blocked legs in this zone (N)**. The menu height follows the visible rows.
+- Version 0.19.2 in the TOC and `Logic.lua` (`ns.VERSION`). 0.19.2 is not installed or checked in game yet.
+
 ## 0.19.1 (19 Dec 2026): minimap menu click fix
 
 - Clicking "BG Tracker: On" / "BG Tracker: Off" in the Notes minimap right-click menu now toggles BG Tracker. A mouse-down on the menu or a menu row no longer hides the menu before the row click. Outside clicks still close the menu.

@@ -250,7 +250,8 @@ local function TokenFor(route)
     if not route then
         return nil
     end
-    return tostring(route.zone) .. ":" .. tostring(route.oreId) .. ":" .. tostring(route.clusterCount) .. ":" .. tostring(#route.order)
+    local oreKey = route.oreKey or route.oreId
+    return tostring(route.zone) .. ":" .. tostring(oreKey) .. ":" .. tostring(route.clusterCount) .. ":" .. tostring(#route.order)
 end
 
 local function DistFn(route)

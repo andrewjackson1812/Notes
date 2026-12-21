@@ -504,6 +504,54 @@ function B.ExtractRecipeSkill(data)
   return skill
 end
 
+-- Visible recipe rows are "hot" and are taken before the snapshot queue.
+-- Pops are index cursors (no table.remove), and one take scans at most maxScan entries.
+function B.QueueSkill(state, id, hot)
+  if type(id) ~= "number" then return end
+  local flags = state.skillQueued
+  if hot then
+    if flags[id] == "hot" then return end
+    flags[id] = "hot"
+    local hotQ = state.skillHot
+    hotQ[#hotQ + 1] = id
+    return
+  end
+  if flags[id] then return end
+  flags[id] = true
+  local q = state.skillQ
+  q[#q + 1] = id
+end
+
+function B.TakeSkills(state, maxItems, maxScan)
+  maxItems = maxItems or 15
+  maxScan = maxScan or 64
+  local out, scanned = {}, 0
+  local flags = state.skillQueued
+  local function pull(list, atKey, want)
+    local at = state[atKey] or 1
+    local n = #list
+    while at <= n and #out < maxItems and scanned < maxScan do
+      local one = list[at]
+      at = at + 1
+      scanned = scanned + 1
+      if flags[one] == want then
+        flags[one] = nil
+        out[#out + 1] = one
+      end
+    end
+    if at > n then
+      for i = n, 1, -1 do list[i] = nil end
+      at = 1
+    end
+    state[atKey] = at
+  end
+  pull(state.skillHot, "skillHotAt", "hot")
+  if #out < maxItems and scanned < maxScan then
+    pull(state.skillQ, "skillAt", true)
+  end
+  return out
+end
+
 -- Call only from the chunked hydration pass, never from frame render.
 function B.ReadRecipeSkill(itemID)
   local api = C_TooltipInfo

@@ -19,7 +19,7 @@ local B = ns.AH_B
 local A = { shown = false, rows = {}, houseBtns = {}, treeBtns = {}, bar = {}, heads = {}, offset = 0,
   query = "", results = {}, counts = {}, treeOffset = 0, treeOpen = false, filterOpen = false,
   optionsOpen = false, sort = "price", desc = false, cat = nil, loadQ = {}, loadQueued = {},
-  skillQ = {}, skillQueued = {} }
+  skillQ = {}, skillQueued = {}, skillHot = {}, skillHotAt = 1, skillAt = 1 }
 ns.AH_UI = A
 local api = {}
 local noticeShown = false
@@ -151,10 +151,9 @@ local function queueLoad(id)
 end
 
 -- Recipe skill: queued here, read in tick after GetItemInfo has loaded.
-queueSkill = function(id)
-  if A.skillQueued[id] then return end
-  A.skillQueued[id] = true
-  A.skillQ[#A.skillQ + 1] = id
+-- hot = true puts a visible row ahead of the snapshot queue.
+queueSkill = function(id, hot)
+  B.QueueSkill(A, id, hot)
 end
 A.queueSkill = queueSkill
 
@@ -183,13 +182,13 @@ A.hydrateSkill = hydrateSkill
 
 -- A loaded recipe only needs its skill. queueLoad re-requests the item and
 -- clears full, skill, and skillReady.
-local function queuePending(id, i)
+local function queuePending(id, i, hot)
   if i and i.c == B.CLASS.Recipe and i.full and not i.skillReady then
-    queueSkill(id)
+    queueSkill(id, hot)
     return
   end
   queueLoad(id)
-  if i and i.c == B.CLASS.Recipe then queueSkill(id) end
+  if i and i.c == B.CLASS.Recipe then queueSkill(id, hot) end
 end
 
 -- ------------------------------------------------------------- categories
@@ -509,7 +508,7 @@ local function paint()
       if r.lvl == nil then
         local inf = full(r.id)
         r.lvl = shownLevel(inf)
-        if r.lvl == nil then queuePending(r.id, inf) end
+        if r.lvl == nil then queuePending(r.id, inf, true) end
       end
       setCol(row, row.ahpLevel, P.cols.level, r.lvl == nil and "..." or (r.lvl > 0 and tostring(r.lvl) or ""))
       setCol(row, row.ahpQty, P.cols.qty, tostring(r.qty))
@@ -1268,25 +1267,25 @@ function A.tick(elapsed)
       end
       n = n + 1
     end
-    -- Recipe skill: same chunked pass, after the item cache load. Never on paint.
-    local sn = 0
-    while sn < LOAD_PER_TICK and #A.skillQ > 0 do
-      local id = table.remove(A.skillQ, 1)
-      A.skillQueued[id] = nil
+    -- Recipe skill: same chunked pass, after the item cache load. Never query
+    -- tooltips from paint. Visible rows are taken before the snapshot queue.
+    local batch = B.TakeSkills(A, LOAD_PER_TICK, 64)
+    local sn = #batch
+    for si = 1, sn do
+      local id = batch[si]
       if not hydrateSkill(id) then
         -- Item cache not ready: request the load; full() queues skill after it lands.
         queueLoad(id)
       end
-      sn = sn + 1
     end
     if n > 0 or sn > 0 then
       A.settle = 8
       -- Rebuild now only when the displayed level is the sort or the filter.
-      -- Otherwise the existing settle pass rebuilds every 4th tick.
+      -- Otherwise paint the rows already on screen so "..." clears as skills land.
       if sn > 0 then
         local f = filters()
         local levelFilter = (tonumber(f.minLevel) or 0) > 0 or (tonumber(f.maxLevel) or 0) > 0
-        if A.sort == "level" or levelFilter then rebuild = true end
+        if A.sort == "level" or levelFilter then rebuild = true else paint() end
       end
     elseif (A.settle or 0) > 0 then
       A.settle = A.settle - 1

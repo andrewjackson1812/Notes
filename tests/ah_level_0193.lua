@@ -145,6 +145,26 @@ do
   check("live Enum Skill 7 ignores requirementType 2", got == nil, got)
 end
 
+-- Visible recipe rows are taken before the snapshot skill queue.
+do
+  local q = { skillQueued = {}, skillHot = {}, skillHotAt = 1, skillQ = {}, skillAt = 1 }
+  B.QueueSkill(q, 101)
+  B.QueueSkill(q, 202)
+  B.QueueSkill(q, 303)
+  B.QueueSkill(q, 202, true)
+  local got = B.TakeSkills(q, 15, 64)
+  local function join(t)
+    local s = {}
+    for i = 1, #t do s[i] = tostring(t[i]) end
+    return table.concat(s, ",")
+  end
+  check("visible skill before snapshot", join(got) == "202,101,303", join(got))
+  B.QueueSkill(q, 202, true)
+  B.QueueSkill(q, 202, true)
+  local again = B.TakeSkills(q, 15, 64)
+  check("visible skill queued once", join(again) == "202", join(again))
+end
+
 -- Text fallback without structured type
 do
   local data = tip({

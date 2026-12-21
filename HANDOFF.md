@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.19.2: handoff notes
+# Notes (ForeverPriceNotes) 0.19.3: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.19.2** (Interface 16001) on branch `cursor/mining-ore-link-terrain-a1bf`, based on `main` at `d586d5d` (0.19.1, pull request #8 merged). Previous version: 0.19.1.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 is not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0) and #8 (0.19.1) are merged into `main`.
+- Version **0.19.3** (Interface 16001) on branch `cursor/ah-recipe-skill-level-da42`, based on `main` at `4abcf62` (0.19.2, pull request #9 merged). Previous version: 0.19.2.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 and 0.19.3 are not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1) and #9 (0.19.2) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,16 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.19.3
+
+AH tab Level column mirrors WoW Forever 1.60.1 Auction House detail column behavior. Branch `cursor/ah-recipe-skill-level-da42`, based on 0.19.2 (`4abcf62`). Not installed or checked in game yet.
+
+- Forever Camelot `Blizzard_AuctionData.lua` sets Weapons, Armor, and Consumables to `AUCTION_HOUSE_BROWSE_HEADER_REQUIRED_LEVEL` ("Level") and Recipes to `AUCTION_HOUSE_BROWSE_HEADER_RECIPE_SKILL` ("Skill"). Recipe subcategories inherit Skill. Default / All uses Level. `AuctionHouseTableCellLevelMixin` shows `GetExtraBrowseInfo` (recipe skill for recipes) and, when `AuctionHouse_ShouldUseRequiredLevel()` is true, required level for equipment.
+- Notes AH tab: `AHBrowse.lua` `B.DetailHeader`, `B.DetailHeaderTip`, `B.DisplayLevel`, `B.ExtractRecipeSkill`, and `B.ReadRecipeSkill`. Weapons, Armor, Consumables, and All keep header Level and show `minLevel` (`C_Item.GetItemInfo` 5th return). Recipes and every Recipe subcategory (Alchemy, Blacksmithing, Cooking, Enchanting, Engineering, First Aid, Leatherworking, Tailoring, Book) switch the header to Skill. In All, a recipe with a profession skill still shows that skill. Class books and other recipes with only a character level fall back to `minLevel`.
+- Skill extraction: `C_TooltipInfo.GetItemByID(itemID)` during the existing chunked hydration pass in `AHUI.lua` `tick`, and only after `C_Item.GetItemInfo` has loaded the item. Uncached items retry once loaded; loaded items are cached and not queried again. Never called from paint or from a tight loop in `run`. Never touches Blizzard's AuctionHouseFrame. Every tooltip field goes through `issecretvalue`. Structured lines (`type` 43 / `UsageRequirement` and `usageRequirementType` 2 / `Skill`) and text `Requires%s+.-%((%d+)%)` are both supported. `Requires Level 40` is never parsed as a skill.
+- Sort (ascending and descending) and Min/Max filter use the displayed Level or Skill value. Min and Max inputs use `SetMaxLetters(3)` and clamp to 0..300 (`B.ClampFilterLevel`).
+- Version 0.19.3 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/ah_level_0193.lua`. Checksums: `ForeverPriceNotes_v0.19.3.FILES.SHA256SUMS`.
 
 ## 0.19.2
 

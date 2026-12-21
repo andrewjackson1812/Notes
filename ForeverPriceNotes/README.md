@@ -1,4 +1,10 @@
-# Notes 0.19.2
+# Notes 0.19.3
+
+## 0.19.3 (21 Dec 2026): AH Level column matches Forever skill and required level
+
+- AH tab Level column follows Forever 1.60.1: **Level** (`minLevel`) for Weapons, Armor, Consumables, and All; **Skill** (profession skill, with `minLevel` fallback for class books) under Recipes and every Recipe subcategory.
+- Recipe skill comes from `C_TooltipInfo.GetItemByID` in the chunked hydration pass. Min/Max filters accept 0 to 300.
+- Version 0.19.3 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/ah_level_0193.lua`.
 
 ## 0.19.2 (21 Dec 2026): all-zone ore linking and terrain routes
 

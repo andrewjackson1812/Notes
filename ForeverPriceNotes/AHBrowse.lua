@@ -287,8 +287,18 @@ function B.NameMatches(pq, low)
   return true
 end
 
+-- 0.19.3: Min/Max filter accepts character levels and profession skill (0..300).
+B.LEVEL_FILTER_MAX = 300
+function B.ClampFilterLevel(v)
+  local n = tonumber(v) or 0
+  n = math.floor(n)
+  if n < 0 then return 0 end
+  if n > B.LEVEL_FILTER_MAX then return B.LEVEL_FILTER_MAX end
+  return n
+end
+
 -- f: minLevel, maxLevel (0 = none), usable (bool), q = { [0..5] = bool } (all true = any).
--- info: lvl (required level or nil while loading), q (quality or nil), usable (bool or nil).
+-- info: lvl (displayed Level or Skill, or nil while loading), q (quality or nil), usable (bool or nil).
 -- Returns pass, unknown (true when it can only be decided after the item loads).
 function B.FilterPasses(f, info)
   local minL, maxL = tonumber(f.minLevel) or 0, tonumber(f.maxLevel) or 0
@@ -342,6 +352,165 @@ function B.Sort(list, key, desc)
   end
   table.sort(list, cmp)
   return list
+end
+
+-- 0.19.3: Level / Skill detail column, matching Forever 1.60.1 Camelot AH
+-- (Blizzard_AuctionHouseUI/Camelot/Blizzard_AuctionData.lua). Recipes and
+-- recipe subcategories use "Skill"; Weapons, Armor, Consumables and All use
+-- "Level". Displayed values: gear/consumables use minLevel; recipes use the
+-- required profession skill, falling back to minLevel (class books).
+B.TOOLTIP_LINE_USAGE_REQUIREMENT = 43
+B.TOOLTIP_REQ_SKILL = 2
+B.TOOLTIP_REQ_LEVEL = 5
+
+local function isSecret(v)
+  if issecretvalue and issecretvalue(v) then return true end
+  return false
+end
+
+function B.Plain(v)
+  if isSecret(v) then return nil end
+  return v
+end
+
+function B.IsRecipeCategory(catKey)
+  if type(catKey) ~= "string" then return false end
+  return catKey == "recipes" or catKey:sub(1, 8) == "recipes/"
+end
+
+function B.DetailHeader(catKey)
+  if B.IsRecipeCategory(catKey) then
+    local g = B.Plain(_G and _G.AUCTION_HOUSE_BROWSE_HEADER_RECIPE_SKILL)
+    if type(g) == "string" and g ~= "" then return g end
+    return "Skill"
+  end
+  local g = B.Plain(_G and _G.AUCTION_HOUSE_BROWSE_HEADER_REQUIRED_LEVEL)
+  if type(g) == "string" and g ~= "" then return g end
+  return "Level"
+end
+
+function B.DetailHeaderTip(catKey)
+  if B.IsRecipeCategory(catKey) then
+    return "Sort by required profession skill (loads from the game a few items at a time)."
+  end
+  return "Sort by required level (loads from the game a few items at a time)."
+end
+
+local function enumNum(group, name, fallback)
+  local e = Enum and Enum[group]
+  if type(e) ~= "table" then return fallback end
+  local v = B.Plain(e[name])
+  if type(v) == "number" then return v end
+  return fallback
+end
+
+local function skillFromText(text)
+  text = B.Plain(text)
+  if type(text) ~= "string" or text == "" then return nil end
+  -- "Requires Level 40" has no parentheses, so it is never a skill.
+  if text:find("Requires Level", 1, true) then return nil end
+  local n = text:match("Requires%s+.-%((%d+)%)")
+  n = tonumber(n)
+  if n and n > 0 then return n end
+  return nil
+end
+
+local function skillFromArgs(args)
+  args = B.Plain(args)
+  if type(args) ~= "table" then return nil end
+  for i = 1, #args do
+    local a = B.Plain(args[i])
+    if type(a) == "table" then
+      local n = tonumber(B.Plain(a.intVal) or B.Plain(a.intValue))
+      if n and n > 0 then return n end
+    end
+  end
+  return nil
+end
+
+local function lineReqType(line)
+  local t = B.Plain(line.usageRequirementType)
+  if type(t) == "number" then return t end
+  local ur = B.Plain(line.usageRequirement)
+  if type(ur) == "table" then
+    t = B.Plain(ur.type)
+    if type(t) == "number" then return t end
+  end
+  return nil
+end
+
+local function skillFromStructured(line)
+  local n = tonumber(B.Plain(line.requirement))
+  if n and n > 0 then return n end
+  local ur = B.Plain(line.usageRequirement)
+  if type(ur) == "table" then
+    n = tonumber(B.Plain(ur.requirement))
+    if n and n > 0 then return n end
+  end
+  n = skillFromArgs(line.args)
+  if n then return n end
+  return skillFromText(line.leftText)
+end
+
+-- Pure: skill number from C_TooltipInfo.GetItemByID data, or nil.
+function B.ExtractRecipeSkill(data)
+  local ok, skill = pcall(function()
+    data = B.Plain(data)
+    if type(data) ~= "table" then return nil end
+    local lines = B.Plain(data.lines)
+    if type(lines) ~= "table" then return nil end
+    local usageType = enumNum("TooltipDataLineType", "UsageRequirement", B.TOOLTIP_LINE_USAGE_REQUIREMENT)
+    local skillType = enumNum("TooltipDataUsageRequirementType", "Skill", B.TOOLTIP_REQ_SKILL)
+    local levelType = enumNum("TooltipDataUsageRequirementType", "Level", B.TOOLTIP_REQ_LEVEL)
+    local textSkill
+    for i = 1, #lines do
+      local line = B.Plain(lines[i])
+      if type(line) == "table" then
+        local lt = B.Plain(line.type)
+        local reqType = lineReqType(line)
+        if (lt == usageType or lt == B.TOOLTIP_LINE_USAGE_REQUIREMENT)
+            and (reqType == skillType or reqType == B.TOOLTIP_REQ_SKILL) then
+          local n = skillFromStructured(line)
+          if n then return n end
+        end
+        if reqType ~= levelType and reqType ~= B.TOOLTIP_REQ_LEVEL then
+          local n = skillFromText(line.leftText)
+          if n and not textSkill then textSkill = n end
+        end
+      end
+    end
+    return textSkill
+  end)
+  if not ok then return nil end
+  return skill
+end
+
+-- Call only from the chunked hydration pass, never from frame render.
+function B.ReadRecipeSkill(itemID)
+  local api = C_TooltipInfo
+  if type(api) ~= "table" then return nil end
+  local fn = api.GetItemByID
+  if type(fn) ~= "function" then return nil end
+  local ok, data = pcall(fn, itemID)
+  if not ok then return nil end
+  return B.ExtractRecipeSkill(data)
+end
+
+-- info: c (item class), lvl (minLevel), skill, skillReady.
+-- Recipes show skill when known, else minLevel (class books). Other items show minLevel.
+function B.DisplayLevel(info)
+  if type(info) ~= "table" then return nil end
+  local c = B.Plain(info.c)
+  local lvl = B.Plain(info.lvl)
+  if c == B.CLASS.Recipe then
+    if not info.skillReady then return nil end
+    local skill = B.Plain(info.skill)
+    if type(skill) == "number" and skill > 0 then return skill end
+    if type(lvl) == "number" then return lvl end
+    return 0
+  end
+  if type(lvl) == "number" then return lvl end
+  return nil
 end
 
 -- ------------------------------------------------------------------ layout
@@ -455,7 +624,10 @@ function B.Plan(w, h, opts)
     end
     treeW = math.floor(math.max(B.TREE_MIN, math.min(B.TREE_MAX, want + B.GUTTER, w * 0.4)))
     -- Leave the results room for Name, Unit Price and House at least.
-    local function colW(k) return math.max(B.COL[k], math.floor(measure(B.HEAD_LABEL[k] .. " ^") + 8)) end
+    local function colW(k)
+      local lab = (k == "level" and (opts.levelHeader or B.HEAD_LABEL.level)) or B.HEAD_LABEL[k]
+      return math.max(B.COL[k], math.floor(measure(lab .. " ^") + 8))
+    end
     local minList = B.GUTTER + 4 + B.ICON + 4 + B.NAME_MIN + colW("price") + 4 + colW("house") + 4 + 8
     treeW = math.max(B.TREE_MIN, math.min(treeW, w - 6 - minList))
   end
@@ -495,7 +667,10 @@ function B.Plan(w, h, opts)
     local lw = w - lx
     local listW = lw - B.GUTTER
     local cols = {}
-    for k, base in pairs(B.COL) do cols[k] = math.max(base, math.floor(measure(B.HEAD_LABEL[k] .. " ^") + 8)) end
+    for k, base in pairs(B.COL) do
+      local lab = (k == "level" and (opts.levelHeader or B.HEAD_LABEL.level)) or B.HEAD_LABEL[k]
+      cols[k] = math.max(base, math.floor(measure(lab .. " ^") + 8))
+    end
     local function nameW() return listW - 4 - B.ICON - 4 - (cols.level + cols.qty + cols.price + cols.house) - 4 * 4 end
     -- Tight: drop House (one house shown), then Qty, then Level. With All the
     -- House column stays (it tells the rows apart); Unit Price always stays.
@@ -513,7 +688,7 @@ function B.Plan(w, h, opts)
     for _, k in ipairs({ "level", "qty", "price", "house" }) do
       if cols[k] > 0 then
         P.cols[k] = { x = cx, w = cols[k] }
-        local label = B.HEAD_LABEL[k]
+        local label = (k == "level" and (opts.levelHeader or B.HEAD_LABEL.level)) or B.HEAD_LABEL[k]
         P.heads[#P.heads + 1] = { id = k, label = label, x = cx, y = top, w = cols[k], h = B.HEAD_H }
         cx = cx + cols[k] + 4
       end

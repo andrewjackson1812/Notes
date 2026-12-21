@@ -31,6 +31,8 @@ local DEFAULTS = {
     arrowX = nil,
     arrowY = nil,
     oreId = nil,
+    oreIds = nil,
+    blockedLegs = nil,
     zoneOverride = nil,
     clusterYards = Logic.DEFAULT_CLUSTER_YARDS,
     logEnabled = false,
@@ -82,6 +84,13 @@ local function CopyDefaults(dst)
     dst.guideFaction = Logic.NormalizeGuideFaction(dst.guideFaction)
     if type(dst.veinMarks) ~= "table" then
         dst.veinMarks = {}
+    end
+    if type(dst.blockedLegs) ~= "table" then
+        dst.blockedLegs = {}
+    end
+    -- 0.19.2: migrate a single saved oreId into the linked ore set.
+    if Logic.NormalizeOreIds then
+        Logic.NormalizeOreIds(dst)
     end
 end
 
@@ -208,6 +217,56 @@ local function OreName(id)
     return id and "Unknown ore" or "that ore"
 end
 
+local function LinkedOreIds()
+    if not db then
+        return {}
+    end
+    if Logic.NormalizeOreIds then
+        Logic.NormalizeOreIds(db)
+    end
+    return db.oreIds or {}
+end
+
+local function LinkedOreNames()
+    local names = {}
+    local ids = Logic.OreIdList and Logic.OreIdList(LinkedOreIds()) or {}
+    for i = 1, #ids do
+        names[ids[i]] = OreName(ids[i])
+    end
+    return names
+end
+
+local function LinkedOreLabel()
+    local ids = LinkedOreIds()
+    if Logic.OreSelectionLabel then
+        return Logic.OreSelectionLabel(ids, LinkedOreNames())
+    end
+    return db and db.oreId and OreName(db.oreId) or nil
+end
+
+local function LinkedOreKey()
+    if Logic.OreSelectionKey then
+        return Logic.OreSelectionKey(LinkedOreIds())
+    end
+    return db and db.oreId and tostring(db.oreId) or ""
+end
+
+local function HasLinkedOre()
+    local ids = Logic.OreIdList and Logic.OreIdList(LinkedOreIds()) or {}
+    return #ids > 0
+end
+
+local function BlockedLegsFor(zone)
+    if not db or type(zone) ~= "number" or type(db.blockedLegs) ~= "table" then
+        return nil
+    end
+    local list = db.blockedLegs[zone]
+    if type(list) ~= "table" then
+        return nil
+    end
+    return list
+end
+
 local function ZonesForOre(oreId)
     local list = {}
     local gm = GetGM2()
@@ -253,12 +312,12 @@ local function ActiveZone()
 end
 
 local function StatusText(route, zone, oreId, gm)
-    local ore = OreName(oreId)
+    local ore = LinkedOreLabel() or OreName(oreId)
     local zoneName = (zone and Map.MapName(zone)) or "this zone"
     if not db.enabled then
         return "Mining routes are off. Type /fmine on or tick Route on under Options."
     end
-    if not oreId then
+    if not HasLinkedOre() then
         return "Pick an ore from the list. Known Forever ores are listed with their zones; GatherMate2 types appear when that addon is loaded."
     end
     if not zone then
@@ -266,7 +325,13 @@ local function StatusText(route, zone, oreId, gm)
     end
     if not route or route.nodeCount == 0 then
         -- 0.3.37: say plainly that there is nothing to draw and where there is.
-        return Logic.NoNodesMessage(ore, zoneName, Logic.SuggestZones((ZonesForOre(oreId)), zone), gm ~= nil)
+        local msg = Logic.NoNodesMessage(ore, zoneName, Logic.SuggestZones((ZonesForOre(oreId)), zone), gm ~= nil)
+        local blocked = BlockedLegsFor(zone)
+        local blockedN = blocked and #blocked or 0
+        if blockedN > 0 then
+            msg = msg .. string.format(" %d blocked %s in this zone.", blockedN, blockedN == 1 and "leg" or "legs")
+        end
+        return msg
     end
     -- 0.3.37: shorter (more list rows fit at 480x380) and no bare 4+ digit
     -- number: yards get a thousands separator (names, not numbers).
@@ -279,6 +344,11 @@ local function StatusText(route, zone, oreId, gm)
         "%s in %s: %d %s, %d %s%s. Nodes may be down.",
         ore, zoneName, n, n == 1 and "node" or "nodes", stops, stops == 1 and "stop" or "stops", yards
     )
+    local blocked = BlockedLegsFor(zone)
+    local blockedN = blocked and #blocked or 0
+    if blockedN > 0 then
+        line = line .. string.format(" %d blocked %s in this zone.", blockedN, blockedN == 1 and "leg" or "legs")
+    end
     local src = Logic.NodeSourceSummary and Logic.NodeSourceSummary(route.nodes)
     if type(src) == "string" and src ~= "" then
         line = line .. " " .. src
@@ -401,7 +471,7 @@ end
 
 -- state is "confirmed", "hidden", or nil / "reset" to clear the mark.
 -- Never writes the shipped catalog (lesson: in-game confirms live in SavedVariables).
-function ns.Mining_SetVeinMark(name, mapID, x, y, state, reason)
+function ns.Mining_SetVeinMark(name, mapID, x, y, state, reason, silent)
     if not db then
         return
     end
@@ -429,6 +499,9 @@ function ns.Mining_SetVeinMark(name, mapID, x, y, state, reason)
     Build(reason or "vein-mark")
     local zname = (Map.MapName and Map.MapName(mapID)) or "this zone"
     local oname = (type(name) == "string" and name ~= "") and name or "vein"
+    if silent then
+        return
+    end
     if state == "confirmed" then
         Say("Marked a " .. oname .. " vein in " .. zname .. " confirmed.")
     elseif state == "hidden" then
@@ -445,8 +518,7 @@ function ns.Mining_OnMined()
         return
     end
     local zone = ActiveZone()
-    local ore = db.oreId and OreName(db.oreId) or nil
-    if type(zone) ~= "number" or type(ore) ~= "string" then
+    if type(zone) ~= "number" or not HasLinkedOre() then
         return
     end
     local px, py = Map.PlayerMapPos(zone)
@@ -454,13 +526,44 @@ function ns.Mining_OnMined()
         return
     end
     local w, h = Map.ZoneSize(zone)
-    local nodes = Logic.FallbackNodes(ore, zone)
-    Logic.ApplyVeinMarks(nodes, VeinMarks(), ore, zone)
-    local hit = Logic.NearestUnconfirmed(nodes, px, py, w, h)
-    if not hit then
+    local ids = Logic.OreIdList(LinkedOreIds())
+    local best, bestD
+    local pools = {}
+    for i = 1, #ids do
+        local ore = OreName(ids[i])
+        if type(ore) == "string" then
+            local nodes = Logic.FallbackNodes(ore, zone)
+            Logic.ApplyVeinMarks(nodes, VeinMarks(), ore, zone)
+            pools[#pools + 1] = { ore = ore, nodes = nodes }
+            local hit, dist = Logic.NearestUnconfirmed(nodes, px, py, w, h)
+            if hit and (not bestD or (dist and dist < bestD)) then
+                best, bestD = hit, dist
+            end
+        end
+    end
+    if not best then
         return
     end
-    ns.Mining_SetVeinMark(ore, zone, hit.x, hit.y, "confirmed", "mined")
+    local eps = Logic.SHARED_SPOT or 0.002
+    local marked = 0
+    for i = 1, #pools do
+        local pool = pools[i]
+        for j = 1, #pool.nodes do
+            local n = pool.nodes[j]
+            if type(n) == "table" and n.unconfirmed and not n.playerConfirmed and not n.hidden
+                and type(n.x) == "number" and type(n.y) == "number" then
+                local dx, dy = n.x - best.x, n.y - best.y
+                if dx * dx + dy * dy <= eps * eps then
+                    ns.Mining_SetVeinMark(pool.ore, zone, n.x, n.y, "confirmed", "mined", true)
+                    marked = marked + 1
+                end
+            end
+        end
+    end
+    if marked > 0 then
+        local zname = (Map.MapName and Map.MapName(zone)) or "this zone"
+        Say("Marked the vein you mined in " .. zname .. " confirmed.")
+    end
 end
 
 local function SpellNameFromID(id)
@@ -571,8 +674,50 @@ end
 ns.Mining_OresInZone = OresInZone
 ns.Mining_RankedZonesForOre = RankedZonesForOre
 
+local function RankedZonesForLinked()
+    local ids = Logic.OreIdList(LinkedOreIds())
+    local primary = (db and db.oreId) or ids[1]
+    if #ids <= 1 then
+        return RankedZonesForOre(primary)
+    end
+    -- Guide picks and veins/hr follow the primary ore. Other linked ores
+    -- add their zones so a shared route can still be opened there.
+    local merged, seen = {}, {}
+    local function take(list, primaryList)
+        for j = 1, #list do
+            local z = list[j]
+            if type(z) == "table" and type(z.id) == "number" and not seen[z.id] then
+                seen[z.id] = true
+                if not primaryList then
+                    z.est = EstimateFor(OreName(primary), z.id)
+                end
+                merged[#merged + 1] = z
+            elseif type(z) == "table" and seen[z.id] then
+                for k = 1, #merged do
+                    if merged[k].id == z.id then
+                        merged[k].count = (merged[k].count or 0) + (z.count or 0)
+                        merged[k].hasCoords = merged[k].hasCoords or z.hasCoords
+                    end
+                end
+            end
+        end
+    end
+    local primaryZones = ZonesForOre(primary)
+    local ore = OreName(primary)
+    for i = 1, #primaryZones do
+        primaryZones[i].est = EstimateFor(ore, primaryZones[i].id)
+    end
+    take(primaryZones, true)
+    for i = 1, #ids do
+        if ids[i] ~= primary then
+            take(ZonesForOre(ids[i]), false)
+        end
+    end
+    return Logic.RankForOre(merged, ore, EffectiveFaction())
+end
+
 function RefreshLists()
-    UI.SetLists(OreTypes(), RankedZonesForOre(db and db.oreId))
+    UI.SetLists(OreTypes(), RankedZonesForLinked())
     if UI.SetZoneLists then
         local zone = ActiveZone()
         UI.SetZoneLists(AllZones(), OresInZone(zone))
@@ -586,8 +731,9 @@ function Build(reason)
     local gm = GetGM2()
     local oreId = db.oreId
     local zone = ActiveZone()
-    local ore = OreName(oreId)
+    local ore = LinkedOreLabel() or OreName(oreId)
     local zoneName = (zone and Map.MapName(zone)) or "this zone"
+    local oreKey = LinkedOreKey()
 
     if not db.enabled then
         Map.SetRoute(nil)
@@ -600,8 +746,8 @@ function Build(reason)
     end
 
     local nodes = {}
-    if zone and oreId then
-        nodes = Logic.CollectNodes(gm, zone, oreId, ore, VeinMarks())
+    if zone and HasLinkedOre() then
+        nodes = Logic.CollectNodesMulti(gm, zone, LinkedOreIds(), LinkedOreNames(), VeinMarks())
     end
     local px, py = Map.PlayerMapPos(zone)
     local width, height = Map.ZoneSize(zone)
@@ -615,9 +761,20 @@ function Build(reason)
         zoneName = zoneName,
         gmLoaded = gm ~= nil,
         emptyMessage = Logic.EmptyMessage(ore, zoneName, gm ~= nil),
+        mapId = zone,
+        blockedLegs = BlockedLegsFor(zone),
     })
     route.zone = zone
     route.oreId = oreId
+    route.oreKey = oreKey
+    local oreCopy = {}
+    local liveIds = LinkedOreIds()
+    if type(liveIds) == "table" then
+        for id, on in pairs(liveIds) do
+            oreCopy[id] = on
+        end
+    end
+    route.oreIds = oreCopy
     route.nodes = nodes
     route.width = width
     route.height = height
@@ -648,11 +805,11 @@ function ns.Mining_ActionMessage(kind, route, shown)
         return "Mining routes are off. Tick Route on under Options (or type /fmine on)."
     end
     local oreId = db.oreId
-    if not oreId then
+    if not HasLinkedOre() then
         return "Pick an ore first (Ore page), then click " .. (kind == "map" and "Show on map." or "Build route.")
     end
     local zone = (route and route.zone) or ActiveZone()
-    local ore = OreName(oreId)
+    local ore = LinkedOreLabel() or OreName(oreId)
     local zoneName = (zone and Map.MapName(zone)) or "this zone"
     local nodes = route and route.nodeCount or 0
     -- A clock stamp on the status line so a repeated click visibly answers
@@ -708,7 +865,7 @@ local function MaybeRebuildOnZone(reason)
         return
     end
     lastMapID = zone
-    if db.oreId then
+    if HasLinkedOre() then
         Build(reason or "zone")
     end
 end
@@ -883,6 +1040,7 @@ local function Slash(msg)
             return
         end
         db.oreId = hit.id
+        db.oreIds = { [hit.id] = true }
         RefreshLists()
         Build("slash")
         PrintStatus()
@@ -1066,6 +1224,37 @@ end
 UI.Bind({
     OnPickOre = function(id)
         db.oreId = id
+        db.oreIds = { [id] = true }
+        RefreshLists()
+        Build("ui")
+    end,
+    OnToggleOreLink = function(id)
+        if not db or type(id) ~= "number" then
+            return
+        end
+        Logic.NormalizeOreIds(db)
+        if db.oreIds[id] then
+            local n = 0
+            for _, on in pairs(db.oreIds) do
+                if on then
+                    n = n + 1
+                end
+            end
+            if n <= 1 then
+                Say("One ore always stays linked.")
+                return
+            end
+            db.oreIds[id] = nil
+            if db.oreId == id then
+                db.oreId = nil
+                Logic.NormalizeOreIds(db)
+            end
+        else
+            db.oreIds[id] = true
+            if type(db.oreId) ~= "number" then
+                db.oreId = id
+            end
+        end
         RefreshLists()
         Build("ui")
     end,
@@ -1120,8 +1309,8 @@ UI.Bind({
         local zoneName = zone and Map.MapName(zone) or nil
         local oreId = db and db.oreId
         return {
-            hasOre = oreId ~= nil,
-            oreName = oreId and OreName(oreId) or nil,
+            hasOre = HasLinkedOre(),
+            oreName = LinkedOreLabel() or (oreId and OreName(oreId) or nil),
             zoneName = zoneName,
             zoneCurrent = isCurrent and true or false,
         }
@@ -1184,7 +1373,7 @@ UI.Bind({
         end
         local route = Map.GetRoute()
         local zone = ActiveZone()
-        if db.oreId and zone and (not route or route.zone ~= zone or route.oreId ~= db.oreId) then
+        if HasLinkedOre() and zone and (not route or route.zone ~= zone or route.oreKey ~= LinkedOreKey()) then
             route = Build("showmap")
         end
         zone = (route and route.zone) or zone
@@ -1199,6 +1388,13 @@ UI.Bind({
     SelectedOre = function()
         return db and db.oreId
     end,
+    SelectedOreIds = function()
+        return LinkedOreIds()
+    end,
+    OreLinked = function(id)
+        local ids = LinkedOreIds()
+        return type(id) == "number" and ids[id] == true
+    end,
     SelectedZone = function()
         return db and db.zoneOverride
     end,
@@ -1208,7 +1404,7 @@ UI.Bind({
         return zone, zone and Map.MapName(zone) or nil, isCurrent and true or false
     end,
     SelectedOreName = function()
-        return db and db.oreId and OreName(db.oreId) or nil
+        return LinkedOreLabel()
     end,
     GuideFaction = function()
         return GuideFactionMode()
@@ -1282,7 +1478,7 @@ UI.Bind({
         end
     end,
     ArrowOreName = function()
-        return OreName(db and db.oreId)
+        return LinkedOreLabel() or OreName(db and db.oreId)
     end,
     LogArrow = function(ev, fields)
         Log(ev, fields)
@@ -1477,6 +1673,109 @@ function ns.Mining_DB()
     return db
 end
 
+function ns.Mining_BlockedLegCount(mapId)
+    if not db then
+        InitDB()
+    end
+    mapId = mapId or (Map.GetRoute() and Map.GetRoute().zone) or ActiveZone()
+    local list = BlockedLegsFor(mapId)
+    return list and #list or 0
+end
+
+function ns.Mining_ClearBlockedLegs(mapId)
+    if not db then
+        return 0
+    end
+    mapId = mapId or (Map.GetRoute() and Map.GetRoute().zone) or ActiveZone()
+    if type(mapId) ~= "number" then
+        return 0
+    end
+    if type(db.blockedLegs) ~= "table" then
+        db.blockedLegs = {}
+    end
+    local n = ns.Mining_BlockedLegCount(mapId)
+    db.blockedLegs[mapId] = nil
+    local zname = (Map.MapName and Map.MapName(mapId)) or "this zone"
+    if n > 0 then
+        Build("clear-blocked")
+        RefreshLists()
+        Say("Cleared " .. tostring(n) .. " blocked " .. (n == 1 and "leg" or "legs") .. " in " .. zname .. ".")
+    else
+        Say("No blocked legs in " .. zname .. ".")
+    end
+    return n
+end
+
+-- Block the hop from the numbered stop (1-based route order) to the next
+-- stop on the loop. map coords are the cluster centroids.
+function ns.Mining_BlockLegToNext(stopIndex, mapId)
+    if not db then
+        return false
+    end
+    local route = Map.GetRoute()
+    if type(route) ~= "table" or type(route.order) ~= "table" or type(route.clusters) ~= "table" then
+        return false
+    end
+    local n = #route.order
+    if n < 2 then
+        return false
+    end
+    local i = tonumber(stopIndex)
+    if type(i) ~= "number" or i < 1 or i > n or i ~= math.floor(i) then
+        return false
+    end
+    local nxt = (i == n) and 1 or (i + 1)
+    local a = route.clusters[route.order[i]]
+    local b = route.clusters[route.order[nxt]]
+    if type(a) ~= "table" or type(b) ~= "table" then
+        return false
+    end
+    mapId = mapId or route.zone
+    if type(mapId) ~= "number" then
+        return false
+    end
+    if type(db.blockedLegs) ~= "table" then
+        db.blockedLegs = {}
+    end
+    if type(db.blockedLegs[mapId]) ~= "table" then
+        db.blockedLegs[mapId] = {}
+    end
+    local list = db.blockedLegs[mapId]
+    local leg = { ax = a.x, ay = a.y, bx = b.x, by = b.y }
+    local eps = route.matchEps
+    if type(eps) ~= "number" then
+        eps = Logic.BlockedMatchEps(route.clusters)
+    end
+    for j = 1, #list do
+        if Logic.LegMatchesBlocked(a, b, list[j], eps) then
+            Say("That leg is already blocked.")
+            return true
+        end
+    end
+    list[#list + 1] = leg
+    local zname = (Map.MapName and Map.MapName(mapId)) or "this zone"
+    Build("block-leg")
+    RefreshLists()
+    Say("Blocked the leg to the next stop in " .. zname .. ".")
+    local rebuilt = Map.GetRoute()
+    local eps = rebuilt and rebuilt.matchEps
+    local still = false
+    if type(rebuilt) == "table" and type(rebuilt.order) == "table" and type(rebuilt.clusters) == "table" then
+        for k = 1, #rebuilt.order do
+            local p = rebuilt.clusters[rebuilt.order[k]]
+            local q = rebuilt.clusters[rebuilt.order[(k == #rebuilt.order) and 1 or (k + 1)]]
+            if Logic.LegMatchesBlocked(p, q, leg, eps) then
+                still = true
+                break
+            end
+        end
+    end
+    if still then
+        Say("That leg is still used: there is no other way to link these stops.")
+    end
+    return true
+end
+
 -- Called by Core.lua (/pnotes mining ...).
 function ns.Mining_Slash(msg)
     InitDB()
@@ -1499,7 +1798,7 @@ local function StartUp(event)
     Map.SetEnabled(db.showWorldMap, db.showMinimap)
     lastMapID = Map.WalkToZoneMap(Map.PlayerMapID())
     RefreshLists()
-    if db.enabled and db.oreId then
+    if db.enabled and HasLinkedOre() then
         Build(event)
     else
         UI.SetStatus(StatusText(nil, ActiveZone(), db.oreId, GetGM2()))
@@ -1537,7 +1836,7 @@ evFrame:SetScript("OnEvent", function(_, event, ...)
             if UI.EnsureArrow then
                 UI.EnsureArrow()
             end
-            if name == "GatherMate2" and db.oreId then
+            if name == "GatherMate2" and HasLinkedOre() then
                 RefreshLists()
             end
         end

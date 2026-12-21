@@ -1,4 +1,10 @@
-# Notes 0.19.1
+# Notes 0.19.2
+
+## 0.19.2 (21 Dec 2026): all-zone ore linking and terrain routes
+
+- Linked ores on the Mining tab (`[ ]` / `[x]`), saved in `ForeverPriceNotesDB.mining.oreIds`, with `db.oreId` kept as the primary ore.
+- Mount Hyjal ridge barriers and per-zone blocked legs from the numbered-stop right-click menu.
+- Version 0.19.2 in the TOC and `Logic.lua` (`ns.VERSION`).
 
 ## 0.19.1 (19 Dec 2026): minimap menu click fix
 

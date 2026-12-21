@@ -616,6 +616,7 @@ end
 local function hidePinMenu()
   if M.pinMenu then M.pinMenu:Hide() end
   if M.veinMenu then M.veinMenu:Hide() end
+  if M.stopMenu then M.stopMenu:Hide() end
   hideZoneMenu()
   hideFloorMenu()
 end
@@ -646,6 +647,10 @@ end
 function ns.Map_HandleEscape()
   if M.veinMenu and M.veinMenu:IsShown() then
     M.veinMenu:Hide()
+    return true
+  end
+  if M.stopMenu and M.stopMenu:IsShown() then
+    M.stopMenu:Hide()
     return true
   end
   if M.floorMenu and M.floorMenu:IsShown() then
@@ -2401,6 +2406,9 @@ function ns.Map_Build(win, S, callbacks)
       if M.veinMenu and M.veinMenu:IsShown() and not mouseOver(M.veinMenu) then
         M.veinMenu:Hide()
       end
+      if M.stopMenu and M.stopMenu:IsShown() and not mouseOver(M.stopMenu) then
+        M.stopMenu:Hide()
+      end
       if not zoneMenuIsShown() then return end
       local action = ns.zoneMenuClickAction(mouseOver(M.zoneMenu), mouseOver(M.zoneBtn))
       if action == "toggle" or action == "inside" then
@@ -2713,6 +2721,26 @@ local function veinFillColors(n)
   return 0.90, 0.35, 0.12, 1, 0.90, 0.35, 0.12, 1, 7
 end
 
+-- A merged rock keeps each ore's own pin in node.parts. Marks must use
+-- those names and coordinates; the combined display name is not a key.
+local function markVeinFromMenu(n, zone, state)
+  if type(n) ~= "table" or type(ns.Mining_SetVeinMark) ~= "function" then
+    return
+  end
+  local mapID = n.mapID or zone
+  if type(n.parts) == "table" and #n.parts > 0 then
+    for i = 1, #n.parts do
+      local part = n.parts[i]
+      if type(part) == "table" then
+        local silent = i < #n.parts
+        ns.Mining_SetVeinMark(part.name, mapID, part.x, part.y, state, "menu", silent)
+      end
+    end
+    return
+  end
+  ns.Mining_SetVeinMark(n.name, mapID, n.x, n.y, state, "menu")
+end
+
 local function ensureVeinMenu()
   if M.veinMenu then
     return M.veinMenu
@@ -2723,6 +2751,9 @@ local function ensureVeinMenu()
   menu:SetHeight(62)
   menu:SetFrameStrata("TOOLTIP")
   menu:EnableMouse(true)
+  if menu.SetClampedToScreen then
+    menu:SetClampedToScreen(true)
+  end
   menu:Hide()
   local bg = menu:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints(menu)
@@ -2744,10 +2775,7 @@ local function ensureVeinMenu()
       local n = menu.fpnNode
       local zone = menu.fpnZone
       menu:Hide()
-      if type(n) ~= "table" or type(ns.Mining_SetVeinMark) ~= "function" then
-        return
-      end
-      ns.Mining_SetVeinMark(n.name, n.mapID or zone, n.x, n.y, state, "menu")
+      markVeinFromMenu(n, zone, state)
     end)
     return b
   end
@@ -2756,6 +2784,140 @@ local function ensureVeinMenu()
   row("Reset", -40, "reset")
   M.veinMenu = menu
   return menu
+end
+
+-- Numbered-stop right-click: keep the vein mark rows, plus 0.19.2
+-- "Block leg to next stop" and (when N > 0) clear blocked legs.
+-- Height grows with the visible rows so labels never overlap or clip.
+local STOP_MENU_ROW_H = 18
+local STOP_MENU_PAD = 4
+
+local function stopMenuLabelClear(n)
+  return "Clear blocked legs in this zone (" .. tostring(n) .. ")"
+end
+
+local function ensureStopMenu()
+  if M.stopMenu then
+    return M.stopMenu
+  end
+  local parent = M.panel or M.canvas or _G.UIParent
+  local menu = CreateFrame("Frame", "ForeverPriceNotesStopMenu", parent)
+  menu:SetWidth(260)
+  menu:SetHeight(80)
+  menu:SetFrameStrata("TOOLTIP")
+  menu:EnableMouse(true)
+  if menu.SetClampedToScreen then
+    menu:SetClampedToScreen(true)
+  end
+  menu:Hide()
+  local bg = menu:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints(menu)
+  fillColor(bg, 0.08, 0.08, 0.1, 0.98)
+  local function makeRow()
+    local b = CreateFrame("Button", nil, menu)
+    b:SetHeight(STOP_MENU_ROW_H)
+    local fs = b:CreateFontString(nil, "OVERLAY")
+    fontObject(fs, "GameFontHighlightSmall")
+    fs:SetPoint("LEFT", b, "LEFT", 4, 0)
+    fs:SetPoint("RIGHT", b, "RIGHT", -4, 0)
+    if fs.SetWordWrap then fs:SetWordWrap(false) end
+    b.fpnText = fs
+    if b.SetText then
+      function b:SetLabel(label)
+        self.fpnText:SetText(label or "")
+        self:SetText(label or "")
+      end
+    else
+      function b:SetLabel(label)
+        self.fpnText:SetText(label or "")
+      end
+    end
+    local hl = b:CreateTexture(nil, "HIGHLIGHT")
+    hl:SetAllPoints(b)
+    fillColor(hl, 1, 1, 1, 0.12)
+    return b
+  end
+  menu.fpnRows = {}
+  for i = 1, 5 do
+    menu.fpnRows[i] = makeRow()
+  end
+  M.stopMenu = menu
+  return menu
+end
+
+local function layoutStopMenu(menu, labels)
+  local n = #labels
+  local h = STOP_MENU_PAD + n * STOP_MENU_ROW_H + STOP_MENU_PAD
+  menu:SetHeight(h)
+  for i = 1, #menu.fpnRows do
+    local b = menu.fpnRows[i]
+    if i <= n then
+      local y = -(STOP_MENU_PAD + (i - 1) * STOP_MENU_ROW_H)
+      if b.ClearAllPoints then b:ClearAllPoints() end
+      b:SetPoint("TOPLEFT", menu, "TOPLEFT", 4, y)
+      b:SetPoint("TOPRIGHT", menu, "TOPRIGHT", -4, y)
+      b:SetLabel(labels[i])
+      b:Show()
+    else
+      b:Hide()
+    end
+  end
+end
+
+function ns.Map_ShowStopMenu(btn)
+  if not btn then return end
+  hidePinMenu()
+  local menu = ensureStopMenu()
+  local route = M.miningRoute
+  local zone = (route and route.zone) or btn.fpnZone
+  local nBlocked = 0
+  if type(ns.Mining_BlockedLegCount) == "function" then
+    nBlocked = ns.Mining_BlockedLegCount(zone) or 0
+  end
+  local labels = {}
+  local actions = {}
+  if btn.fpnNode then
+    labels[#labels + 1] = "Mark confirmed"
+    actions[#actions + 1] = "confirmed"
+    labels[#labels + 1] = "Not here (hide)"
+    actions[#actions + 1] = "hidden"
+    labels[#labels + 1] = "Reset"
+    actions[#actions + 1] = "reset"
+  end
+  labels[#labels + 1] = "Block leg to next stop"
+  actions[#actions + 1] = "block"
+  if nBlocked > 0 then
+    labels[#labels + 1] = stopMenuLabelClear(nBlocked)
+    actions[#actions + 1] = "clear"
+  end
+  layoutStopMenu(menu, labels)
+  menu.fpnNode = btn.fpnNode
+  menu.fpnZone = zone
+  menu.fpnStopIndex = btn.fpnStopIndex
+  for i = 1, #menu.fpnRows do
+    local b = menu.fpnRows[i]
+    local action = actions[i]
+    b:SetScript("OnClick", function()
+      menu:Hide()
+      if action == "block" then
+        if type(ns.Mining_BlockLegToNext) == "function" then
+          ns.Mining_BlockLegToNext(menu.fpnStopIndex, menu.fpnZone)
+        end
+        return
+      end
+      if action == "clear" then
+        if type(ns.Mining_ClearBlockedLegs) == "function" then
+          ns.Mining_ClearBlockedLegs(menu.fpnZone)
+        end
+        return
+      end
+      markVeinFromMenu(menu.fpnNode, menu.fpnZone, action)
+    end)
+  end
+  if menu.ClearAllPoints then menu:ClearAllPoints() end
+  menu:SetPoint("TOPLEFT", btn, "BOTTOMLEFT", 0, -2)
+  menu:Show()
+  if ns.RaiseMenu then ns.RaiseMenu(menu) end
 end
 
 function ns.Map_ShowVeinMenu(btn)
@@ -2934,7 +3096,13 @@ function ns.Map_PaintMining()
           GameTooltip:SetText("Stop " .. tostring(self.fpnStopIndex or ""))
         end
         if GameTooltip.AddLine then
-          GameTooltip:AddLine("Right-click: mark a vein in this stop confirmed, hide, or reset", 0.8, 0.8, 0.8, true)
+          local route = M.miningRoute
+          local L = ns.MiningLogic
+          local breakdown = L and L.StopOreBreakdown and route and L.StopOreBreakdown(self.fpnCluster, route.nodes)
+          if type(breakdown) == "string" and breakdown ~= "" then
+            GameTooltip:AddLine(breakdown, 0.9, 0.89, 0.82, true)
+          end
+          GameTooltip:AddLine("Right-click: mark a vein, block the leg to the next stop, or clear blocked legs", 0.8, 0.8, 0.8, true)
         end
         GameTooltip:Show()
       end)
@@ -2961,11 +3129,9 @@ function ns.Map_PaintMining()
             pick = type(mid) == "number" and nodes[mid] or nil
           end
         end
-        if type(pick) == "table" then
-          self.fpnNode = pick
-          self.fpnZone = route and route.zone
-          ns.Map_ShowVeinMenu(self)
-        end
+        self.fpnNode = type(pick) == "table" and pick or nil
+        self.fpnZone = route and route.zone
+        ns.Map_ShowStopMenu(self)
       end)
       attachZoomWheel(b)
       M.mStops[i] = b

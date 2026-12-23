@@ -117,6 +117,11 @@ ok("right_keeps_button", btn._shown == true and DB.minimapHide ~= true, "right-c
 ok("own_menu", menu() ~= nil and menu()._type == "Frame", "menu is not our own Frame")
 ok("bg_option", label("bgtracker") == "BG Tracker: On", "BG Tracker option missing or wrong state: " .. tostring(label("bgtracker")))
 ok("hide_option", label("hide") == "Hide minimap button", "old right-click action (hide button) not kept as a menu option: " .. tostring(label("hide")))
+ok("edit_option", label("bgedit") == "Edit BG Tracker...", "Edit BG Tracker... option missing: " .. tostring(label("bgedit")))
+local ids = {}
+for _, r in ipairs(rows()) do ids[#ids + 1] = tostring(r.fpnId) end
+ok("three_rows", #rows() == 3 and ids[1] == "bgtracker" and ids[2] == "bgedit" and ids[3] == "hide", "menu rows are " .. table.concat(ids, ","))
+ok("menu_height", menu() and menu():GetHeight() == 72, "3-row menu height is " .. tostring(menu() and menu():GetHeight()) .. ", expected 72")
 ok("strata", menu() and menu()._strata == "FULLSCREEN_DIALOG", "menu not on FULLSCREEN_DIALOG")
 local special = 0
 for _, v in ipairs(_G.UISpecialFrames or {}) do if v == "ForeverPriceNotesMinimapMenu" then special = special + 1 end end
@@ -218,8 +223,8 @@ end
 local function setMenuRect()
   local m = menu()
   if not m then return end
-  -- Menu is placed at the open cursor (1500, 900) as TOPLEFT; height is 52.
-  m.GetRect = function() return 1500, 848, 176, 52 end
+  -- Menu is placed at the open cursor (1500, 900) as TOPLEFT; height is 72 (3 rows since the BG Tracker editor).
+  m.GetRect = function() return 1500, 828, 176, m:GetHeight() or 72 end
 end
 local function clickToggle(kind, setup)
   if not menuShown() then rightClick() end
@@ -383,7 +388,8 @@ cursor = { 1500, 900 }
 -- 12. Static: no Blizzard dropdown, no protected calls, no focus in the menu code or the addon.
 local function read(p) local f = io.open(p, "r"); if not f then return "" end local s = f:read("*a"); f:close(); return s end
 local src = read(ADDON .. "/BGTracker.lua")
-local menuSrc = src:match("minimap right%-click menu %(0%.18%.0%)(.*)$") or ""
+-- The record editor popup (with its own edit boxes) follows the menu code, so stop before it.
+local menuSrc = src:match("minimap right%-click menu %(0%.18%.0%)(.-)" .. "\n" .. "-- " .. string.rep("-", 64) .. " record editor") or ""
 ok("static", #menuSrc > 0, "menu code marker missing in BGTracker.lua")
 for _, bad in ipairs({ "UIDropDownMenu", "EasyMenu", "ToggleDropDownMenu", "SetFocus", "EnableKeyboard", "SetPropagateKeyboardInput",
   "RegisterGameMenuEscHandler", "BackdropTemplate", "CopyToClipboard" }) do

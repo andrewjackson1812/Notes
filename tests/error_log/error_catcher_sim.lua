@@ -18,7 +18,7 @@ local currentHandler = function() end
 local blizzardHandler = currentHandler
 
 local function region()
-  local r = { shown = true, text = "", w = 0, h = 0, wrap = true }
+  local r = { shown = true, text = "", w = 0, h = 0, wrap = true, points = {} }
   function r:Show() self.shown = true end
   function r:Hide() self.shown = false end
   function r:IsShown() return self.shown end
@@ -30,13 +30,83 @@ local function region()
   function r:SetText(t) self.text = t or "" end
   function r:GetText() return self.text end
   function r:GetStringWidth() return #(tostring(self.text or "")) * 6 end
-  function r:SetPoint() end
-  function r:SetAllPoints() end
-  function r:ClearAllPoints() end
+  -- Relative point on `rel`, origin at the parent's bottom-left (WoW y-up).
+  local function relPointXY(rel, relPoint)
+    relPoint = relPoint or "CENTER"
+    local w = (rel and rel.GetWidth and rel:GetWidth()) or 0
+    local h = (rel and rel.GetHeight and rel:GetHeight()) or 0
+    local x, y = 0, 0
+    if relPoint:find("RIGHT", 1, true) then x = w
+    elseif not relPoint:find("LEFT", 1, true) then x = w / 2 end
+    if relPoint:find("TOP", 1, true) then y = h
+    elseif not relPoint:find("BOTTOM", 1, true) then y = h / 2 end
+    return x, y
+  end
+  local function anchoredWidth(self)
+    local pts = self.points or {}
+    local leftA = pts.TOPLEFT or pts.LEFT or pts.BOTTOMLEFT
+    local rightA = pts.TOPRIGHT or pts.RIGHT or pts.BOTTOMRIGHT
+    if not (leftA and rightA and leftA.rel and rightA.rel) then return nil end
+    local lx = relPointXY(leftA.rel, leftA.relPoint)
+    local rx = relPointXY(rightA.rel, rightA.relPoint)
+    local w = (rx + (rightA.x or 0)) - (lx + (leftA.x or 0))
+    if w > 0 then return w end
+    return nil
+  end
+  local function anchoredHeight(self)
+    local pts = self.points or {}
+    local topA = pts.TOPLEFT or pts.TOP or pts.TOPRIGHT
+    local botA = pts.BOTTOMLEFT or pts.BOTTOM or pts.BOTTOMRIGHT
+    if not (topA and botA and topA.rel and botA.rel) then return nil end
+    local _, ty = relPointXY(topA.rel, topA.relPoint)
+    local _, by = relPointXY(botA.rel, botA.relPoint)
+    local h = (ty + (topA.y or 0)) - (by + (botA.y or 0))
+    if h > 0 then return h end
+    return nil
+  end
+  function r:SetPoint(point, a, b, c, d)
+    point = point or "CENTER"
+    local rel, relPoint, x, y
+    if type(a) == "table" then
+      rel = a
+      if type(b) == "string" then
+        relPoint, x, y = b, c or 0, d or 0
+      elseif type(b) == "number" then
+        relPoint, x, y = point, b, c or 0
+      else
+        relPoint, x, y = point, 0, 0
+      end
+    elseif type(a) == "string" then
+      rel, relPoint, x, y = self.parent, a, b or 0, c or 0
+    elseif type(a) == "number" then
+      rel, relPoint, x, y = self.parent, point, a, b or 0
+    else
+      rel, relPoint, x, y = self.parent, point, 0, 0
+    end
+    self.points = self.points or {}
+    self.points[point] = { rel = rel, relPoint = relPoint, x = x or 0, y = y or 0, point = point }
+  end
+  function r:SetAllPoints(rel)
+    rel = rel or self.parent
+    self.points = {}
+    if rel then
+      self:SetPoint("TOPLEFT", rel, "TOPLEFT", 0, 0)
+      self:SetPoint("BOTTOMRIGHT", rel, "BOTTOMRIGHT", 0, 0)
+    end
+  end
+  function r:ClearAllPoints() self.points = {} end
   function r:SetHeight(h) self.h = h end
   function r:SetWidth(w) self.w = w end
-  function r:GetWidth() return self.w end
-  function r:GetHeight() return self.h end
+  function r:GetWidth()
+    local aw = anchoredWidth(self)
+    if aw then return aw end
+    return self.w or 0
+  end
+  function r:GetHeight()
+    local ah = anchoredHeight(self)
+    if ah then return ah end
+    return self.h or 0
+  end
   function r:SetSize(w, h) self.w, self.h = w, h end
   function r:SetColorTexture() end
   function r:SetTexture() return true end
@@ -96,6 +166,7 @@ _G.CreateFrame = function(_, name, parent)
   return f
 end
 _G.UIParent = region()
+_G.UIParent:SetSize(1920, 1080)
 _G.DEFAULT_CHAT_FRAME = { AddMessage = function(_, msg) chat[#chat + 1] = msg end }
 _G.issecretvalue = function() return false end
 _G.time = function() return 1700000000 end
@@ -260,8 +331,9 @@ ok("plan-480", plan and plan.w >= 200, "layout plan exists at 480 px window")
 ok("plan-label", addonRect and addonRect.label and addonRect.label ~= ("Addon: ForeverQuestieHelperLongName"),
   "plan shortens the Addon label at 480 px: " .. tostring(addonRect and addonRect.label))
 local filter = named("ForeverPriceNotesErrors_addonFilter")
-ok("filter-label", filter and filter.fpnLabel and filter.fpnLabel:GetText() == addonRect.label,
-  "refresh uses plan label, got " .. tostring(filter and filter.fpnLabel and filter.fpnLabel:GetText()))
+ok("filter-label", addonRect and addonRect.label and filter and filter.fpnLabel and filter.fpnLabel:GetText() == addonRect.label,
+  "refresh uses plan label, got " .. tostring(filter and filter.fpnLabel and filter.fpnLabel:GetText())
+    .. " plan=" .. tostring(addonRect and addonRect.label))
 ok("filter-wrap", filter and filter.fpnLabel and filter.fpnLabel.wrap == false, "header fontstring does not wrap")
 ok("filter-width", filter and filter.fpnLabel and (filter.fpnLabel.w or 0) > 0, "header fontstring has an explicit width")
 if filter and filter.scripts and filter.scripts.OnClick then

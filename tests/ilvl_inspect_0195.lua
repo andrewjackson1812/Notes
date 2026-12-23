@@ -229,5 +229,65 @@ check("rule cache empty count", ruleCache.n == 0)
 IL.CacheSet(ruleCache, "Player-OLD", 65.0, 12)
 check("rule cache accepts new value", IL.CacheGet(ruleCache, "Player-OLD", 12, 180).avg == 65.0)
 
+-- Must-fix 1: never cache 0.0 / partial / wrong readyGuid; inspect shows placeholder
+check("no cache without readyGuid", IL.CanCacheOther(nil, "Player-OLD", { ready = true, count = 16, avg = 60 }) == false)
+check("no cache readyGuid mismatch", IL.CanCacheOther("Player-NEW", "Player-OLD", { ready = true, count = 16, avg = 60 }) == false)
+check("no cache not ready", IL.CanCacheOther("Player-OLD", "Player-OLD", { ready = false, count = 16, avg = 60 }) == false)
+check("no cache zero count", IL.CanCacheOther("Player-OLD", "Player-OLD", { ready = true, count = 0, avg = 0 }) == false)
+check("cache when readyGuid matches", IL.CanCacheOther("Player-OLD", "Player-OLD", { ready = true, count = 16, avg = 60 }) == true)
+check("inspect placeholder before ready", IL.InspectLine({ ready = true, count = 16, avg = 60 }, nil, "Player-OLD", true) == "Item Level ...")
+check("inspect placeholder zero count", IL.InspectLine({ ready = true, count = 0, avg = 0 }, "Player-OLD", "Player-OLD", true) == "Item Level ...")
+check("inspect shows settled line", IL.InspectLine({ ready = true, count = 16, avg = 61.5 }, "Player-OLD", "Player-OLD", true) == "Item Level 61.5")
+
+-- Must-fix 2: ClearInspectPlayer only for our background inspect, never while Inspect is shown
+check("clear ours and inspect closed", IL.ShouldClearInspect(true, false) == true)
+check("no clear if not ours", IL.ShouldClearInspect(false, false) == false)
+check("no clear while inspect shown", IL.ShouldClearInspect(true, true) == false)
+
+-- Must-fix 3: combat refresh returns before adding a line
+check("refresh blocked in combat", IL.RefreshTooltipOK(true, "Player-OLD", "Player-OLD") == false)
+check("refresh ok out of combat", IL.RefreshTooltipOK(false, "Player-OLD", "Player-OLD") == true)
+
+-- Must-fix 4: tooltip refresh requires the tooltip's own unit GUID
+check("refresh rejects missing tip guid", IL.RefreshTooltipOK(false, nil, "Player-OLD") == false)
+check("refresh rejects other tip guid", IL.RefreshTooltipOK(false, "Player-NEW", "Player-OLD") == false)
+check("refresh accepts matching tip guid", IL.RefreshTooltipOK(false, "Player-OLD", "Player-OLD") == true)
+
+-- Should-fix 5: release our inspect on failure / timeout
+check("release ours when incomplete", IL.ShouldReleaseInspect(true, false) == true)
+check("keep inspect when completed", IL.ShouldReleaseInspect(true, true) == false)
+check("never release someone else's inspect", IL.ShouldReleaseInspect(false, false) == false)
+
+-- Should-fix 6: wanted item filter and debounce
+local wanted = { [19019] = true }
+check("wanted item accepted", IL.WantedItem(wanted, 19019) == true)
+check("unwanted AH item ignored", IL.WantedItem(wanted, 2589) == false)
+check("wanted nil id ignored", IL.WantedItem(wanted, nil) == false)
+check("debounce not ready", IL.DebounceReady(10.00, 10.05, 0.1) == false)
+check("debounce ready", IL.DebounceReady(10.00, 10.10, 0.1) == true)
+
+-- Should-fix 7: two-read stability before cache
+local first = { ready = true, count = 16, pending = 0, avg = 60 }
+local same = { ready = true, count = 16, pending = 0, avg = 60 }
+local partial = { ready = true, count = 8, pending = 0, avg = 55 }
+local pendingRead = { ready = false, count = 10, pending = 2, avg = 60 }
+check("first read not settled", IL.ReadSettled(nil, first, false) == false)
+check("two matching reads settle", IL.ReadSettled(first, same, false) == true)
+check("partial mismatch not settled", IL.ReadSettled(first, partial, false) == false)
+check("pending read not settled", IL.ReadSettled(first, pendingRead, false) == false)
+check("confirm read settles", IL.ReadSettled(first, same, true) == true)
+check("confirm zero count does not settle", IL.ReadSettled(first, { ready = true, count = 0, pending = 0 }, true) == false)
+
+-- UnitForGUID secret guard
+local function secretGuidOf(unit)
+  if unit == "mouseover" then return "S" end
+  if unit == "target" then return "Player-OLD" end
+  return nil
+end
+check("secret guid ignored on saved unit",
+  IL.UnitForGUID("mouseover", "Player-OLD", secretGuidOf, function() return "target" end, secretIf("S")) == "target")
+check("secret event guid rejected",
+  IL.UnitForGUID("target", "S", secretGuidOf, function() return "target" end, secretIf("S")) == nil)
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

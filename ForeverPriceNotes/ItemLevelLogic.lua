@@ -115,6 +115,8 @@ IL.CACHE_TTL = 180
 IL.CACHE_MAX = 200
 IL.INSPECT_THROTTLE = 1.5
 IL.INSPECT_TIMEOUT = 5
+IL.ITEM_DEBOUNCE = 0.1
+IL.SETTLE_DELAY = 0.3
 
 -- isSecret(v) is optional; a throw from it counts as secret / hidden.
 function IL.IsHidden(v, isSecret)
@@ -185,23 +187,85 @@ end
 -- guidOf(unit) -> guid or nil. findByGUID(guid) -> unit or nil.
 -- A saved token such as "mouseover" is kept only while its GUID still matches.
 -- A nil or mismatched GUID falls back to findByGUID. No match returns nil.
-function IL.UnitForGUID(savedUnit, guid, guidOf, findByGUID)
-  if type(guid) ~= "string" or guid == "" then
-    if type(savedUnit) == "string" and savedUnit ~= "" then return savedUnit end
-    return nil
-  end
+function IL.UnitForGUID(savedUnit, guid, guidOf, findByGUID, isSecret)
+  savedUnit = IL.UnitToken(savedUnit, isSecret)
+  if guid == nil or guid == "" then return savedUnit end
+  guid = IL.GUIDKey(guid, isSecret)
+  if not guid then return nil end
   local function guidMatches(unit)
-    if type(unit) ~= "string" or unit == "" or type(guidOf) ~= "function" then return false end
+    unit = IL.UnitToken(unit, isSecret)
+    if not unit or type(guidOf) ~= "function" then return false end
     local ok, g = pcall(guidOf, unit)
-    return ok and g == guid
+    if not ok then return false end
+    g = IL.GUIDKey(g, isSecret)
+    return g == guid
   end
   if guidMatches(savedUnit) then return savedUnit end
   if type(findByGUID) == "function" then
     local ok, found = pcall(findByGUID, guid)
-    if ok and guidMatches(found) then return found end
-    if ok and type(found) == "string" and found ~= "" and type(guidOf) ~= "function" then return found end
+    if ok and guidMatches(found) then return IL.UnitToken(found, isSecret) end
   end
   return nil
+end
+
+-- Other-player cache writes need the client's current inspect GUID, a ready
+-- read, and at least one counted slot. Never cache 0.0 or a partial average.
+function IL.CanCacheOther(readyGuid, guid, res)
+  if type(readyGuid) ~= "string" or readyGuid == "" then return false end
+  if type(guid) ~= "string" or guid == "" or readyGuid ~= guid then return false end
+  if type(res) ~= "table" or res.ready ~= true then return false end
+  return (tonumber(res.count) or 0) >= 1
+end
+
+-- Inspect window text: placeholder until inspect data for this GUID is ready.
+function IL.InspectLine(res, readyGuid, guid, plain)
+  if type(guid) ~= "string" or guid == "" or readyGuid ~= guid then
+    return IL.Text({ ready = false }, plain)
+  end
+  if type(res) ~= "table" or res.ready ~= true or (tonumber(res.count) or 0) < 1 then
+    return IL.Text({ ready = false }, plain)
+  end
+  return IL.Text(res, plain)
+end
+
+function IL.ShouldClearInspect(loadOurs, inspectShown)
+  return loadOurs == true and inspectShown ~= true
+end
+
+-- Delayed tooltip refresh: skip entirely in combat, and require the tooltip's
+-- own unit GUID to match. No mouseover fallback.
+function IL.RefreshTooltipOK(inCombat, tipGuid, guid)
+  if inCombat then return false end
+  if type(tipGuid) ~= "string" or tipGuid == "" then return false end
+  if type(guid) ~= "string" or guid == "" then return false end
+  return tipGuid == guid
+end
+
+function IL.WantedItem(wanted, itemID)
+  itemID = tonumber(itemID)
+  if not itemID or type(wanted) ~= "table" then return false end
+  return wanted[itemID] == true
+end
+
+function IL.DebounceReady(lastAt, now, delay)
+  lastAt = tonumber(lastAt) or 0
+  now = tonumber(now) or 0
+  delay = tonumber(delay) or IL.ITEM_DEBOUNCE
+  return (now - lastAt) + 1e-9 >= delay
+end
+
+-- Two consecutive ready reads with the same count, or a confirm read that settled.
+function IL.ReadSettled(prev, cur, confirmed)
+  if type(cur) ~= "table" or cur.ready ~= true then return false end
+  if (tonumber(cur.count) or 0) < 1 or (tonumber(cur.pending) or 0) ~= 0 then return false end
+  if confirmed then return true end
+  if type(prev) ~= "table" or prev.ready ~= true then return false end
+  if (tonumber(prev.pending) or 0) ~= 0 then return false end
+  return (tonumber(prev.count) or 0) == (tonumber(cur.count) or 0) and (tonumber(prev.count) or 0) >= 1
+end
+
+function IL.ShouldReleaseInspect(loadOurs, completed)
+  return loadOurs == true and completed ~= true
 end
 
 local function cacheEvictOldest(cache)

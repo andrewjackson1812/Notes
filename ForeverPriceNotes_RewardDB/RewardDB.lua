@@ -1,11 +1,11 @@
--- ForeverPriceNotes_RewardDB 0.4.2 (0.16.0 learn sources: RewardDB_learn.lua replaces learn rows and appends vendors and notes. Was: 0.4.1 version only; data as 0.3.56).
+-- ForeverPriceNotes_RewardDB 0.4.3 (0.16.0 learn sources: RewardDB_learn.lua replaces learn rows and appends vendors and notes. Was: 0.4.1 version only; data as 0.3.56).
 -- Quest rewards: Wowhead Forever quest listviews (itemchoices/itemrewards). Item names/quality: Wowhead
 -- Forever (fallback Forever client ItemSparse). Item class/subclass/slot/required level: Forever client
 -- Item/ItemSparse, build 1.60.1.71139 (wago.tools). Dungeon/raid drops: Wowhead Forever zone and boss
 -- pages, cross-checked with ForeverDB ("seen in WoW Forever" only); 0.3.43 drop rates: Wowhead Forever NPC
 -- pages (research045/merge_rates.py; world drops: research045/world_drops.py). Vendors: Wowhead Forever lines in BISDB. Never Classic data.
 ForeverPriceNotes_RewardDB = {
-  version = "0.4.2", source = "Wowhead Forever", build = "1.60.1.71139",
+  version = "0.4.3", source = "Wowhead Forever", build = "1.60.1.71139",
   -- derived = the ONLY fields that copy another data addon at build time: q[id].t / q[id].l are copies of QuestDB q[id].n / .lv;
   -- gather[itemID] is a display copy of SpawnDB object sources (object name + zone); qdungeon[questID] is the GoldInstances
   -- (or QuestDB dungeon/raid zone) name for a quest in a dungeon or raid. So a !item reply can name a gathered source and a
@@ -9317,15 +9317,14 @@ ForeverPriceNotes_RewardDB = {
     [12900] = { { "Musty Tome", "Western Plaguelands" } },
     [12907] = { { "Corrupt Jaedenar Moonwell", "Felwood" } },
     [12938] = { { "Blood of Heroes", "Western Plaguelands" }, { "Blood of Heroes", "Tirisfal Glades" }, { "Blood of Heroes", "Eastern Plaguelands" } },
-    [12954] = { { "Chair", "Western Plaguelands" } },
+    [12954] = { { "Davil's Libram", "Western Plaguelands" } },
     [12955] = { { "Redpath's Shield", "Western Plaguelands" } },
     [12956] = { { "Horgus' Skull", "Eastern Plaguelands" } },
     [12957] = { { "Shattered Sword of Marduk", "Eastern Plaguelands" } },
     [13176] = { { "Scourge Data", "" } },
     [13180] = { { "Supply Crate", "" }, { "Stratholme Supply Crate", "" } },
     [13313] = { { "Sacred Highborne Writings", "Azshara" } },
-    [13444] = { { "Felsteel Chest", "" }, { "Solid Fel Iron Chest", "" } },
-    [13446] = { { "Dented Footlocker", "Searing Gorge" }, { "Dented Footlocker", "Tanaris" }, { "Mossy Footlocker", "Azshara" }, { "Felsteel Chest", "" }, { "Solid Fel Iron Chest", "" } },
+    [13446] = { { "Dented Footlocker", "Searing Gorge" }, { "Dented Footlocker", "Tanaris" }, { "Mossy Footlocker", "Azshara" } },
     [13448] = { { "The Deed to Caer Darrow", "" } },
     [13450] = { { "The Deed to Southshore", "" } },
     [13451] = { { "The Deed to Tarren Mill", "" } },
@@ -9336,8 +9335,6 @@ ForeverPriceNotes_RewardDB = {
     [13703] = { { "Kodo Bones", "Desolace" } },
     [13850] = { { "Ammo Crate", "" } },
     [13872] = { { "Bundle of Wood", "Elwynn Forest" } },
-    [14047] = { { "Heavy Fel Iron Chest", "" }, { "Adamantite Bound Chest", "" }, { "Felsteel Chest", "" } },
-    [14048] = { { "Felsteel Chest", "" } },
     [14339] = { { "Auberdine Moonwell", "Darkshore" } },
     [14610] = { { "Araj's Phylactery", "Western Plaguelands" } },
     [14625] = { { "Symbol of Lost Honor", "Eastern Plaguelands" } },

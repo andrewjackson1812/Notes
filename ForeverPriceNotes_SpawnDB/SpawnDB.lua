@@ -1,8 +1,11 @@
 -- Notes spawn database (LoadOnDemand). Generated at build time from
 -- QuestieDB Forever 1.1.16 (baked TOC sha256 3375ebe872bb7a58a3ae2b825214bad268f2e6177b44479a71dae1aea4fc5678). Data only; credits in README.md.
+-- 1.1.16 review fixes (Dec 23, 2026): NPCs that had spawn points in 1.1.6 and none in 1.1.16 keep their
+-- 1.1.6 spawn points; object 176206 keeps its 1.1.6 name "Davil's Libram"; Outland chests with no Forever
+-- spawn keep their blank 1.1.6 names so !item does not list them.
 -- Do not edit by hand. GPLv3 (see LICENSE.txt).
 ForeverPriceNotesSpawnData = { v = 1, src = "QuestieDB Forever 1.1.16", tocSha = "3375ebe872bb7a58a3ae2b825214bad268f2e6177b44479a71dae1aea4fc5678",
- counts = { npcs = 15671, objects = 7574, items = 3099, npcPoints = 103831, objectPoints = 55765, npcPointsDropped = 2074, objectPointsDropped = 797 },
+ counts = { npcs = 15671, objects = 7574, items = 3099, npcPoints = 103938, objectPoints = 55765, npcPointsDropped = 2074, objectPointsDropped = 797 },
  n = {}, o = {}, i = {}, qo = {}, qx = {}, qi = {} }
 local D = ForeverPriceNotesSpawnData
 do local t = D.n
@@ -3245,7 +3248,7 @@ t[3875]={"Haunted Servitor",20,21,{},false,false,false,false}
 t[3876]={"Traumatized Spirit",20,20,{},false,false,false,false}
 t[3877]={"Wailing Guardsman",21,22,{},false,false,false,false}
 t[3878]={"Magthrull's Doomguard",20,20,{},false,false,false,false}
-t[3879]={"Dark Strand Assassin",21,21,{},false,false,false,false}
+t[3879]={"Dark Strand Assassin",21,21,{[331]="25763017"},false,false,false,false}
 t[3880]={"Sentinel Melyria Frostshadow",25,25,{[331]="22235298"},{1022,1037},{1022},false,"A"}
 t[3881]={"Grimtak",14,14,{[14]="51134263"},false,false,"Butcher","H"}
 t[3882]={"Zlagk",9,9,{[14]="42646719"},false,false,"Butcher","H"}
@@ -5901,7 +5904,7 @@ t[7844]={"Fire Nova Totem IV",47,47,{},false,false,false,"AH"}
 t[7845]={"Fire Nova Totem V",52,52,{},false,false,false,"AH"}
 t[7846]={"Teremus the Devourer",60,60,{[4]="51165011"},false,false,false,false}
 t[7847]={"Caliph Scorpidsting",46,46,{[440]="61773817"},false,false,false,false}
-t[7848]={"Lurking Feral Scar",46,46,{},false,false,false,false}
+t[7848]={"Lurking Feral Scar",46,46,{[357]="55295376"},false,false,false,false}
 t[7849]={"Mobile Alert System",25,25,{},false,false,false,false}
 t[7850]={"Kernobee",28,28,{},{2904},false,false,"AH"}
 t[7851]={"Nethergarde Elite",55,55,{[4]="6351164967211909649916806568218964172249642322656546214264971699635316336540212765081625644223126718184163611574"},false,false,false,"A"}
@@ -9761,8 +9764,8 @@ t[16007]={"Orok Deathbane",5,5,{[1637]="51297019"},{8900},false,false,"AH"}
 t[16008]={"Temma of the Wells",5,5,{[1638]="44776013"},{8901},false,false,"H"}
 t[16009]={"Tormek Stoneriver",5,5,{[1537]="32646623"},{8898},false,false,"AH"}
 t[16011]={"Loatheb",63,63,{},false,false,false,false}
-t[16012]={"Mokvar",60,60,{},{8913,8914,8915,8916,8917,8918,8919,8920,8927,8938,8939,8940,8941,8942,8943,8944,9007,9008,9009,9010,9011,9012,9013,9014,9032},{8913,8914,8915,8916,8917,8918,8919,8920,8927,8938,8939,8940,8941,8942,8943,8944,8957,9007,9008,9009,9010,9011,9012,9013,9014,9016,9017,9018,9019,9020,9021,9022},false,"H"}
-t[16013]={"Deliana",60,60,{},{8905,8906,8907,8908,8909,8910,8911,8912,8926,8931,8932,8933,8934,8935,8936,8937,8999,9000,9001,9002,9003,9004,9005,9006},{8905,8906,8907,8908,8909,8910,8911,8912,8926,8931,8932,8933,8934,8935,8936,8937,8951,8952,8953,8954,8955,8956,8958,8959,8999,9000,9001,9002,9003,9004,9005,9006},false,"A"}
+t[16012]={"Mokvar",60,60,{[1637]="34953829"},{8913,8914,8915,8916,8917,8918,8919,8920,8927,8938,8939,8940,8941,8942,8943,8944,9007,9008,9009,9010,9011,9012,9013,9014,9032},{8913,8914,8915,8916,8917,8918,8919,8920,8927,8938,8939,8940,8941,8942,8943,8944,8957,9007,9008,9009,9010,9011,9012,9013,9014,9016,9017,9018,9019,9020,9021,9022},false,"H"}
+t[16013]={"Deliana",60,60,{[1537]="43535264"},{8905,8906,8907,8908,8909,8910,8911,8912,8926,8931,8932,8933,8934,8935,8936,8937,8999,9000,9001,9002,9003,9004,9005,9006},{8905,8906,8907,8908,8909,8910,8911,8912,8926,8931,8932,8933,8934,8935,8936,8937,8951,8952,8953,8954,8955,8956,8958,8959,8999,9000,9001,9002,9003,9004,9005,9006},false,"A"}
 t[16014]={"Mux Manascrambler",60,60,{[440]="52472723"},{8921,8924,8925,8928,8977,8978},{8921,8922,8923,8924,8925,8928},false,"AH"}
 t[16015]={"Vi'el",60,60,{[618]="58877839"},false,false,"Exotic Reagent Merchant","AH"}
 t[16016]={"Anthion Harmon",60,60,{[139]="26111130"},{8945,8947,8948,84179,84180,84181,84182,84183,84184,84185,84186,84187,84188,84189,84190,84191,84192,84193,84194,97413,97449},{8929,8930,8946,8947,9015},false,"AH"}
@@ -11018,7 +11021,7 @@ t[222521]={"Dreamstone",0,0,{},false,false,false,false}
 t[222522]={"Spirit of Agamaggan",61,61,{},false,false,false,"AH"}
 t[222523]={"[DNT] Stalker",0,0,{},false,false,false,false}
 t[222525]={"Anvilrage Patrol",50,50,{},false,false,false,false}
-t[222530]={"Rugged Traveler",51,51,{},{82062},{82062},false,"AH"}
+t[222530]={"Rugged Traveler",51,51,{[46]="3580198036001920"},{82062},{82062},false,"AH"}
 t[222531]={"Ragged Traveler",51,51,{[46]="36002220"},false,false,false,"AH"}
 t[222542]={"Atal'ai Drum",50,50,{},false,false,false,false}
 t[222543]={"Atal'ai Slab",50,50,{},false,false,false,false}
@@ -12413,9 +12416,9 @@ t[244949]={"Chicken",1,1,{[17]="6140238061602380",[40]="562029805640314056603120
 t[245263]={"(DNT) Vehicle Camera Test",0,0,{},false,false,false,false}
 t[245731]={"Mana Tide Totem IV",0,0,{},false,false,false,false}
 t[245999]={"Arcane Anomaly",0,0,{},false,false,false,false}
-t[246003]={"Fel Ancient",0,0,{},false,false,false,false}
-t[246008]={"Mana Devourer",0,0,{},false,false,false,false}
-t[246016]={"Arcanic Enigma",0,0,{},false,false,false,false}
+t[246003]={"Fel Ancient",0,0,{[36]="1670677016806740"},false,false,false,false}
+t[246008]={"Mana Devourer",0,0,{[36]="153075301530755015607400156074501570730016007240"},false,false,false,false}
+t[246016]={"Arcanic Enigma",0,0,{[36]="2030642020706450210062002100632021206300213063602140636021506350216063102170623021806220"},false,false,false,false}
 t[246017]={"Unstable Sentinel",0,0,{},false,false,false,false}
 t[246020]={"Shade of the Archmage",0,0,{},false,false,false,false}
 t[246050]={"Coral Test",0,0,{},false,false,false,false}
@@ -12455,7 +12458,7 @@ t[246389]={"Hilda the Breaker",55,55,{[85]="21964725"},{99152},{99152},"Paladin 
 t[246393]={"Jorin Croge",55,55,{[85]="22694470"},{91316},{91316},false,"H"}
 t[246394]={"Ander Solliden",20,20,{[85]="25415041"},false,false,"Lookout","H"}
 t[246589]={"Skinning Bear",0,0,{},false,false,"It Makes Sense",false}
-t[246600]={"Mana Echo",0,0,{},false,false,false,false}
+t[246600]={"Mana Echo",0,0,{[36]="1380695014106860142068201440728014506750145068601460653014706500150069501510642015207330153066501530706015307370154073301550733015706350158073801630634016506340165063501760639018606400188064701910628019406870203068802050694020607130206071802070698020707120214068102150683021706870"},false,false,false,false}
 t[246602]={"Mana Fiend",0,0,{},false,false,false,false}
 t[246611]={"Sevren Callahan",0,0,{},false,false,"Paladin Trainer",false}
 t[246664]={"Fragmented Sentry",0,0,{},false,false,false,false}
@@ -12515,14 +12518,14 @@ t[246990]={"Phantasm",0,0,{},false,false,false,false}
 t[246991]={"Magister Hawkhelm",53,53,{[16]="56722725"},false,false,false,false}
 t[246992]={"Arcane Echo",0,0,{},false,false,false,false}
 t[246993]={"Mana Stalker",0,0,{},false,false,false,false}
-t[247001]={"Saturated Remnant",0,0,{},false,false,false,false}
+t[247001]={"Saturated Remnant",0,0,{[36]="14206860144057501440680014506720146068801470677014706800147069901480644014806450148065501530702015607020157063901580705015907340161073801630634016706370171074101740633017406420182064501890643018906450190067501910634019106670192066001940645019407310195064401960645019607330199073802000746020507510"},false,false,false,false}
 t[247003]={"Seeking Remnant",0,0,{},false,false,false,false}
 t[247006]={"Lieutenant Suncrest",53,53,{[16]="66852894"},false,false,false,false}
 t[247013]={"Ranger Lydrea",53,53,{[16]="69853027"},false,false,false,false}
 t[247015]={"Vek'zol",55,55,{[4]="368431373773307538213155383134383835330438603036389631573907328439243406394835793958310139763265398235024001342140043696409238224213394344603075"},false,false,false,false}
 t[247016]={"Suffused Treant",0,0,{},false,false,false,false}
 t[247017]={"Suffused Treant",0,0,{},false,false,false,false}
-t[247032]={"Lyn the Ignored",0,0,{},false,false,false,false}
+t[247032]={"Lyn the Ignored",0,0,{[36]="2120681021506820217068202170685021906850"},false,false,false,false}
 t[247033]={"Bloodshrike",53,53,{[16]="68532830687627336876301968872928690426446919308169272865693327926933299369422713696331206974288669813016699229476995279670103097703128607035299670442926705227637069310770693182708628487090292171053023711631017144294272282939"},false,false,false,false}
 t[247047]={"Mindless Skeleton",0,0,{},false,false,false,false}
 t[247126]={"Atrexis the Grave Knight",0,0,{},false,false,false,false}
@@ -14010,7 +14013,7 @@ t[260093]={"Garen Largo",20,20,{[1497]="47541499"},{97022,97174},false,"Paladin 
 t[260096]={"Brinescale Priestess",0,0,{},false,false,false,false}
 t[260101]={"Paladin Trainee",10,10,{[85]="2079472221124670214147392160463321874703219348932194479421954972"},false,false,false,"H"}
 t[260102]={"Bandarion Keep Paladin",55,55,{[85]="20644680210647412110485221174620215446762158480321714583218051902185488121915034219747282200448222084814222949542285497123374990"},false,false,false,"H"}
-t[260105]={"Seed Hybridizer",1,1,{},false,false,false,"AH"}
+t[260105]={"Seed Hybridizer",1,1,{[1]="53813850",[12]="33236400",[14]="44361592",[85]="61966438",[1377]="57172214"},false,false,false,"AH"}
 t[260107]={"Illusion",0,0,{},false,false,false,false}
 t[260114]={"Azka Bloodsnout",0,0,{},false,false,false,false}
 t[260117]={"Liferoot",0,0,{},false,false,false,false}
@@ -19988,7 +19991,7 @@ t[176201]={"Campfire",{[85]="83116901"},false,false}
 t[176202]={"Campfire",{[85]="83136845"},false,false}
 t[176203]={"Campfire",{[85]="83147131"},false,false}
 t[176204]={"Campfire",{[85]="82967185"},false,false}
-t[176206]={"Chair",{[28]="42521899"},false,false}
+t[176206]={"Davil's Libram",{[28]="42521899"},false,false}
 t[176207]={"Redpath's Shield",{[28]="63795719"},false,false}
 t[176208]={"Horgus' Skull",{[139]="44344118"},false,false}
 t[176209]={"Shattered Sword of Marduk",{[139]="46865543"},false,false}
@@ -21514,10 +21517,10 @@ t[181782]={"Circle of Prophecy",{},false,false}
 t[181787]={"Campfire",{},false,false}
 t[181788]={"Campfire",{},false,false}
 t[181789]={"Bonfire",{},false,false}
-t[181798]={"Fel Iron Chest",{},false,false}
-t[181800]={"Heavy Fel Iron Chest",{},false,false}
-t[181802]={"Adamantite Bound Chest",{},false,false}
-t[181804]={"Felsteel Chest",{},false,false}
+t[181798]={"",{},false,false}
+t[181800]={"",{},false,false}
+t[181802]={"",{},false,false}
+t[181804]={"",{},false,false}
 t[181806]={"Summoning Rune",{},false,false}
 t[181810]={"Summoning Portal",{},false,false}
 t[181825]={"Concealed Control Panel",{[400]="09451869"},false,false}
@@ -22125,12 +22128,12 @@ t[184869]={"Baa'ri Tablet Fragment",{},false,false}
 t[184870]={"Baa'ri Tablet Fragment",{},false,false}
 t[184908]={"Dave's Circle",{},false,false}
 t[184909]={"Dave's Glowy Gem Thing",{},false,false}
-t[184930]={"Solid Fel Iron Chest",{},false,false}
-t[184933]={"Solid Fel Iron Chest",{},false,false}
-t[184935]={"Solid Fel Iron Chest",{},false,false}
-t[184937]={"Solid Adamantite Chest",{},false,false}
-t[184939]={"Solid Adamantite Chest",{},false,false}
-t[184941]={"Solid Adamantite Chest",{},false,false}
+t[184930]={"",{},false,false}
+t[184933]={"",{},false,false}
+t[184935]={"",{},false,false}
+t[184937]={"",{},false,false}
+t[184939]={"",{},false,false}
+t[184941]={"",{},false,false}
 t[184944]={"Mailbox",{},false,false}
 t[184945]={"Wanted Poster",{},false,false}
 t[184946]={"Wanted Poster",{},false,false}
@@ -22189,8 +22192,8 @@ t[185163]={"Bonfire",{},false,false}
 t[185164]={"Bonfire",{},false,false}
 t[185166]={"Wanted Poster",{},false,false}
 t[185167]={"Troll Skull Pile",{},false,false}
-t[185168]={"Reinforced Fel Iron Chest",{},false,false}
-t[185169]={"Reinforced Fel Iron Chest",{},false,false}
+t[185168]={"",{},false,false}
+t[185169]={"",{},false,false}
 t[185180]={"Mordiba's Cauldron",{},false,false}
 t[185181]={"Smoked Meat Rack",{},false,false}
 t[185190]={"Hellfire Quest - Rune of Spite Closed 2",{},false,false}

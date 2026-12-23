@@ -1,4 +1,4 @@
-# Forever Price Notes - Quest DB 0.4.1
+# Forever Price Notes - Quest DB 0.4.2
 
 0.4.1: version only (data unchanged). Host change in this build: done / total counts on every quest group, Missing rewards, raid groups and saved characters in the Quests tab.
 

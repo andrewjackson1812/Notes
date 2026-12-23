@@ -2,7 +2,7 @@
 ## Title: Notes - Quest DB
 ## Notes: Load-on-demand compact Forever quest database for Notes. Generated at build time from QuestieDB Forever 1.1.16; 0.3.45 adds chain and reputation fields and Blackmaw Hold facts from Wowhead Forever.
 ## Author: Tim
-## Version: 0.4.1
+## Version: 0.4.2
 ## Dependencies: ForeverPriceNotes
 ## LoadOnDemand: 1
 

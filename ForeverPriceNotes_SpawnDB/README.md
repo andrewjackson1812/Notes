@@ -1,4 +1,4 @@
-# Forever Price Notes - Spawn DB 0.1.0
+# Forever Price Notes - Spawn DB 0.1.1
 
 Load-on-demand data for Forever Price Notes 0.3.18: NPC and object spawn
 coordinates, quest givers and turn-ins, quest-item drop sources, object

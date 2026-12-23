@@ -1,4 +1,4 @@
-# Forever Price Notes - Reward DB 0.4.2
+# Forever Price Notes - Reward DB 0.4.3
 
 This is a load-on-demand data addon for Forever Price Notes. It loads the first
 time the Quests reward search, the reward filters, a quest's reward list or the

@@ -8,10 +8,9 @@ the first time a quest map, minimap, tracker, or tooltip layer needs it.
 ## Source and credit
 
 All data in `SpawnDB.lua` was generated at build time from **QuestieDB
-Forever 1.1.6** (baked `QuestieDB_Forever.toc`, sha256
-`6edc0a7c344f7c1b66c38e331b9dd61132b4992466b355e1d0163a67adb181f4`,
-build commit `4377c981ac368d1593ec92788218e0a689a6a02b`), which ships with
-Questie 12.14.0.
+Forever 1.1.16** (baked `QuestieDB_Forever.toc`, sha256
+`3375ebe872bb7a58a3ae2b825214bad268f2e6177b44479a71dae1aea4fc5678`),
+which ships with Questie release v12.22.0+v1.1.16.
 
 Thanks to the Questie and QuestieDB authors and contributors — code:
 Logonz; data: Aero, Muehe, TheCrux (BreakBB), Drejjmit, Dyaxler, Cheeq,

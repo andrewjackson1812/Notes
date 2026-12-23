@@ -414,7 +414,7 @@ local function isSelfUnit(unit)
   unit = IL.UnitToken(unit, issecretvalue)
   if not unit then return false end
   if unit == "player" then return true end
-  return call(UnitIsUnit, unit, "player") == true
+  return call(rawget(_G, "UnitIsUnit"), unit, "player") == true
 end
 
 local function findUnitByGUID(guid)
@@ -645,14 +645,16 @@ end
 local function canInspectUnit(unit)
   unit = IL.UnitToken(unit, issecretvalue)
   if not unit then return false end
-  local can = call(CanInspect, unit, false)
-  if can == nil then can = call(CanInspect, unit) end
+  local canInspect = rawget(_G, "CanInspect")
+  local can = call(canInspect, unit, false)
+  if can == nil then can = call(canInspect, unit) end
   return can == true
 end
 
 local function inInspectRange(unit)
-  if type(CheckInteractDistance) ~= "function" then return nil end
-  local ok = call(CheckInteractDistance, unit, 1)
+  local checkDist = rawget(_G, "CheckInteractDistance")
+  if type(checkDist) ~= "function" then return nil end
+  local ok = call(checkDist, unit, 1)
   if ok == nil then return nil end
   return ok and true or false
 end
@@ -670,9 +672,10 @@ local function queueInspect(unit, guid)
     inRange = inInspectRange(unit),
   })
   if not gateOk then return false end
-  if type(NotifyInspect) ~= "function" then return false end
+  local notifyInspect = rawget(_G, "NotifyInspect")
+  if type(notifyInspect) ~= "function" then return false end
   if not IL.InspectStart(X.inspect, guid, unit, now()) then return false end
-  local ok = pcall(NotifyInspect, unit)
+  local ok = pcall(notifyInspect, unit)
   if not ok then
     IL.InspectClear(X.inspect)
     return false
@@ -683,7 +686,8 @@ end
 
 local function maybeClearInspect()
   if inspectShown() then return end
-  if type(ClearInspectPlayer) == "function" then pcall(ClearInspectPlayer) end
+  local clearInspect = rawget(_G, "ClearInspectPlayer")
+  if type(clearInspect) == "function" then pcall(clearInspect) end
 end
 
 local function refreshOpenTooltip(guid, res)
@@ -698,7 +702,7 @@ local function refreshOpenTooltip(guid, res)
     if unitGUID("mouseover") ~= guid then return end
   end
   if addTipLine(tip, res) then
-    pcall(tip.Show, tip)
+    if not (ns.IsInCombat and ns.IsInCombat()) then pcall(tip.Show, tip) end
   end
 end
 

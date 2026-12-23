@@ -656,16 +656,17 @@ function B.EditChangeoverKeys(now, secondsUntilReset)
 end
 
 -- True when some Call to Arms / normal split of wins and losses produces rp.
--- wc in 0..wins at 150/35, the rest at 100/25.
+-- wc Call to Arms wins at 150 and lc Call to Arms losses at 35; the rest at 100/25.
+-- rem = rp - (wins*100 + losses*25) = 50*wc + 10*lc, so rem must be a non-negative
+-- multiple of 10. Then d = rem/10 = 5*wc + lc is reachable iff some wc in 0..wins
+-- leaves lc = d - 5*wc in 0..losses.
 local function changeoverSplitMatch(wins, losses, rp)
-  for wc = 0, wins do
-    for lc = 0, losses do
-      local expect = wc * B.RP_WIN_CTA + lc * B.RP_LOSS_CTA
-        + (wins - wc) * B.RP_WIN_NORMAL + (losses - lc) * B.RP_LOSS_NORMAL
-      if expect == rp then return true, expect end
-    end
-  end
-  return false
+  local rem = rp - (wins * 100 + losses * 25)
+  if rem < 0 or (rem % 10) ~= 0 then return false end
+  local d = rem / 10
+  local lo = math.max(0, math.ceil((d - losses) / 5))
+  local hi = math.min(wins, math.floor(d / 5))
+  return lo <= hi
 end
 
 -- Whole number 0..EDIT_MAX from a typed string or a number. Returns n, or nil plus a reason

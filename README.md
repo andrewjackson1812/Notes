@@ -2,6 +2,12 @@
 
 Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), and a waypoint arrow. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
 
+## 0.19.4
+
+- **Errors tab** with a built-in error catcher, a red minimap dot, and one chat alert.
+- **BG Tracker validated record editor:** per-BG edit popup, live W/L/RP validation including the Tuesday Call to Arms changeover split, and `/pnotes bgtracker set` (`/pnotes bg set`).
+- **Quest tab QuestieDB 1.1.16 DB rebuild:** QuestDB 0.4.2 with 6,150 quests (+66 new) and 59 factions including The Watchers; SpawnDB 0.1.1; RewardDB 0.4.3; MobNames; RepLogic. 137 dropped start/end locations and 12 NPCs were preserved, 12 spawnless Outland chests are hidden from `!item`, and Davil's Libram was restored.
+
 ## Install
 
 1. Download this repository (Code > Download ZIP) and unzip it.

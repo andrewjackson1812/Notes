@@ -847,6 +847,7 @@ function S.fixedTabList()
   if S.pvpTab and ns.PvP and ns.PvP.TabVisible and ns.PvP.TabVisible(db) then
     add(S.pvpTab, 36, "PvP")
   end
+  add(S.errorsTab, 52, "Errors") -- Errors tab, left of PvP
   return out
 end
 function S.activeFixedView()
@@ -886,7 +887,9 @@ local function layoutTabs()
   local pvpOn = S.pvpTab and ns.PvP and ns.PvP.TabVisible and ns.PvP.TabVisible(db)
   local pvpW = pvpOn and ((S.pvpTab.fpnWidth or 36) + 4) or 0
   if S.pvpTab and not pvpOn then S.pvpTab:Hide() end
-  local maxW = winW - 20 - plusW - 8 - goldW - questW - miningW - ahW - profW - settingsW - gearW - tierW - pvpW
+  -- Errors tab sits left of PvP.
+  local errorsW = S.errorsTab and ((S.errorsTab.fpnWidth or 52) + 4) or 0
+  local maxW = winW - 20 - plusW - 8 - goldW - questW - miningW - ahW - profW - settingsW - gearW - tierW - pvpW - errorsW
   -- 0.6.0: when the fixed tabs leave less than 60 px, the note tabs start on the second row (full width)
   -- instead of running under the fixed tabs (ns.Layout_TabRowBase, LayoutPlan.lua).
   local rowBase = ns.Layout_TabRowBase and ns.Layout_TabRowBase(maxW) or 0
@@ -1096,6 +1099,20 @@ local function layoutTabs()
     S.pvpTab:SetPoint("TOPRIGHT", S.win, "TOPRIGHT", -8 - 22 - 4 - shift, -28)
     S.pvpTab:Show()
   end
+  if S.errorsTab then
+    local shift = (S.goldTab and ((S.goldTab.fpnWidth or 92) + 4) or 0)
+      + (S.questTab and ((S.questTab.fpnWidth or 60) + 4) or 0)
+      + (S.miningTab and ((S.miningTab.fpnWidth or 56) + 4) or 0)
+      + (S.ahTab and ((S.ahTab.fpnWidth or 34) + 4) or 0)
+      + (S.profTab and ((S.profTab.fpnWidth or 44) + 4) or 0)
+      + (S.settingsTab and ((S.settingsTab.fpnWidth or 60) + 4) or 0)
+      + (S.gearTab and ((S.gearTab.fpnWidth or 64) + 4) or 0)
+      + (S.tierTab and ((S.tierTab.fpnWidth or 40) + 4) or 0)
+      + (pvpW or 0)
+    S.errorsTab:ClearAllPoints()
+    S.errorsTab:SetPoint("TOPRIGHT", S.win, "TOPRIGHT", -8 - 22 - 4 - shift, -28)
+    S.errorsTab:Show()
+  end
   -- 0.7.0 (mockup 070_5): when the fixed tabs do not fit the window, the ones that do not fit
   -- go into a "More..." menu next to +. The tab of the view showing, then PvP, Tier, and Gear Plan stay.
   -- One planner (ns.Layout_FixedTabs, LayoutPlan.lua) the kit checks too.
@@ -1174,6 +1191,7 @@ local function layoutTabs()
   if ns.GearPlan_Layout then ns.GearPlan_Layout(top) end
   if ns.Tier_Layout then ns.Tier_Layout(top) end
   if ns.PvP_Layout then ns.PvP_Layout(top) end
+  if ns.Errors_Layout then ns.Errors_Layout(top) end
   -- Linked quests sit under the note (not under Quests or Gold sessions).
   S.linkedH = 0
   if ns.Linked_Refresh and not ns.Views_NotesCovered() then
@@ -2529,6 +2547,15 @@ local function buildWindow()
     })
   end
 
+  -- Errors tab, left of PvP (ErrorLog.lua).
+  if ns.Errors_CreateTab then
+    ns.Errors_CreateTab(win, {
+      hideTabMenu = hideTabMenu,
+      getMore = function() return S.moreMenu end,
+      state = S,
+    })
+  end
+
   -- 0.7.0: More... for the fixed tabs that do not fit (layoutTabs, ns.Layout_FixedTabs).
   S.FIXED_MORE_W = 56
   local fmore = CreateFrame("Button", "ForeverPriceNotesMoreFixed", win)
@@ -3282,6 +3309,32 @@ local function buildWindow()
     })
   end
 
+  -- Errors tab panel (ErrorLog.lua).
+  if ns.Errors_Build then
+    ns.Errors_Build(win, {
+      getDB = function() return db end,
+      layout = function() layoutTabs() end,
+      say = say,
+      showWindow = function() showWindow() end,
+      onShownChanged = function(on)
+        if on then
+          if ns.Calc_ClearFocus then ns.Calc_ClearFocus() end
+          if S.edit and S.edit.HasFocus and S.edit:HasFocus() and S.edit.ClearFocus then S.edit:ClearFocus() end
+        end
+        if S.paintShareBtn then S.paintShareBtn() end
+        if S.paintChatBtn then S.paintChatBtn() end
+        if S.title and S.title.SetText then
+          if on then
+            S.title:SetText("Notes - Errors")
+          elseif not ns.Views_NotesCovered() then
+            S.title:SetText("Notes")
+          end
+        end
+        if S.refreshTabButtons then S.refreshTabButtons() end
+      end,
+    })
+  end
+
   -- 0.3.44: Settings tab panel (SettingsUI.lua). A switch runs the same slash command.
   if ns.Settings_Build then
     ns.Settings_Build(win, {
@@ -3494,7 +3547,7 @@ local function buildWindow()
 end
 
 -- showWindow(arg) -> the view kept: true = Gold sessions (shown here); the others are shown by their _Open.
-local SHOW_WINDOW_VIEW = { [true] = "Sessions", quests = "Quests", mining = "Mining", ah = "AH", profs = "Prof", settings = "Settings", gear = "GearPlan", tier = "Tier", pvp = "PvP" }
+local SHOW_WINDOW_VIEW = { [true] = "Sessions", quests = "Quests", mining = "Mining", ah = "AH", profs = "Prof", settings = "Settings", gear = "GearPlan", tier = "Tier", pvp = "PvP", errors = "Errors" }
 
 showWindow = function(sessionsView)
   if not S.win then buildWindow() end
@@ -4149,6 +4202,8 @@ local function installMinimap()
     end
     place(btn)
     applyShown(btn)
+    -- Errors tab alerts: show the red dot if an error was caught before the button existed.
+    if ns.ErrorLog_MinimapReady then pcall(ns.ErrorLog_MinimapReady) end
   end
 
   S.minimapCreate()
@@ -4174,6 +4229,7 @@ local function help()
   say("/pnotes itemlog [on|off|clear] - items asked with !item that had no source (on/off: keep who asked)")
   say("/pnotes kills [list] | on | off | mini [on|off] | add [name] [goal] | resetpos - kill tracker")
   say("/pnotes killlog on|off|clear - kill-detection diagnostic log (no note text)")
+  say("/pnotes errors [clear|on|off] - Errors tab: Lua errors, blocked actions and warnings caught by Notes")
   say("/pnotes bgtracker [on|off|lock|unlock|reset|resetpos|cap [<n>|reset]] - daily BG Tracker (wins and Rank Points per BG; reset clears today's counts; resetpos moves it back; cap shows or sets the Rank Points jump cap)")
   say("/pnotes bglog on|off|clear - BG and Rank Points diagnostic log")
   say("/pnotes gold [on|off|reset] - gold tracker (session coin, vendor and AH value, gold per hour)")
@@ -4283,6 +4339,8 @@ local function slash(msg)
     if ns.BGTracker_Slash then ns.BGTracker_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
   elseif cmd == "bglog" then
     if ns.BGLog_Slash then ns.BGLog_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
+  elseif cmd == "errors" or cmd == "error" then
+    if ns.Errors_Slash then ns.Errors_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
   elseif cmd == "killlog" then
     if ns.KillLog_Slash then ns.KillLog_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
   elseif cmd == "gold" then
@@ -4597,6 +4655,9 @@ frame:SetScript("OnEvent", function(self, event, ...)
       say = say,
     })
     if not okT then say("Waypoint arrow failed to start: " .. tostring(errT)) end
+  end
+  if ns.ErrorLog_Init then
+    pcall(ns.ErrorLog_Init, { getDB = function() return db end, say = say })
   end
   if ns.BGTracker_Init then
     local okB, errB = pcall(ns.BGTracker_Init, {

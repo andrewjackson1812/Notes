@@ -158,11 +158,29 @@ a, b = row("ab")
 ok("rates", a == 1 and b == 1 and out:find("(185 Rank Points, Call to Arms)", 1, true) ~= nil, "AB 1-1 at Call to Arms 150/35 = 185 not saved: " .. out)
 realm = { year = 2026, month = 12, monthDay = 23, hour = 12, minute = 0 }
 
+-- Tuesday Dec 22, 2026 12:00: AB left Call to Arms and WSG joined at 08:00.
+-- Daily reset is still hours away (GetSecondsUntilDailyReset = 50000), so today's row
+-- includes both sides of 08:00. 2 Call to Arms wins + 1 normal win = 400 Rank Points.
+realm = { year = 2026, month = 12, monthDay = 22, hour = 12, minute = 0 }
+local split = B.EditChangeoverKeys(realm, 50000)
+ok("changeover", split and split.wsg and split.ab and not split.ds, "Tuesday 12:00 daily row did not mark WSG/AB as changeover BGs")
+setRows({ wsg = { wins = 0, losses = 0, rp = 400 }, ab = { wins = 0, losses = 0, rp = 0 }, ds = { wins = 0, losses = 0, rp = 0 } })
+out = run("bgtracker set wsg 3 0")
+a, b, rp = row("wsg")
+ok("changeover", a == 3 and b == 0 and rp == 400, "Tuesday split WSG 3-0 (2 CtA wins + 1 normal win = 400) not saved: " .. out .. " " .. snap())
+-- A refused mismatch that no split can make: 3-0 with 399 RP.
+setRows({ wsg = { wins = 0, losses = 0, rp = 399 }, ab = { wins = 0, losses = 0, rp = 0 }, ds = { wins = 1, losses = 0, rp = 150 } })
+refused("bgtracker set wsg 3 0", "does not match today's recorded Rank Points (399)", "changeover")
+-- DS did not join or leave, so Tuesday still uses strict 100/25.
+refused("bgtracker set ds 1 0", "Not saved: 1-0 in DS expects 100 Rank Points, but today's recorded Rank Points is 150.", "changeover")
+realm = { year = 2026, month = 12, monthDay = 23, hour = 12, minute = 0 }
+
 -- help text
 printed = {}
 slash("help")
 local help = table.concat(printed, "\n")
 ok("help", help:find("/pnotes bgtracker set <wsg|ab|ds> <wins> <losses>", 1, true) ~= nil, "slash help does not list set")
+ok("help", help:find("1-0 and 0-4 for 100 RP", 1, true) ~= nil, "slash help does not note that different records with the same Rank Points are both valid")
 
 -- ---------------------------------------------------------------- popup
 local btn = _G.ForeverPriceNotesMinimapButton
@@ -216,6 +234,7 @@ local function status()
   for _, t in ipairs(texts) do
     local s = t._text or ""
     if s ~= "Rank Points" and (s:find("Rank Points", 1, true) or s:find("Change wins or losses", 1, true) or s:find("Not saved", 1, true)
+      or s:find(" recorded ", 1, true) or s:find(" needs ", 1, true)
       or s:find("whole number", 1, true) or s:find("negative", 1, true) or s:find("empty", 1, true)) then
       if not s:find("^Normal:") then return s end
     end
@@ -248,7 +267,7 @@ ok("escape_listed", (function() for _, v in ipairs(_G.UISpecialFrames or {}) do 
 -- live status: mismatch -> red, Save disabled
 typeIn(W.wsg[1], "2")
 local st = status()
-ok("live_mismatch", st:find("|cffff4040", 1, true) ~= nil and st:find("Not saved: 2-3 in WSG (Call to Arms) expects 405 Rank Points, but today's recorded Rank Points is 255.", 1, true) ~= nil, "mismatch status: " .. st)
+ok("live_mismatch", st:find("|cffff4040", 1, true) ~= nil and st:find("WSG 2-3 needs 405 RP, recorded 255", 1, true) ~= nil, "mismatch status: " .. st)
 ok("save_disabled_mismatch", save._enabled == false, "Save enabled on a mismatch")
 local before = snap()
 save._scripts.OnClick(save, "LeftButton")
@@ -268,7 +287,7 @@ ok("save_enabled_valid", save._enabled == true, "Save not enabled on a valid cha
 
 -- a second changed row that mismatches disables Save again (all-or-nothing)
 typeIn(W.ab[1], "1")
-ok("multi_mismatch", save._enabled == false and status():find("1-1 in AB expects 125", 1, true) ~= nil, "second bad row did not block Save: " .. status())
+ok("multi_mismatch", save._enabled == false and status():find("AB 1-1 needs 125 RP, recorded 225", 1, true) ~= nil, "second bad row did not block Save: " .. status())
 before = snap()
 save._scripts.OnClick(save, "LeftButton")
 ok("multi_refuse", snap() == before, "Save with one bad row changed the record: " .. snap())
@@ -352,7 +371,7 @@ local function rectOf(f, parent)
   return left, top, w2, h2
 end
 local ew, eh = ed:GetWidth(), ed:GetHeight()
-ok("geom_size", ew == 380 and eh == 262, "popup size " .. tostring(ew) .. "x" .. tostring(eh))
+ok("geom_size", ew == 380 and eh == 278, "popup size " .. tostring(ew) .. "x" .. tostring(eh))
 local names = {}
 local widgets = {}
 local function collect(f)

@@ -1472,18 +1472,29 @@ end
 -- "Edit BG Tracker..." in the Notes minimap right-click menu, which opens this small popup.
 -- Validation lives in BGTrackerLogic.lua (B.ValidateEdit / B.ApplyEdits): non-Call to Arms 100 per
 -- win and 25 per loss, active Call to Arms BG 150 / 35, must equal today's recorded Rank Points.
+-- On a Tuesday changeover day the BG that joined or left Call to Arms may mix those rates.
 -- Rules kept: own frames only; every EditBox SetAutoFocus(false); SetFocus only from a box's own
 -- OnMouseDown (lesson 19); Escape on a box clears focus, Escape again closes (UISpecialFrames);
 -- closes on Cancel, Save, and Escape; no protected API; edit box text read through issecretvalue.
 
--- Today's character record with the daily rollover applied, and the active Call to Arms key.
+-- Seconds until the next daily reset, or nil when the API is missing.
+local function editResetSeconds()
+  local D = _G.C_DateAndTime
+  if type(D) ~= "table" then return nil end
+  return B.CallPlain(D.GetSecondsUntilDailyReset)
+end
+
+-- Today's character record with the daily rollover applied, the active Call to Arms key,
+-- and the Tuesday changeover split keys (nil on a normal day).
 local function editContext()
   local t = state()
   if not t then return nil end
   local c = charState(t)
-  if c then rollDay(c) end
+  local rolled = false
+  if c then rolled = rollDay(c) end
   local cta = updateCtA()
-  return c, cta, t
+  local split = B.EditChangeoverKeys(realmNow(), editResetSeconds())
+  return c, cta, t, rolled, split
 end
 
 -- /pnotes bgtracker set <wsg|ab|ds> <wins> <losses>
@@ -1496,7 +1507,7 @@ slashSet = function(rest)
     say("Not saved: " .. usage)
     return
   end
-  local c, cta = editContext()
+  local c, cta, _, _, split = editContext()
   if not c then say("The BG Tracker is not ready yet."); return end
   local key = B.EditKey(tokens[2])
   if not key then
@@ -1504,17 +1515,20 @@ slashSet = function(rest)
     say("Not saved: unknown battleground \"" .. shown .. "\". Use wsg, ab or ds (Alterac Valley is never tracked).")
     return
   end
-  local ok, msgs = B.ApplyEdits(c, { { key = key, wins = tokens[3], losses = tokens[4] } }, cta)
+  local ok, msgs = B.ApplyEdits(c, { { key = key, wins = tokens[3], losses = tokens[4] } }, cta, split)
   for _, m in ipairs(msgs) do say(m) end
   if ok then refresh() end
 end
 
 local ED_NAME = "ForeverPriceNotesBGTrackerEdit"
-local ED_W, ED_H = 380, 262
+local ED_W, ED_H = 380, 278
 local ED_ROW_H = 28
+local ED_STATUS_H = 60 -- three concise invalid-row lines above Save/Cancel
 local ed, edRows, edStatus, edSave, edCancel, edTitle
-local edLoaded = {}   -- [key] = { wins = , losses = , day = } as loaded when the popup opened
+local edLoaded = {}   -- [key] = { wins = , losses = , rp = } as loaded when the popup opened
 local edLoading = false
+local edCta, edSplit -- Call to Arms read once on load (and again on Save), not on every keystroke
+local edLoad -- forward: daily reset while the popup is open reloads the rows
 
 local function edText(box)
   if not box or not box.GetText then return "" end
@@ -1604,21 +1618,38 @@ local function edChangedRows()
   return out
 end
 
+-- Character record with the daily rollover applied. Does not re-read Call to Arms.
+local function edChar()
+  local t = state()
+  if not t then return nil end
+  local c = charState(t)
+  if not c then return nil end
+  local rolled = rollDay(c)
+  return c, rolled
+end
+
 -- Live status line and Save state. Returns the changed rows and whether every one is valid.
 local function edValidate()
-  local c, cta = editContext()
+  local c, rolled = edChar()
+  if rolled and not edLoading and ed and ed.IsShown and ed:IsShown() then
+    -- Daily reset while the popup is open: reload Saved / Rank Points from the new day.
+    edLoad()
+    return edChangedRows(), true
+  end
   local changed = edChangedRows()
   local lines, allOk = {}, true
   for _, e in ipairs(changed) do
-    local ok, _, why = B.EditStatusText(c, e.key, e.wins, e.losses, cta)
+    local ok, info, why = B.EditPopupWhy(c, e.key, e.wins, e.losses, edCta, edSplit)
     if ok then
       local _, _, rp = B.EditRow(c, e.key)
-      local _, _, isCta = B.EditRates(e.key, cta)
-      lines[#lines + 1] = "|cff33ff33" .. B.KNOWN[e.key].label .. " " .. tostring(e.wins) .. "-" .. tostring(e.losses)
+      local _, _, isCta = B.EditRates(e.key, edCta, edSplit)
+      local wins = info and info.wins or B.ParseCount(e.wins)
+      local losses = info and info.losses or B.ParseCount(e.losses)
+      lines[#lines + 1] = "|cff33ff33" .. B.KNOWN[e.key].label .. " " .. tostring(wins) .. "-" .. tostring(losses)
         .. (isCta and " (Call to Arms)" or "") .. " matches " .. B.Comma(rp) .. " Rank Points.|r"
     else
       allOk = false
-      lines[#lines + 1] = "|cffff4040Not saved: " .. tostring(why) .. "|r"
+      lines[#lines + 1] = "|cffff4040" .. tostring(why) .. "|r"
     end
   end
   if edStatus then
@@ -1632,8 +1663,9 @@ local function edValidate()
   return changed, allOk
 end
 
-local function edLoad()
-  local c, cta = editContext()
+edLoad = function()
+  local c, cta, _, _, split = editContext()
+  edCta, edSplit = cta, split
   edLoading = true
   edLoaded = {}
   for _, key in ipairs(B.ORDER) do
@@ -1641,7 +1673,7 @@ local function edLoad()
     local w, l, rp = B.EditRow(c, key)
     w, l, rp = w or 0, l or 0, rp or 0
     edLoaded[key] = { wins = w, losses = l, rp = rp }
-    local _, _, isCta = B.EditRates(key, cta)
+    local _, _, isCta = B.EditRates(key, cta, split)
     row.name:SetText(B.KNOWN[key].label .. (isCta and "  (Call to Arms)" or ""))
     if isCta then edColor(row.name, CTA_R, CTA_G, CTA_B) else edColor(row.name, 1, 1, 1) end
     row.record:SetText(tostring(w) .. "-" .. tostring(l))
@@ -1662,9 +1694,10 @@ end
 local function edSaveClick()
   local changed = edValidate()
   if #changed == 0 then return end
-  local c, cta = editContext()
+  local c, cta, _, _, split = editContext()
   if not c then say("The BG Tracker is not ready yet."); return end
-  local ok, msgs = B.ApplyEdits(c, changed, cta)
+  edCta, edSplit = cta, split
+  local ok, msgs = B.ApplyEdits(c, changed, cta, split)
   if not ok then
     for _, m in ipairs(msgs) do say(m) end
     edValidate()
@@ -1756,7 +1789,7 @@ local function edBuild()
     edRows[key] = row
   end
 
-  for i, box in ipairs(boxes) do
+  for _, box in ipairs(boxes) do
     box:SetScript("OnTextChanged", function()
       if not edLoading then edValidate() end
     end)
@@ -1776,7 +1809,7 @@ local function edBuild()
   fontObject(edStatus, "GameFontHighlightSmall")
   edStatus:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -156)
   edStatus:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -156)
-  edStatus:SetHeight(48)
+  edStatus:SetHeight(ED_STATUS_H)
   if edStatus.SetJustifyH then edStatus:SetJustifyH("LEFT") end
   if edStatus.SetJustifyV then pcall(edStatus.SetJustifyV, edStatus, "TOP") end
   if edStatus.SetWordWrap then pcall(edStatus.SetWordWrap, edStatus, true) end

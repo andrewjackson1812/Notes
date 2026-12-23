@@ -577,7 +577,9 @@ end
 -- agree with the honor gained"; "non holiday bgs are 100 and 25, holiday are 150 35".
 -- A row can be edited only when wins * winRP + losses * lossRP equals today's recorded Rank
 -- Points for that BG (row.rp). The active Call to Arms BG (the tracker's ctaKey) pays 150/35;
--- the other tracked BGs pay 100/25. Alterac Valley is never tracked, so it can never be edited.
+-- the other tracked BGs pay 100/25. On a Tuesday changeover day, the BG that joined or left
+-- Call to Arms may mix those rates across the 08:00 switch. Alterac Valley is never tracked,
+-- so it can never be edited.
 B.RP_WIN_NORMAL, B.RP_LOSS_NORMAL = 100, 25
 B.RP_WIN_CTA, B.RP_LOSS_CTA = 150, 35
 B.EDIT_MAX = 999 -- largest wins or losses accepted for one day (sanity cap)
@@ -595,12 +597,75 @@ function B.EditKey(name)
 end
 
 -- Rank Points per win and per loss for BG key while ctaKey is the active Call to Arms BG.
--- Returns winRP, lossRP, isCallToArms.
-function B.EditRates(key, ctaKey)
+-- splitKeys (optional) marks BGs that joined or left Call to Arms during today's daily row.
+-- Returns winRP, lossRP, isCallToArms, isChangeoverSplit.
+function B.EditRates(key, ctaKey, splitKeys)
+  local split = type(splitKeys) == "table" and B.IsRanked(key) and splitKeys[key] == true
   if B.IsRanked(key) and ctaKey ~= nil and key == ctaKey then
-    return B.RP_WIN_CTA, B.RP_LOSS_CTA, true
+    return B.RP_WIN_CTA, B.RP_LOSS_CTA, true, split
   end
-  return B.RP_WIN_NORMAL, B.RP_LOSS_NORMAL, false
+  return B.RP_WIN_NORMAL, B.RP_LOSS_NORMAL, false, split
+end
+
+-- Weekday of a civil date: 0 = Sunday, 2 = Tuesday. 1970-01-01 was a Thursday.
+local function weekdayFromDays(days)
+  days = tonumber(days)
+  if not days then return nil end
+  return (days + 4) % 7
+end
+
+-- True when today's daily row includes the Tuesday 08:00 realm-time Call to Arms switch.
+-- now is a calendar table; secondsUntilReset is C_DateAndTime.GetSecondsUntilDailyReset.
+-- The daily row runs from daily reset, so a Tuesday window can mix 150/35 and 100/25 games
+-- for the BG that joined or left Call to Arms.
+function B.EditChangeoverKeys(now, secondsUntilReset)
+  local nowMin = B.RealmMinutes(now)
+  if not nowMin then return nil end
+  local days = B.DaysFromCivil(now.year, now.month, now.monthDay)
+  if not days then return nil end
+  local secs = tonumber(secondsUntilReset)
+  local dayStartMin, dayEndMin
+  if secs and secs >= 0 then
+    if secs > 86400 then secs = 86400 end
+    dayStartMin = nowMin - math.floor((86400 - secs) / 60)
+    dayEndMin = dayStartMin + 1440
+  else
+    -- No reset clock: treat the realm calendar day as the daily row.
+    dayStartMin = days * 1440
+    dayEndMin = dayStartMin + 1440
+  end
+  local changeMin
+  for _, d in ipairs({ days - 1, days, days + 1 }) do
+    if weekdayFromDays(d) == 2 then
+      local tue0800 = d * 1440 + 8 * 60
+      -- A reset that lands on 08:00 starts a fresh row after the switch, so that is not a mix.
+      if tue0800 > dayStartMin and tue0800 < dayEndMin then
+        changeMin = tue0800
+        break
+      end
+    end
+  end
+  if not changeMin then return nil end
+  local before = B.FallbackCtA(changeMin - 1)
+  local after = B.FallbackCtA(changeMin)
+  if before == after then return nil end
+  local keys = {}
+  if B.IsRanked(before) then keys[before] = true end
+  if B.IsRanked(after) then keys[after] = true end
+  return keys
+end
+
+-- True when some Call to Arms / normal split of wins and losses produces rp.
+-- wc in 0..wins at 150/35, the rest at 100/25.
+local function changeoverSplitMatch(wins, losses, rp)
+  for wc = 0, wins do
+    for lc = 0, losses do
+      local expect = wc * B.RP_WIN_CTA + lc * B.RP_LOSS_CTA
+        + (wins - wc) * B.RP_WIN_NORMAL + (losses - lc) * B.RP_LOSS_NORMAL
+      if expect == rp then return true, expect end
+    end
+  end
+  return false
 end
 
 -- Whole number 0..EDIT_MAX from a typed string or a number. Returns n, or nil plus a reason
@@ -639,8 +704,9 @@ end
 
 
 -- Checks one proposed record without changing anything.
--- Returns ok (boolean), message (string), info { key, label, wins, losses, rp, expect, cta, winRP, lossRP }.
-function B.ValidateEdit(c, key, winsIn, lossesIn, ctaKey)
+-- splitKeys (optional) is B.EditChangeoverKeys for today.
+-- Returns ok (boolean), message (string), info { key, label, wins, losses, rp, expect, cta, winRP, lossRP, split }.
+function B.ValidateEdit(c, key, winsIn, lossesIn, ctaKey, splitKeys)
   local info = { key = key }
   if type(key) ~= "string" or not B.IsRanked(key) then
     local shown = plainString(key)
@@ -662,10 +728,21 @@ function B.ValidateEdit(c, key, winsIn, lossesIn, ctaKey)
     return false, "Not saved: " .. label .. " " .. reason .. ".", info
   end
   local _, _, rp = rowOf(c, key)
-  local winRP, lossRP, cta = B.EditRates(key, ctaKey)
+  local winRP, lossRP, cta, split = B.EditRates(key, ctaKey, splitKeys)
   local expect = wins * winRP + losses * lossRP
-  info.wins, info.losses, info.rp, info.expect, info.cta, info.winRP, info.lossRP = wins, losses, rp, expect, cta, winRP, lossRP
+  info.wins, info.losses, info.rp, info.expect, info.cta, info.winRP, info.lossRP, info.split =
+    wins, losses, rp, expect, cta, winRP, lossRP, split
   local where = label .. (cta and " (Call to Arms)" or "")
+  if split then
+    local matched = changeoverSplitMatch(wins, losses, rp)
+    if matched then
+      return true, tostring(wins) .. "-" .. tostring(losses) .. " in " .. where
+        .. " matches " .. B.Comma(rp) .. " Rank Points.", info
+    end
+    return false, "Not saved: " .. tostring(wins) .. "-" .. tostring(losses) .. " in " .. label
+      .. " does not match today's recorded Rank Points (" .. B.Comma(rp)
+      .. ") for a Call to Arms changeover day.", info
+  end
   if expect ~= rp then
     return false, "Not saved: " .. tostring(wins) .. "-" .. tostring(losses) .. " in " .. where .. " expects "
       .. B.Comma(expect) .. " Rank Points, but today's recorded Rank Points is " .. B.Comma(rp) .. ".", info
@@ -674,16 +751,32 @@ function B.ValidateEdit(c, key, winsIn, lossesIn, ctaKey)
 end
 
 -- Short status for the edit popup (no "Not saved:" prefix).
-function B.EditStatusText(c, key, winsIn, lossesIn, ctaKey)
-  local ok, msg, info = B.ValidateEdit(c, key, winsIn, lossesIn, ctaKey)
+function B.EditStatusText(c, key, winsIn, lossesIn, ctaKey, splitKeys)
+  local ok, msg, info = B.ValidateEdit(c, key, winsIn, lossesIn, ctaKey, splitKeys)
   if ok then return true, info end
   return false, info, (msg:gsub("^Not saved: ", ""))
+end
+
+-- Concise popup line for one invalid row, e.g. "WSG 3-2 needs 520 RP, recorded 1,150".
+function B.EditPopupWhy(c, key, winsIn, lossesIn, ctaKey, splitKeys)
+  local ok, msg, info = B.ValidateEdit(c, key, winsIn, lossesIn, ctaKey, splitKeys)
+  if ok then return true, info end
+  if info and info.wins and info.losses and info.rp ~= nil then
+    if info.split then
+      return false, info, tostring(info.label) .. " " .. tostring(info.wins) .. "-" .. tostring(info.losses)
+        .. " does not match recorded " .. B.Comma(info.rp) .. " RP"
+    end
+    return false, info, tostring(info.label) .. " " .. tostring(info.wins) .. "-" .. tostring(info.losses)
+      .. " needs " .. B.Comma(info.expect) .. " RP, recorded " .. B.Comma(info.rp)
+  end
+  local why = (msg or ""):gsub("^Not saved: ", ""):gsub("%.$", "")
+  return false, info, why
 end
 
 -- Validates every entry in edits ({ { key = , wins = , losses = } ... }) first; only when all
 -- pass are the wins and losses written. Rank Points are never changed by an edit.
 -- Returns ok, messages (list), savedKeys (list).
-function B.ApplyEdits(c, edits, ctaKey)
+function B.ApplyEdits(c, edits, ctaKey, splitKeys)
   local msgs, infos = {}, {}
   if type(c) ~= "table" or type(edits) ~= "table" or #edits == 0 then
     return false, { "Not saved: nothing to change." }, {}
@@ -692,7 +785,7 @@ function B.ApplyEdits(c, edits, ctaKey)
   for i, e in ipairs(edits) do
     local key = type(e) == "table" and e.key or nil
     local ok, msg, info = B.ValidateEdit(c, key, type(e) == "table" and e.wins or nil,
-      type(e) == "table" and e.losses or nil, ctaKey)
+      type(e) == "table" and e.losses or nil, ctaKey, splitKeys)
     if not ok then allOk = false; msgs[#msgs + 1] = msg end
     infos[i] = { ok = ok, info = info }
   end

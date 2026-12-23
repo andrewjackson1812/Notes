@@ -262,7 +262,8 @@ L.ENTRIES = {
   { id = "diag_errors", group = "diag", label = "Error catcher (Errors tab)", via = "pn", kind = "onoff",
     cmd = "errors", slash = "/pnotes errors on|off", key = "errorLog.on", def = true,
     help = "Catches Lua errors, blocked actions, and Lua warnings from every addon and lists them on the Errors tab "
-      .. "with the addon that caused them and how many times. While on, Blizzard's error popup stays hidden. "
+      .. "with the addon that caused them and how many times. While on, Blizzard's error popup stays hidden, "
+      .. "and silent mode does not chain to earlier error handlers. "
       .. "Steps aside if !BugGrabber is loaded. Default: on." },
   { id = "diag_bglog", group = "diag", label = "BG log", via = "pn", kind = "onoff",
     cmd = "bglog", slash = "/pnotes bglog on|off", key = "bglog.on", def = false,

@@ -414,7 +414,16 @@ function L.Plan(w, h, opts)
   if leftW > 420 then leftW = 420 end
   P.list = rect(L.PAD, top, leftW, bodyH)
   P.list.role = "scroll"
-  local lc, lg, lt, lu, ld = ns.Layout_ScrollParts(P.list, "errorsList")
+  -- LayoutPlan.lua loads after this file (TOC). Plan() runs later, once Layout_ScrollParts exists.
+  local scrollParts = ns.Layout_ScrollParts
+  local function parts(frame, prefix)
+    if type(scrollParts) == "function" then return scrollParts(frame, prefix) end
+    local g = 22
+    local content = rect(frame.x, frame.y, math.max(1, (frame.w or 0) - g), frame.h)
+    local gutter = rect(frame.x + (frame.w or 0) - g, frame.y, g, frame.h)
+    return content, gutter, gutter, nil, nil
+  end
+  local lc, lg, lt, lu, ld = parts(P.list, "errorsList")
   P.listContent, P.listGutter, P.listTrack, P.listUp, P.listDown = lc, lg, lt, lu, ld
   local dx = L.PAD + leftW + L.SPLIT_GAP
   P.detail = rect(dx, top, w - L.PAD - dx, bodyH)
@@ -422,7 +431,7 @@ function L.Plan(w, h, opts)
   local boxY = top + L.DETAIL_HEAD_H
   P.detailScroll = rect(dx, boxY, P.detail.w, math.max(20, top + bodyH - boxY))
   P.detailScroll.role = "scroll"
-  local dc, dg, dt, du, dd = ns.Layout_ScrollParts(P.detailScroll, "errorsDetail")
+  local dc, dg, dt, du, dd = parts(P.detailScroll, "errorsDetail")
   P.detailContent, P.detailGutter, P.detailTrack, P.detailUp, P.detailDown = dc, dg, dt, du, dd
   P.footer = rect(L.PAD, h - L.PAD - L.FOOT_H + 1, inner, L.FOOT_H - 2)
   P.rowH = L.ROW_H

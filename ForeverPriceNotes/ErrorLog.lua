@@ -115,8 +115,12 @@ local function stackText(skip)
 end
 
 local refresh -- forward
+local persist -- forward
+local requestRefresh -- forward
 
 -- Record one error. kind "lua" | "taint" | "warning". Never raises.
+-- Does not copy the full store or refresh the UI here: persist on logout / Clear / Init,
+-- and coalesce UI work with a dirty flag (Claude review, PR #12).
 local function record(kind, message, stack, addonHint)
   if not E.CaptureOn() or S.steppedAside then return end
   local msg = plainStr(message)
@@ -137,14 +141,37 @@ local function record(kind, message, stack, addonHint)
   else
     L.Add(store, kind, msg, st, t, hint)
   end
-  if S.ready then
-    local s = settings()
-    if s then s.saved = L.SaveCopy(S.store) end
-  end
   if E.AlertNew then pcall(E.AlertNew) end
-  if refresh then pcall(refresh) end
+  if requestRefresh then requestRefresh() end
 end
 E.Record = record
+
+persist = function()
+  if not S.ready then return end
+  local s = settings()
+  if s then s.saved = L.SaveCopy(S.store) end
+end
+E.Persist = persist
+
+local refreshQueued = false
+requestRefresh = function()
+  S.refreshDirty = true
+  if refreshQueued then return end
+  refreshQueued = true
+  local function flush()
+    refreshQueued = false
+    if not S.refreshDirty then return end
+    S.refreshDirty = false
+    if refresh then pcall(refresh) end
+    if S.refreshDirty then requestRefresh() end
+  end
+  local CT = rawget(_G, "C_Timer")
+  if type(CT) == "table" and type(CT.After) == "function" then
+    local ok = pcall(CT.After, 0, flush)
+    if ok then return end
+  end
+  flush()
+end
 
 -- ------------------------------------------------------------------ alerts (Tim, 23 Dec 2026: "maybe a red dot like
 -- notification on the icon, and 1 single mesage <<check error log>>")
@@ -221,7 +248,9 @@ end
 
 function E.AlertNew()
   if not E.CaptureOn() or S.steppedAside then return end
-  if shown then return end -- already looking at the Errors tab
+  -- Skip the alert only while the Errors tab is actually on screen. Closing Notes
+  -- leaves `shown` true, so a closed window must still alert (Claude review, PR #12).
+  if shown and panel and panel:IsVisible() then return end
   S.alertPending = true
   if not S.alertSaid then
     S.alertSaid = true
@@ -270,6 +299,25 @@ local function setEvents(on)
   end
 end
 
+local function currentErrorHandler()
+  local geh = rawget(_G, "geterrorhandler")
+  if type(geh) ~= "function" then return nil end
+  local ok, h = pcall(geh)
+  if ok then return h end
+  return nil
+end
+
+-- Restore the previous handler only while Notes still owns the chain.
+-- If !BugGrabber (or anyone else) already replaced it, leave that handler alone.
+local function restorePrevHandler()
+  if not S.installed then return end
+  local seh = rawget(_G, "seterrorhandler")
+  if type(seh) == "function" and type(prevHandler) == "function" and currentErrorHandler() == handler then
+    pcall(seh, prevHandler)
+  end
+  S.installed = false
+end
+
 local function install()
   if S.installed then return end
   if bugGrabberLoaded() then
@@ -293,13 +341,13 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
     if n == "!BugGrabber" and not S.steppedAside then
       S.steppedAside = true
       setEvents(false)
-      local seh = rawget(_G, "seterrorhandler")
-      if S.installed and type(seh) == "function" and type(prevHandler) == "function" then
-        pcall(seh, prevHandler)
-        S.installed = false
-      end
+      restorePrevHandler()
       if refresh then pcall(refresh) end
     end
+    return
+  end
+  if event == "PLAYER_LOGOUT" then
+    persist()
     return
   end
   if inHandler then return end
@@ -308,15 +356,18 @@ ev:SetScript("OnEvent", function(_, event, a1, a2)
     local addon = plainStr(a1) or "Unknown"
     local fn = plainStr(a2) or "?"
     local word = (event == "ADDON_ACTION_BLOCKED") and "blocked" or "forbidden"
+    -- Empty stack: the event handler's own stack is Notes, not the blocked addon.
     pcall(record, "taint", addon .. " has been " .. word .. " from an action only available to the Blizzard UI (" .. fn .. ")",
-      stackText(3), addon)
+      "", addon)
   elseif event == "LUA_WARNING" then
     -- LUA_WARNING: warningType, warningText (order guarded by type checks)
     local text = plainStr(a2) or plainStr(a1) or "(warning text hidden by the game)"
-    pcall(record, "warning", text, stackText(3))
+    pcall(record, "warning", text, "")
   end
   inHandler = false
 end)
+
+pcall(ev.RegisterEvent, ev, "PLAYER_LOGOUT")
 
 -- Install at file load so errors from addons that load after Notes are caught too.
 pcall(install)
@@ -328,13 +379,21 @@ function ns.ErrorLog_Init(pnApi)
   local s = settings()
   if s then
     S.store = L.LoadSaved(s.saved)
-    if S.early then L.MergeEarly(S.store, S.early.entries); S.early = nil end
+    if s.on == false then
+      -- Capture was saved off: drop anything caught before SavedVariables were ready.
+      S.early = nil
+      if E.AckAlert then E.AckAlert() end
+    elseif S.early then
+      L.MergeEarly(S.store, S.early.entries)
+      S.early = nil
+    end
     s.saved = L.SaveCopy(S.store)
     S.silent = s.silent ~= false
   end
   S.ready = true
   pcall(install)
   setEvents(E.CaptureOn() and not S.steppedAside)
+  persist()
   if refresh then pcall(refresh) end
 end
 
@@ -460,16 +519,34 @@ local function findEntry(id)
   return nil
 end
 
-local function selectEntry(id)
-  S.selected = id
-  local e = findEntry(id)
+local applyDetailHeight -- forward
+local layout -- forward
+
+local function resetListScroll()
+  if list and list.SetVerticalScroll then list:SetVerticalScroll(0) end
+end
+
+local function resetDetailScroll()
+  if S.detailScroll and S.detailScroll.SetVerticalScroll then S.detailScroll:SetVerticalScroll(0) end
+end
+
+-- Write S.detailText first so OnTextChanged never fights a programmatic SetText.
+local function setDetailText(text, resetScroll)
+  text = text or ""
+  S.detailText = text
   if detailEdit then
-    local text = e and L.DetailBody(e, date) or ""
     local cur = detailEdit.GetText and plainStr(detailEdit:GetText())
     if cur ~= text then detailEdit:SetText(text) end -- lesson 13: write only when it changes
     if detailEdit.SetCursorPosition then detailEdit:SetCursorPosition(0) end
-    S.detailText = text
   end
+  if applyDetailHeight then applyDetailHeight() end
+  if resetScroll then resetDetailScroll() end
+end
+
+local function selectEntry(id)
+  S.selected = id
+  local e = findEntry(id)
+  setDetailText(e and L.DetailBody(e, date) or "", true)
   if refresh then refresh() end
 end
 
@@ -484,15 +561,16 @@ local function cycleAddon(dir)
   if idx < 1 then idx = #all end
   S.addon = all[idx]
   S.offset = 0
-  refresh()
+  resetListScroll()
+  if layout then layout() elseif refresh then refresh() end
 end
 
 local function clearAll()
   S.store = L.NewStore()
   S.selected, S.offset, S.addon = nil, 0, "all"
-  local s = settings()
-  if s then s.saved = L.SaveCopy(S.store) end
-  if detailEdit then detailEdit:SetText(""); S.detailText = "" end
+  persist()
+  setDetailText("", true)
+  resetListScroll()
   if E.AckAlert then E.AckAlert() end
   refresh()
 end
@@ -515,8 +593,8 @@ local function buildPanel()
   fill(bg, 0.06, 0.06, 0.08, 0.92)
 
   local defs = {
-    scopeSession = function() S.scope = "session"; S.offset = 0; refresh() end,
-    scopeAll = function() S.scope = "all"; S.offset = 0; refresh() end,
+    scopeSession = function() S.scope = "session"; S.offset = 0; resetListScroll(); refresh() end,
+    scopeAll = function() S.scope = "all"; S.offset = 0; resetListScroll(); refresh() end,
     addonFilter = function(_, btn) cycleAddon(btn == "RightButton" and -1 or 1) end,
     capture = function() setCapture(not E.CaptureOn()); say("Error catcher " .. (E.CaptureOn() and "on" or "off") .. ".") end,
     clear = function() clearAll(); say("Error log cleared.") end,
@@ -539,7 +617,9 @@ local function buildPanel()
   list:SetScript("OnMouseWheel", function(self, delta)
     local d = plainNum(delta) or 0
     local cur = plainNum(self:GetVerticalScroll()) or 0
-    self:SetVerticalScroll(math.max(0, cur - d * L.ROW_H))
+    local nxt = cur - d * L.ROW_H
+    if nxt < 0 then nxt = 0 end
+    self:SetVerticalScroll(nxt)
   end)
   placeBar(list)
 
@@ -573,8 +653,13 @@ local function buildPanel()
     if self.SetFocus and not (self.HasFocus and self:HasFocus()) then self:SetFocus() end
   end)
   detailEdit:SetScript("OnEscapePressed", function(self) self:ClearFocus() end)
-  -- read-only: any typed change is put back (only when it really differs, lesson 13)
-  detailEdit:SetScript("OnTextChanged", function(self)
+  detailEdit:SetScript("OnHide", function(self)
+    if self.ClearFocus then self:ClearFocus() end
+  end)
+  -- read-only: typed changes are put back. Programmatic SetText (userInput ~= true)
+  -- must not fight S.detailText (Claude review, PR #12).
+  detailEdit:SetScript("OnTextChanged", function(self, userInput)
+    if userInput ~= true then return end
     local want = S.detailText or ""
     local cur = plainStr(self:GetText())
     if cur ~= nil and cur ~= want then
@@ -662,8 +747,9 @@ refresh = function()
         place(b, r)
         local label = r.label
         if r.name == "capture" then label = on and "Capture: On" or "Capture: Off" end
-        if r.name == "addonFilter" then label = (S.addon ~= "all") and ("Addon: " .. S.addon) or "Addon: All" end
         b.fpnLabel:SetText(label)
+        if b.fpnLabel.SetWidth then b.fpnLabel:SetWidth(math.max(1, (r.w or 0) - 8)) end
+        if b.fpnLabel.SetWordWrap then b.fpnLabel:SetWordWrap(false) end
         b.fpnTip = r.tip
         if not b.fpnTipSet then
           b.fpnTipSet = true
@@ -690,9 +776,13 @@ refresh = function()
   end
   if not S.selected and items[1] then
     S.selected = items[1].id
-    local text = L.DetailBody(items[1], date)
-    if detailEdit and plainStr(detailEdit:GetText()) ~= text then detailEdit:SetText(text) end
-    S.detailText = text
+    setDetailText(L.DetailBody(items[1], date), true)
+  elseif S.selected then
+    local sel = findEntry(S.selected)
+    local text = sel and L.DetailBody(sel, date) or ""
+    if (S.detailText or "") ~= text then setDetailText(text, false) end
+  elseif (S.detailText or "") ~= "" then
+    setDetailText("", true)
   end
   for i, e in ipairs(items) do
     local r = rowButton(i)
@@ -750,7 +840,24 @@ refresh = function()
 end
 E.Refresh = function() refresh() end
 
-local function layout()
+applyDetailHeight = function()
+  if not detailEdit or not S.plan or not S.plan.detailContent or not S.plan.detailScroll then return end
+  local P = S.plan
+  local ew = math.max(20, P.detailContent.w)
+  if plainNum(detailEdit:GetWidth()) ~= ew then detailEdit:SetWidth(ew) end
+  local lines = 1
+  for _ in (S.detailText or ""):gmatch(string.char(10)) do lines = lines + 1 end
+  if detailEdit.GetNumLines then
+    local okN, n = pcall(detailEdit.GetNumLines, detailEdit)
+    n = okN and plainNum(n) or nil
+    if n and n > lines then lines = n end
+  end
+  local eh = math.max(P.detailContent.h, lines * 14 + 12)
+  if plainNum(detailEdit:GetHeight()) ~= eh then detailEdit:SetHeight(eh) end
+  showBar(S.detailScroll, eh, P.detailScroll.h)
+end
+
+layout = function()
   if not panel or not shown then return end
   local pw = plainNum(panel:GetWidth()) or 0
   local ph = plainNum(panel:GetHeight()) or 0
@@ -768,18 +875,7 @@ local function layout()
     f:SetSize(dh.w, 14)
   end
   place(S.detailScroll, P.detailScroll)
-  local ew = math.max(20, P.detailContent.w)
-  if plainNum(detailEdit:GetWidth()) ~= ew then detailEdit:SetWidth(ew) end
-  local lines = 1
-  for _ in (S.detailText or ""):gmatch(string.char(10)) do lines = lines + 1 end
-  if detailEdit.GetNumLines then
-    local okN, n = pcall(detailEdit.GetNumLines, detailEdit)
-    n = okN and plainNum(n) or nil
-    if n and n > lines then lines = n end
-  end
-  local eh = math.max(P.detailContent.h, lines * 14 + 12)
-  if plainNum(detailEdit:GetHeight()) ~= eh then detailEdit:SetHeight(eh) end
-  showBar(S.detailScroll, eh, P.detailScroll.h)
+  applyDetailHeight()
   place(footer, P.footer)
   placeBar(list)
   placeBar(S.detailScroll)
@@ -804,6 +900,7 @@ function ns.Errors_CreateTab(win, helpers)
   fs:SetText("Errors")
   tab:SetWidth(52)
   tab.fpnWidth = 52
+  tab.fpnLabel = fs
   tab:SetScript("OnClick", function()
     if helpers.hideTabMenu then helpers.hideTabMenu() end
     local more = helpers.getMore and helpers.getMore()

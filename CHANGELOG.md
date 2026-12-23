@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.19.4 (23 Dec 2026): Errors tab with error catcher, red minimap dot, and one chat alert
+## 0.19.4 (23 Dec 2026): Errors tab, BG Tracker record editor, and Quest tab QuestieDB 1.1.16 rebuild
 
 - **Errors tab.** A new fixed **Errors** tab, left of PvP, lists Lua errors, blocked actions (ADDON_ACTION_BLOCKED / ADDON_ACTION_FORBIDDEN), and Lua warnings caught by Notes. Each row shows the addon that caused it, how many times it happened (x42), and the time. Clicking a row shows the full message and stack trace in a read-only box that can be selected and copied with Cmd+C (**Copy** selects all).
 - Header: **Session** / **All**, an **Addon** filter (click for the next addon, right-click for the previous), **Capture: On/Off**, **Clear**, and **Copy**.
@@ -11,6 +11,8 @@
 - Settings tab: added a **BG log** switch (/pnotes bglog on|off), and the **PvP tab** switch now also matches /pnotes pvp on|off. Cleared 6 luacheck warnings that were already in 0.19.3 (no behavior change).
 - Version 0.19.4 in the TOC and Logic.lua (ns.VERSION). Checksums: ForeverPriceNotes_v0.19.4.FILES.SHA256SUMS. Not installed or checked in game yet.
 - Review fixes: alerts still fire when Notes is closed on the Errors tab; the detail box keeps the selected text and sizes itself to long stacks; the Addon filter uses the layout-plan label; !BugGrabber keeps its own error handler; SavedVariables are written on logout, Clear, and Init; Capture: Off drops early errors; ErrorLog loads at the top of the TOC.
+- **BG Tracker validated record editor.** Right-click the Notes minimap button and choose **Edit BG Tracker...** to open a per-BG edit popup, or use `/pnotes bgtracker set <wsg|ab|ds> <wins> <losses>` (`/pnotes bg set` works too). Wins and losses save only when they match today's recorded Rank Points: 100/25 normally, 150/35 for the active Call to Arms BG. On a Tuesday Call to Arms changeover day, the BG that joined or left Call to Arms accepts any 150/35 and 100/25 split that matches. Live W/L/RP validation runs in the popup. The editor refuses mismatches, negatives, non-whole numbers, empty values, and Alterac Valley.
+- **Quest tab QuestieDB 1.1.16 DB rebuild.** QuestDB 0.4.2 now has 6,150 quests (+66 new) and 59 factions, including The Watchers. SpawnDB 0.1.1, RewardDB 0.4.3, MobNames, and RepLogic were rebuilt with it. 137 dropped start/end locations and 12 NPCs were preserved, 12 spawnless Outland chests are hidden from `!item`, and Davil's Libram was restored.
 
 ## 0.19.3 (21 Dec 2026): AH Level column matches Forever skill and required level
 

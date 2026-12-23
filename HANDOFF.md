@@ -4,9 +4,9 @@ Key-free.
 
 ## Current state
 
-- Version **0.19.4** (Interface 16001) on branch `cursor/errors-tab-0194-e362`, based on `main` at `b6d5449` (0.19.3, pull request #10 merged). Previous version: 0.19.3.
+- Version **0.19.4** (Interface 16001) on `main` at `3071ac8` after pull requests #11, #12, and #13 merged. Previous version: 0.19.3.
 - In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2, 0.19.3 and 0.19.4 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2) and #10 (0.19.3) are merged into `main`.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), and #13 (Quest tab QuestieDB 1.1.16 rebuild) are merged into `main`.
 
 ## What the addon does
 
@@ -55,7 +55,7 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 
 ## 0.19.4
 
-Errors tab with a built-in error catcher, a red minimap dot, and one chat alert. Branch `cursor/errors-tab-0194-e362`, based on 0.19.3 (`b6d5449`). Not installed or checked in game yet.
+Errors tab with a built-in error catcher, a red minimap dot, and one chat alert; BG Tracker validated record editor; Quest tab QuestieDB 1.1.16 DB rebuild. Pull requests #12, #11, and #13 merged into `main` (`3071ac8`). Not installed or checked in game yet.
 
 - **Errors tab.** A new fixed **Errors** tab, left of PvP, lists Lua errors, blocked actions (ADDON_ACTION_BLOCKED / ADDON_ACTION_FORBIDDEN), and Lua warnings caught by Notes. Each row shows the addon that caused it, how many times it happened (x42), and the time. Clicking a row shows the full message and stack trace in a read-only box that can be selected and copied with Cmd+C (**Copy** selects all).
 - Header: **Session** / **All**, an **Addon** filter (click for the next addon, right-click for the previous), **Capture: On/Off**, **Clear**, and **Copy**.
@@ -67,6 +67,9 @@ Errors tab with a built-in error catcher, a red minimap dot, and one chat alert.
 - Version 0.19.4 in the TOC and Logic.lua (ns.VERSION). Checksums: ForeverPriceNotes_v0.19.4.FILES.SHA256SUMS. Not installed or checked in game yet.
 
 Files: new `ForeverPriceNotes/ErrorLogLogic.lua` (pure Lua logic, dedupe, throttle, caps, saved copy, layout planner `ErrorLog_Plan`) and `ForeverPriceNotes/ErrorLog.lua` (capture, alerts, Errors tab UI). Changed: `Core.lua` (tab, panel, /pnotes errors, init, minimap dot hook), `Logic.lua` (NOTES_COVERING_VIEWS adds "Errors", version), `SettingsLogic.lua`, `ForeverPriceNotes.toc` (ErrorLogLogic.lua and ErrorLog.lua load right after Logic.lua). Review-fix tests: `tests/error_log/error_catcher_sim.lua`.
+
+- **BG Tracker validated record editor.** Per-BG edit popup from the minimap right-click menu (**Edit BG Tracker...**), live W/L/RP validation including the Tuesday Call to Arms changeover split, and `/pnotes bgtracker set <wsg|ab|ds> <wins> <losses>` (`/pnotes bg set`). Saves only when wins and losses match today's recorded Rank Points (100/25 normally, 150/35 for the active Call to Arms BG). Tests: `tests/bg_tracker/bg_editor_sim.lua`.
+- **Quest tab QuestieDB 1.1.16 DB rebuild.** QuestDB 0.4.2 with 6,150 quests (+66 new) and 59 factions including The Watchers; SpawnDB 0.1.1; RewardDB 0.4.3; MobNames; RepLogic. 137 dropped start/end locations and 12 NPCs were preserved, 12 spawnless Outland chests are hidden from `!item`, and Davil's Libram was restored.
 
 ## 0.19.3
 

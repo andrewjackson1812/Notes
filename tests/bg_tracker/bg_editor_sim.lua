@@ -173,6 +173,48 @@ setRows({ wsg = { wins = 0, losses = 0, rp = 399 }, ab = { wins = 0, losses = 0,
 refused("bgtracker set wsg 3 0", "does not match today's recorded Rank Points (399)", "changeover")
 -- DS did not join or leave, so Tuesday still uses strict 100/25.
 refused("bgtracker set ds 1 0", "Not saved: 1-0 in DS expects 100 Rank Points, but today's recorded Rank Points is 150.", "changeover")
+
+-- Tuesday changeover split edge cases (O(1) rem / d / lo / hi check).
+-- wins == 0, losses == 0, exact all-normal match (rem == 0).
+setRows({ wsg = { wins = 0, losses = 0, rp = 0 }, ab = { wins = 0, losses = 0, rp = 0 }, ds = { wins = 0, losses = 0, rp = 0 } })
+out = run("bgtracker set wsg 0 0")
+a, b, rp = row("wsg")
+ok("changeover_edge", a == 0 and b == 0 and rp == 0, "Tuesday 0-0 with 0 Rank Points not saved: " .. out .. " " .. snap())
+-- wins == 0: 0-3 all Call to Arms losses = 105.
+setRows({ wsg = { wins = 0, losses = 0, rp = 105 }, ab = { wins = 0, losses = 0, rp = 0 }, ds = { wins = 0, losses = 0, rp = 0 } })
+out = run("bgtracker set wsg 0 3")
+a, b, rp = row("wsg")
+ok("changeover_edge", a == 0 and b == 3 and rp == 105, "Tuesday 0-3 (Call to Arms losses, 105) not saved: " .. out .. " " .. snap())
+-- losses == 0: 3-0 all Call to Arms wins = 450.
+setRows({ wsg = { wins = 0, losses = 0, rp = 450 }, ab = { wins = 0, losses = 0, rp = 0 }, ds = { wins = 0, losses = 0, rp = 0 } })
+out = run("bgtracker set wsg 3 0")
+a, b, rp = row("wsg")
+ok("changeover_edge", a == 3 and b == 0 and rp == 450, "Tuesday 3-0 (Call to Arms wins, 450) not saved: " .. out .. " " .. snap())
+-- rem < 0: 3-0 cannot produce 299 (all-normal is 300).
+setRows({ wsg = { wins = 0, losses = 0, rp = 299 }, ab = { wins = 0, losses = 0, rp = 0 }, ds = { wins = 0, losses = 0, rp = 0 } })
+refused("bgtracker set wsg 3 0", "does not match today's recorded Rank Points (299)", "changeover_edge")
+-- rem % 10 ~= 0: 3-0 with 401 (all-normal 300, rem 101).
+setRows({ wsg = { wins = 0, losses = 0, rp = 401 }, ab = { wins = 0, losses = 0, rp = 0 }, ds = { wins = 0, losses = 0, rp = 0 } })
+refused("bgtracker set wsg 3 0", "does not match today's recorded Rank Points (401)", "changeover_edge")
+-- exact mixed match: 2-2 with 1 Call to Arms win and 1 Call to Arms loss = 310.
+setRows({ wsg = { wins = 0, losses = 0, rp = 310 }, ab = { wins = 0, losses = 0, rp = 0 }, ds = { wins = 0, losses = 0, rp = 0 } })
+out = run("bgtracker set wsg 2 2")
+a, b, rp = row("wsg")
+ok("changeover_edge", a == 2 and b == 2 and rp == 310, "Tuesday 2-2 mixed split (310) not saved: " .. out .. " " .. snap())
+-- 999 wins / 999 losses: all-normal 124,875 is valid; 124,876 is not.
+setRows({ wsg = { wins = 0, losses = 0, rp = 124875 }, ab = { wins = 0, losses = 0, rp = 0 }, ds = { wins = 0, losses = 0, rp = 0 } })
+out = run("bgtracker set wsg 999 999")
+a, b, rp = row("wsg")
+ok("changeover_999", a == 999 and b == 999 and rp == 124875, "Tuesday 999-999 all-normal (124875) not saved: " .. out .. " " .. snap())
+setRows({ wsg = { wins = 0, losses = 0, rp = 124876 }, ab = { wins = 0, losses = 0, rp = 0 }, ds = { wins = 0, losses = 0, rp = 0 } })
+refused("bgtracker set wsg 999 999", "does not match today's recorded Rank Points (124,876)", "changeover_999")
+-- 999-999 all Call to Arms = 184,815 is valid; one Rank Point over is not.
+setRows({ wsg = { wins = 0, losses = 0, rp = 184815 }, ab = { wins = 0, losses = 0, rp = 0 }, ds = { wins = 0, losses = 0, rp = 0 } })
+out = run("bgtracker set wsg 999 999")
+a, b, rp = row("wsg")
+ok("changeover_999", a == 999 and b == 999 and rp == 184815, "Tuesday 999-999 all Call to Arms (184815) not saved: " .. out .. " " .. snap())
+setRows({ wsg = { wins = 0, losses = 0, rp = 184816 }, ab = { wins = 0, losses = 0, rp = 0 }, ds = { wins = 0, losses = 0, rp = 0 } })
+refused("bgtracker set wsg 999 999", "does not match today's recorded Rank Points (184,816)", "changeover_999")
 realm = { year = 2026, month = 12, monthDay = 23, hour = 12, minute = 0 }
 
 -- help text

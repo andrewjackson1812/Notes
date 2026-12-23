@@ -1,4 +1,4 @@
-# Forever Price Notes - Reward DB 0.4.2
+# Forever Price Notes - Reward DB 0.4.3
 
 This is a load-on-demand data addon for Forever Price Notes. It loads the first
 time the Quests reward search, the reward filters, a quest's reward list or the
@@ -19,7 +19,7 @@ data store for "where does this item come from": the BiS window and the
 
 0.3.53 adds two build-time display copies (declared in `derived`) so `!item` can name a gathered source and a quest's dungeon without loading SpawnDB or QuestDB:
 
-- `gather[itemID]`: unique `{ object name, zone }` pairs from SpawnDB object lists (QuestieDB Forever 1.1.6) and QuestDB zone names.
+- `gather[itemID]`: unique `{ object name, zone }` pairs from SpawnDB object lists (QuestieDB Forever 1.1.16) and QuestDB zone names.
 - `qdungeon[questID]`: GoldInstances name when it uniquely matches the quest's QuestDB dungeon or raid zone, otherwise that QuestDB zone name.
 
 - `q`: item rewards for each quest, split into always given and choice.

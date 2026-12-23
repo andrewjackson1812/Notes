@@ -32,7 +32,7 @@ RL.GROUPS = {
   { title = "Other factions", ids = { 529, 609, 576, 910, 270, 59, 809, 87, 93, 92, 349, 70, 471, 589, 630, 749, 909 } },
   { title = "Steamwheedle Cartel", ids = { 21, 470, 369, 577, 169, 2827 } },
   { title = "Battlegrounds", ids = { 509, 510, 890, 889, 730, 729, 2799, 2798 } },
-  { title = "New in Forever", ids = { 2641, 2586, 2587, 2778, 2826, 2779, 2782, 2787, 2740, 2747, 2758, 2765 } },
+  { title = "New in Forever", ids = { 2641, 2586, 2587, 2778, 2826, 2779, 2782, 2787, 2740, 2747, 2758, 2765, 2819 } },
   { title = "Professions", ids = { 549, 83, 86, 551, 550 } },
 }
 -- Extra lines for one faction (Tim 00:47 brief: Hydraxian Waterlords).

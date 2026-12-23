@@ -1,4 +1,4 @@
-# Forever Price Notes - Quest DB 0.4.1
+# Forever Price Notes - Quest DB 0.4.2
 
 0.4.1: version only (data unchanged). Host change in this build: done / total counts on every quest group, Missing rewards, raid groups and saved characters in the Quests tab.
 
@@ -39,9 +39,10 @@ license text.
 
 ## Source and credit
 
-Generated at build time from **QuestieDB Forever 1.1.6** (baked
+Generated at build time from **QuestieDB Forever 1.1.16** (baked
 `QuestieDB_Forever.toc`, sha256
-`6edc0a7c344f7c1b66c38e331b9dd61132b4992466b355e1d0163a67adb181f4`), the
+`3375ebe872bb7a58a3ae2b825214bad268f2e6177b44479a71dae1aea4fc5678`,
+Questie release v12.22.0+v1.1.16), the
 Forever area-to-map tables, and Questie Era tag corrections.
 
 Thanks to the Questie and QuestieDB authors and contributors — code:

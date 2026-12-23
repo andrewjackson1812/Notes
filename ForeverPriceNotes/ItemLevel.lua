@@ -192,7 +192,10 @@ local function hoverLines()
   if not r then return out end
   out[#out + 1] = { IL.Text(r, true), 1, 0.82, 0 }
   if not r.ready then
-    out[#out + 1] = { "Waiting for " .. r.pending .. " item" .. (r.pending == 1 and "" or "s") .. " to load from the game", 1, 1, 1 }
+    out[#out + 1] = {
+      "Waiting for " .. r.pending .. " item" .. (r.pending == 1 and "" or "s") .. " to load from the game",
+      1, 1, 1,
+    }
   else
     out[#out + 1] = { "Average of " .. r.count .. " equipped item level" .. (r.count == 1 and "" or "s")
       .. " (shirt and tabard not counted)", 1, 1, 1, true }
@@ -200,7 +203,10 @@ local function hoverLines()
   if r.twoHandAlone then
     out[#out + 1] = { "Rule: " .. IL.RULE_TEXT[r.rule], 0.8, 0.8, 0.8, true }
     if a and a.ready then
-      out[#out + 1] = { (a.rule == "classic" and "Counted twice" or "Counted once") .. ": " .. IL.Format(a.avg), 0.8, 0.8, 0.8 }
+      out[#out + 1] = {
+        (a.rule == "classic" and "Counted twice" or "Counted once") .. ": " .. IL.Format(a.avg),
+        0.8, 0.8, 0.8,
+      }
     end
   end
   if S.taco then out[#out + 1] = { "TacoTip shows: " .. S.taco, 0.8, 0.8, 0.8 } end
@@ -214,7 +220,10 @@ local function hoverLines()
   if ns.ItemLevel_Locked() then
     out[#out + 1] = { "/pnotes ilvl unlock to move it, /pnotes ilvl reset to put it back", 0.6, 0.6, 0.6, true }
   else
-    out[#out + 1] = { "Drag to move. /pnotes ilvl lock when done, /pnotes ilvl reset to put it back", 0.6, 0.6, 0.6, true }
+    out[#out + 1] = {
+      "Drag to move. /pnotes ilvl lock when done, /pnotes ilvl reset to put it back",
+      0.6, 0.6, 0.6, true,
+    }
   end
   return out
 end
@@ -372,9 +381,9 @@ local X = {
   installed = false, hooked = false, shown = false, frame = nil, unit = nil,
   cache = IL.CacheNew(), inspect = IL.InspectNew(),
   waitingItems = false, loadGuid = nil, loadUnit = nil, loadUntil = 0,
-  readyGuid = nil, loadOurs = false, lastRead = nil,
+  readyGuid = nil, loadOurs = false, ourGuid = nil, lastRead = nil,
   wantedItemIds = wantedItemIds, debounceAt = 0, debounceQueued = false,
-  confirmGuid = nil, tipsInstalled = false,
+  confirmGuid = nil, loadGen = 0, tipsInstalled = false,
 }
 ns.ItemLevel_InspectState = X
 
@@ -465,6 +474,7 @@ local function maybeClearInspect()
   local clearInspect = rawget(_G, "ClearInspectPlayer")
   if type(clearInspect) == "function" then pcall(clearInspect) end
   X.loadOurs = false
+  X.ourGuid = nil
   X.readyGuid = nil
 end
 
@@ -480,12 +490,17 @@ end
 local stopItemLoads, paintInspect
 
 local function watchItemLoads(guid, unit)
+  local already = X.waitingItems and X.loadGuid == guid
   X.waitingItems = true
   X.loadGuid = guid
   X.loadUnit = unit
   X.loadUntil = now() + IL.INSPECT_TIMEOUT
   if X.ev then X.ev:RegisterEvent("GET_ITEM_INFO_RECEIVED") end
+  if already then return end
+  X.loadGen = (X.loadGen or 0) + 1
+  local gen = X.loadGen
   after(IL.INSPECT_TIMEOUT, function()
+    if X.loadGen ~= gen then return end
     if IL.ItemLoadTimedOut(X.waitingItems, X.loadGuid, guid, now(), X.loadUntil) then
       stopItemLoads()
       releaseIfOurs(false)
@@ -497,6 +512,7 @@ end
 function stopItemLoads()
   X.waitingItems = false
   X.loadGuid, X.loadUnit, X.loadUntil = nil, nil, 0
+  X.loadGen = (X.loadGen or 0) + 1
   if X.ev and not X.shown then X.ev:UnregisterEvent("GET_ITEM_INFO_RECEIVED") end
 end
 
@@ -507,11 +523,16 @@ local function readUnit(unit)
 end
 
 local function noteRead(guid, res, confirmed)
+  local prev = (type(X.lastRead) == "table" and X.lastRead.guid == guid) and X.lastRead or nil
   if type(res) == "table" and res.pending and res.pending > 0 then
     X.lastRead = { guid = guid, count = res.count, pending = res.pending, ready = res.ready }
     return false
   end
-  if IL.CanCacheOther(X.readyGuid, guid, res) and IL.ReadSettled(X.lastRead, res, confirmed) then
+  local cur = res
+  if type(res) == "table" then
+    cur = { guid = guid, ready = res.ready, count = res.count, pending = res.pending, avg = res.avg }
+  end
+  if IL.CanCacheOther(X.readyGuid, guid, res) and IL.ReadSettled(prev, cur, confirmed) then
     cacheSettled(guid, res)
     X.lastRead = { guid = guid, count = res.count, pending = 0, ready = true }
     return true
@@ -598,9 +619,6 @@ end
 local function onInspectShow()
   if inspectPaperDoll() and not paperDollVisible() then return end
   X.shown = true
-  X.loadOurs = false -- Blizzard Inspect owns this inspect
-  X.readyGuid = nil
-  IL.InspectClear(X.inspect)
   if X.ev then
     X.ev:RegisterEvent("INSPECT_READY")
     X.ev:RegisterEvent("GET_ITEM_INFO_RECEIVED")
@@ -617,21 +635,52 @@ local function onInspectHide()
   end
 end
 
+local function onInspectFrameShow()
+  X.readyGuid = nil
+  X.loadOurs = false
+  X.ourGuid = nil
+  IL.InspectClear(X.inspect)
+  if inspectParent() == inspectFrame() then
+    X.shown = true
+    if X.ev then
+      X.ev:RegisterEvent("INSPECT_READY")
+      X.ev:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+    end
+    paintInspect()
+  end
+end
+
+local function onInspectFrameHide()
+  X.readyGuid = nil
+  X.loadOurs = false
+  X.ourGuid = nil
+  IL.InspectClear(X.inspect)
+  if inspectParent() == inspectFrame() then
+    onInspectHide()
+  end
+end
+
 function ns.ItemLevel_InspectInstall()
   if X.installed then return true end
   local parent = inspectParent()
   if not parent or type(parent.HookScript) ~= "function" then return false end
   X.installed = true
   X.frame = buildInspect(parent)
-  parent:HookScript("OnShow", onInspectShow)
-  parent:HookScript("OnHide", onInspectHide)
   local inf = inspectFrame()
-  if inf and inf ~= parent and type(inf.HookScript) == "function" then
-    inf:HookScript("OnShow", onInspectShow)
-    inf:HookScript("OnHide", onInspectHide)
+  if parent == inf then
+    parent:HookScript("OnShow", onInspectFrameShow)
+    parent:HookScript("OnHide", onInspectFrameHide)
+    if parent.IsVisible and parent:IsVisible() then onInspectFrameShow() end
+  else
+    parent:HookScript("OnShow", onInspectShow)
+    parent:HookScript("OnHide", onInspectHide)
+    if inf and type(inf.HookScript) == "function" then
+      inf:HookScript("OnShow", onInspectFrameShow)
+      inf:HookScript("OnHide", onInspectFrameHide)
+    end
+    if parent.IsVisible and parent:IsVisible() then onInspectShow() end
   end
   X.hooked = true
-  if parent.IsVisible and parent:IsVisible() then onInspectShow() end
   return true
 end
 
@@ -732,6 +781,7 @@ local function queueInspect(unit, guid)
   if type(notifyInspect) ~= "function" then return false end
   if not IL.InspectStart(X.inspect, guid, unit, now()) then return false end
   X.loadOurs = true
+  X.ourGuid = guid
   X.readyGuid = nil
   X.lastRead = nil
   local ok = pcall(notifyInspect, unit)
@@ -777,7 +827,7 @@ function ns.ItemLevel_OnUnitTooltip(tip, data)
     guid = IL.GUIDKey(rawget(data, "guid"), issecretvalue)
   end
   if not guid then return end
-  IL.InspectExpire(X.inspect, now())
+  if IL.InspectExpire(X.inspect, now()) then releaseIfOurs(false) end
   local cached = IL.CacheGet(X.cache, guid, now(), IL.CACHE_TTL)
   local plan = IL.TooltipPlan({
     cached = cached ~= nil,
@@ -824,7 +874,7 @@ local function finishOtherPlayer(guid, unit, confirmed)
   if settled then
     refreshOpenTooltip(guid, res)
     if X.waitingItems then stopItemLoads() end
-    releaseIfOurs(true)
+    maybeClearInspect()
   elseif not (res and res.ready and (res.count or 0) >= 1) then
     if not X.waitingItems then releaseIfOurs(false) end
   end
@@ -835,7 +885,8 @@ local function scheduleConfirm(guid)
   X.confirmGuid = guid
   after(IL.SETTLE_DELAY, function()
     if X.confirmGuid ~= guid or X.readyGuid ~= guid then return end
-    local unit = IL.UnitForGUID(X.loadUnit or (X.shown and inspectUnit() or X.inspect.pendingUnit), guid, unitGUID, findUnitByGUID, issecretvalue)
+    local saved = X.loadUnit or (X.shown and inspectUnit() or X.inspect.pendingUnit)
+    local unit = IL.UnitForGUID(saved, guid, unitGUID, findUnitByGUID, issecretvalue)
     if X.shown then
       local iu = inspectUnit()
       if iu and unitGUID(iu) == guid then unit = iu end
@@ -852,7 +903,12 @@ local function onInspectReady(guid)
     return
   end
   X.readyGuid = guid
+  if IL.ForeignInspectReady(X.loadOurs, X.ourGuid, guid) then
+    X.loadOurs = false
+    X.ourGuid = nil
+  end
   local pending = IL.InspectMatch(X.inspect, guid)
+  local ours = IL.OwnsBackgroundReady(pending, X.loadOurs, X.ourGuid, guid)
   if X.shown then
     local unit = inspectUnit()
     local uGuid = unit and unitGUID(unit) or nil
@@ -866,7 +922,7 @@ local function onInspectReady(guid)
     if pending then IL.InspectClear(X.inspect) end
     return
   end
-  if pending or X.loadOurs then
+  if ours then
     local unit = IL.UnitForGUID(X.inspect.pendingUnit or X.loadUnit, guid, unitGUID, findUnitByGUID, issecretvalue)
     IL.InspectClear(X.inspect)
     if not unit then

@@ -255,8 +255,13 @@ check("refresh accepts matching tip guid", IL.RefreshTooltipOK(false, "Player-OL
 
 -- Should-fix 5: release our inspect on failure / timeout
 check("release ours when incomplete", IL.ShouldReleaseInspect(true, false) == true)
-check("keep inspect when completed", IL.ShouldReleaseInspect(true, true) == false)
+check("completed owned inspect can clear", IL.ShouldClearInspect(true, false) == true)
 check("never release someone else's inspect", IL.ShouldReleaseInspect(false, false) == false)
+check("ours when pending ready", IL.OwnsBackgroundReady(true, false, nil, "Player-OLD") == true)
+check("ours when loadOurs and guid match", IL.OwnsBackgroundReady(false, true, "Player-OLD", "Player-OLD") == true)
+check("not ours when guid differs", IL.OwnsBackgroundReady(false, true, "Player-OLD", "Player-NEW") == false)
+check("foreign ready drops ownership", IL.ForeignInspectReady(true, "Player-OLD", "Player-NEW") == true)
+check("matching ready is not foreign", IL.ForeignInspectReady(true, "Player-OLD", "Player-OLD") == false)
 
 -- Should-fix 6: wanted item filter and debounce
 local wanted = { [19019] = true }
@@ -277,6 +282,11 @@ check("partial mismatch not settled", IL.ReadSettled(first, partial, false) == f
 check("pending read not settled", IL.ReadSettled(first, pendingRead, false) == false)
 check("confirm read settles", IL.ReadSettled(first, same, true) == true)
 check("confirm zero count does not settle", IL.ReadSettled(first, { ready = true, count = 0, pending = 0 }, true) == false)
+local prevA = { guid = "Player-A", ready = true, count = 17, pending = 0 }
+local firstB = { guid = "Player-B", ready = true, count = 17, pending = 0 }
+check("other guid first read not settled", IL.ReadSettled(prevA, firstB, false) == false)
+check("other guid confirm not settled", IL.ReadSettled(prevA, firstB, true) == false)
+check("same guid second read settles", IL.ReadSettled(prevA, { guid = "Player-A", ready = true, count = 17, pending = 0 }, false) == true)
 
 -- UnitForGUID secret guard
 local function secretGuidOf(unit)

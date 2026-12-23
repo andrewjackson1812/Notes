@@ -189,9 +189,13 @@ end
 -- A nil or mismatched GUID falls back to findByGUID. No match returns nil.
 function IL.UnitForGUID(savedUnit, guid, guidOf, findByGUID, isSecret)
   savedUnit = IL.UnitToken(savedUnit, isSecret)
-  if guid == nil or guid == "" then return savedUnit end
-  guid = IL.GUIDKey(guid, isSecret)
-  if not guid then return nil end
+  if guid == nil then return savedUnit end
+  local plain = IL.GUIDKey(guid, isSecret)
+  if not plain then
+    if not IL.IsHidden(guid, isSecret) and guid == "" then return savedUnit end
+    return nil
+  end
+  guid = plain
   local function guidMatches(unit)
     unit = IL.UnitToken(unit, isSecret)
     if not unit or type(guidOf) ~= "function" then return false end
@@ -258,10 +262,23 @@ end
 function IL.ReadSettled(prev, cur, confirmed)
   if type(cur) ~= "table" or cur.ready ~= true then return false end
   if (tonumber(cur.count) or 0) < 1 or (tonumber(cur.pending) or 0) ~= 0 then return false end
+  if type(prev) == "table" and prev.guid ~= nil and cur.guid ~= nil and prev.guid ~= cur.guid then
+    return false
+  end
   if confirmed then return true end
   if type(prev) ~= "table" or prev.ready ~= true then return false end
   if (tonumber(prev.pending) or 0) ~= 0 then return false end
   return (tonumber(prev.count) or 0) == (tonumber(cur.count) or 0) and (tonumber(prev.count) or 0) >= 1
+end
+
+-- Background INSPECT_READY belongs to Notes only for our pending GUID.
+function IL.OwnsBackgroundReady(pending, loadOurs, ourGuid, guid)
+  if pending == true then return true end
+  return loadOurs == true and type(ourGuid) == "string" and ourGuid ~= "" and ourGuid == guid
+end
+
+function IL.ForeignInspectReady(loadOurs, ourGuid, guid)
+  return loadOurs == true and ourGuid ~= guid
 end
 
 function IL.ShouldReleaseInspect(loadOurs, completed)

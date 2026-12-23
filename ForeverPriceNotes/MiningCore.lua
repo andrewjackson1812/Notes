@@ -1758,7 +1758,7 @@ function ns.Mining_BlockLegToNext(stopIndex, mapId)
     RefreshLists()
     Say("Blocked the leg to the next stop in " .. zname .. ".")
     local rebuilt = Map.GetRoute()
-    local eps = rebuilt and rebuilt.matchEps
+    eps = rebuilt and rebuilt.matchEps
     local still = false
     if type(rebuilt) == "table" and type(rebuilt.order) == "table" and type(rebuilt.clusters) == "table" then
         for k = 1, #rebuilt.order do

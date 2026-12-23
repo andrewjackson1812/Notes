@@ -1,4 +1,15 @@
-# Notes 0.19.3
+# Notes 0.19.4
+
+## 0.19.4 (23 Dec 2026): Errors tab with error catcher, red minimap dot, and one chat alert
+
+- **Errors tab.** A new fixed **Errors** tab, left of PvP, lists Lua errors, blocked actions (ADDON_ACTION_BLOCKED / ADDON_ACTION_FORBIDDEN), and Lua warnings caught by Notes. Each row shows the addon that caused it, how many times it happened (x42), and the time. Clicking a row shows the full message and stack trace in a read-only box that can be selected and copied with Cmd+C (**Copy** selects all).
+- Header: **Session** / **All**, an **Addon** filter (click for the next addon, right-click for the previous), **Capture: On/Off**, **Clear**, and **Copy**.
+- The tab reads **Errors (N)** in red when N errors were caught this session.
+- Capture chains seterrorhandler and steps aside when !BugGrabber is loaded. Every value from the game is checked with issecretvalue and read inside pcall. Repeats are merged, capture pauses for 3 seconds after more than 20 errors in one second (one notice), and up to 100 errors are kept in ForeverPriceNotesDB.errorLog after /reload.
+- /pnotes errors opens the tab; /pnotes errors clear, /pnotes errors on|off. The Settings tab has an **Error catcher (Errors tab)** switch under Diagnostic logs.
+- **Alerts.** When a new error is caught while the Errors tab is closed, a red dot shows on the Notes minimap button and one chat line "Notes: <<check error log>>" is printed. Both reset when the Errors tab opens or the log is cleared. An error caught before the minimap button exists shows the dot once the button is built.
+- Settings tab: added a **BG log** switch (/pnotes bglog on|off), and the **PvP tab** switch now also matches /pnotes pvp on|off. Cleared 6 luacheck warnings that were already in 0.19.3 (no behavior change).
+- Version 0.19.4 in the TOC and Logic.lua (ns.VERSION). Checksums: ForeverPriceNotes_v0.19.4.FILES.SHA256SUMS. Not installed or checked in game yet.
 
 ## 0.19.3 (21 Dec 2026): AH Level column matches Forever skill and required level
 

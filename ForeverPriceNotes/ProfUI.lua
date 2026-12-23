@@ -773,12 +773,12 @@ function UI.FillMats(row, mats, open)
         if GameTooltip then GameTooltip:Hide() end
       end)
       line:SetScript("OnMouseUp", function(self, button)
-        local row = self.GetParent and self:GetParent()
+        local ownerRow = self.GetParent and self:GetParent()
         if ns.ProfMats and ns.ProfMats.ForwardRightClick then
           ns.ProfMats.ForwardRightClick(button, function(which)
-            if row and row.Click then row:Click(which)
-            elseif row and row.GetScript and row:GetScript("OnClick") then
-              row:GetScript("OnClick")(row, which)
+            if ownerRow and ownerRow.Click then ownerRow:Click(which)
+            elseif ownerRow and ownerRow.GetScript and ownerRow:GetScript("OnClick") then
+              ownerRow:GetScript("OnClick")(ownerRow, which)
             end
           end)
         end

@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.19.3: handoff notes
+# Notes (ForeverPriceNotes) 0.19.4: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.19.3** (Interface 16001) on branch `cursor/ah-recipe-skill-level-da42`, based on `main` at `4abcf62` (0.19.2, pull request #9 merged). Previous version: 0.19.2.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 and 0.19.3 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1) and #9 (0.19.2) are merged into `main`.
+- Version **0.19.4** (Interface 16001) on branch `feat/errors-tab`, based on `main` at `b6d5449` (0.19.3, pull request #10 merged). Previous version: 0.19.3.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2, 0.19.3 and 0.19.4 are not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2) and #10 (0.19.3) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,21 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.19.4
+
+Errors tab with a built-in error catcher, a red minimap dot, and one chat alert. Branch `feat/errors-tab`, based on 0.19.3 (`b6d5449`). Not installed or checked in game yet.
+
+- **Errors tab.** A new fixed **Errors** tab, left of PvP, lists Lua errors, blocked actions (ADDON_ACTION_BLOCKED / ADDON_ACTION_FORBIDDEN), and Lua warnings caught by Notes. Each row shows the addon that caused it, how many times it happened (x42), and the time. Clicking a row shows the full message and stack trace in a read-only box that can be selected and copied with Cmd+C (**Copy** selects all).
+- Header: **Session** / **All**, an **Addon** filter (click for the next addon, right-click for the previous), **Capture: On/Off**, **Clear**, and **Copy**.
+- The tab reads **Errors (N)** in red when N errors were caught this session.
+- Capture chains seterrorhandler and steps aside when !BugGrabber is loaded. Every value from the game is checked with issecretvalue and read inside pcall. Repeats are merged, capture pauses for 3 seconds after more than 20 errors in one second (one notice), and up to 100 errors are kept in ForeverPriceNotesDB.errorLog after /reload.
+- /pnotes errors opens the tab; /pnotes errors clear, /pnotes errors on|off. The Settings tab has an **Error catcher (Errors tab)** switch under Diagnostic logs.
+- **Alerts.** When a new error is caught while the Errors tab is closed, a red dot shows on the Notes minimap button and one chat line "Notes: <<check error log>>" is printed. Both reset when the Errors tab opens or the log is cleared. An error caught before the minimap button exists shows the dot once the button is built.
+- Settings tab: added a **BG log** switch (/pnotes bglog on|off), and the **PvP tab** switch now also matches /pnotes pvp on|off. Cleared 6 luacheck warnings that were already in 0.19.3 (no behavior change).
+- Version 0.19.4 in the TOC and Logic.lua (ns.VERSION). Checksums: ForeverPriceNotes_v0.19.4.FILES.SHA256SUMS. Not installed or checked in game yet.
+
+Files: new `ForeverPriceNotes/ErrorLogLogic.lua` (pure Lua logic, dedupe, throttle, caps, saved copy, layout planner `ErrorLog_Plan`) and `ForeverPriceNotes/ErrorLog.lua` (capture, alerts, Errors tab UI). Changed: `Core.lua` (tab, panel, /pnotes errors, init, minimap dot hook), `Logic.lua` (NOTES_COVERING_VIEWS adds "Errors", version), `SettingsLogic.lua`, `ForeverPriceNotes.toc`.
 
 ## 0.19.3
 

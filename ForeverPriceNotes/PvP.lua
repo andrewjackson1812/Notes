@@ -127,7 +127,7 @@ local function onItemClick(frame, id, button)
     say("This row has no verified item id.")
     return
   end
-  local name, link = itemInfo(id)
+  local _, link = itemInfo(id)
   button = button or "LeftButton"
   if button == "RightButton" then
     if ns.ItemShare_OnRowClick then ns.ItemShare_OnRowClick(frame, button, id) end
@@ -994,7 +994,7 @@ end
 
 local function toggleKey(key)
   local t = toggles()
-  P.Set(root(), key, not (t[key] == true))
+  P.Set(root(), key, (t[key] ~= true))
   if not P.TabVisible(root()) then
     ns.PvP_SetShown(false)
     say(P.HiddenReason(root()))

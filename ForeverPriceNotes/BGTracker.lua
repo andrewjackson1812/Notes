@@ -267,9 +267,8 @@ local function readCalendarCtA(now)
     local ok, e = pcall(C.GetDayEvent, offset, now.monthDay, i)
     if ok and type(e) == "table" and not B.IsSecret(e) then
       local calType = field(e, "calendarType") -- secret calendarType is dropped by field()
-      if type(calType) == "string" and calType ~= "HOLIDAY" then
-        -- Player and guild events can reuse a Call to Arms title; only holidays count.
-      else
+      -- Player and guild events can reuse a Call to Arms title; only holidays count.
+      if not (type(calType) == "string" and calType ~= "HOLIDAY") then
         local title = field(e, "title")
         if type(title) == "string" and field(e, "isCustomTitle") == false and type(rawget(_G, title)) == "string" then
           title = rawget(_G, title) -- some events pass a global string key

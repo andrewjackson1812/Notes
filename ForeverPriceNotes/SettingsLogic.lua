@@ -238,6 +238,7 @@ L.ENTRIES = {
       .. "off if you never send bug reports. Default: on." },
   { id = "pvp_tab", group = "pn", label = "PvP tab", via = "pn", kind = "onoff",
     cmd = "pvp tab", slash = "/pnotes pvp tab on|off", key = "pvpToggles.tab", def = true,
+    also = { "/pnotes pvp" }, -- "/pnotes pvp on|off" is the same switch as "/pnotes pvp tab on|off"
     help = "Shows the PvP tab (gear, best in slot, talent grids, and ranks). Turn it off to hide the tab. "
       .. "If you also turn off Gear, BiS, Talents, and Ranks, the tab hides until you turn one back on here. Default: on." },
   { id = "pvp_gear", group = "pn", label = "PvP: Gear view", via = "pn", kind = "onoff",
@@ -258,6 +259,15 @@ L.ENTRIES = {
   { id = "pn_prof_matstip", group = "pn", label = "Show mats in tooltip", via = "pn", kind = "onoff",
     cmd = "profs matstip", slash = "/pnotes profs matstip on|off", key = "profMatsTip", def = true,
     help = "Adds a Mats line to the tooltip when you hover a pattern on the Professions tab. Patterns with no reagent data say Mats: not known yet. Turn it off for a shorter tooltip. Default: on." },
+  { id = "diag_errors", group = "diag", label = "Error catcher (Errors tab)", via = "pn", kind = "onoff",
+    cmd = "errors", slash = "/pnotes errors on|off", key = "errorLog.on", def = true,
+    help = "Catches Lua errors, blocked actions, and Lua warnings from every addon and lists them on the Errors tab "
+      .. "with the addon that caused them and how many times. While on, Blizzard's error popup stays hidden. "
+      .. "Steps aside if !BugGrabber is loaded. Default: on." },
+  { id = "diag_bglog", group = "diag", label = "BG log", via = "pn", kind = "onoff",
+    cmd = "bglog", slash = "/pnotes bglog on|off", key = "bglog.on", def = false,
+    help = "Records what the client returns for battleground Rank Points, so a wrong Rank Points total can be "
+      .. "explained. Turn it on only when asked while chasing a BG Tracker bug, then /reload after a BG. Default: off." },
   { id = "diag_mininglog", group = "diag", label = "Mining log", via = "fmine", kind = "onoff",
     cmd = "log", slash = "/fmine log on|off", key = "mining.logEnabled", def = false,
     help = "Records each mining route build (ore, zone, number of stops) for bug reports. Default: off." },

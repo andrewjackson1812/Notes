@@ -70,11 +70,11 @@ function M.Load()
     return false
   end
   loadErr = nil
-  local ok, res
+  local ok
   if C_AddOns and C_AddOns.LoadAddOn then
-    ok, res = pcall(C_AddOns.LoadAddOn, M.DB_ADDON)
+    ok = pcall(C_AddOns.LoadAddOn, M.DB_ADDON)
   elseif LoadAddOn then
-    ok, res = pcall(LoadAddOn, M.DB_ADDON)
+    ok = pcall(LoadAddOn, M.DB_ADDON)
   else
     loadErr = "Crafting mats could not be loaded (no LoadAddOn)."
     return false

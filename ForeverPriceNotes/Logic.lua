@@ -3,7 +3,7 @@
 
 local _, ns = ...
 
-ns.VERSION = "0.19.3"
+ns.VERSION = "0.19.4"
 
 -- True when a protected LoadAddOn must not run.
 -- A missing InCombatLockdown (unit tests, or a client without that API) is
@@ -72,7 +72,7 @@ end
 -- 0.3.39 (Profs) and 0.3.44 (Settings) added views but not to the copies of this list, so the note text
 -- showed through the Profs panel (background alpha 0.4). The kit check view_exclusive fails on any
 -- other copy of this list in the code.
-ns.NOTES_COVERING_VIEWS = { "Quests", "Sessions", "Mining", "AH", "Prof", "Settings", "GearPlan", "Tier", "PvP" }
+ns.NOTES_COVERING_VIEWS = { "Quests", "Sessions", "Mining", "AH", "Prof", "Settings", "GearPlan", "Tier", "PvP", "Errors" }
 function ns.Views_NotesCovered()
   local names = ns.NOTES_COVERING_VIEWS
   for i = 1, #names do

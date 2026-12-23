@@ -290,6 +290,7 @@ local function readCalendarCtA(now)
 end
 
 local updateCtA -- forward
+local slashSet -- forward (record editor, defined below)
 updateCtA = function()
   local now = realmNow()
   local nowMin = now and B.RealmMinutes(now) or nil
@@ -1038,8 +1039,10 @@ function ns.BGTracker_Slash(rest)
         say("BG Tracker Rank Points jump cap not changed: use a whole number above 0, or reset. /pnotes bgtracker cap <n>|reset")
       end
     end
+  elseif arg == "set" then
+    slashSet(rest)
   else
-    say("Use /pnotes bgtracker on|off|lock|unlock|reset|resetpos|cap [<n>|reset] (reset clears today's counts; resetpos moves it back; cap sets the Rank Points jump cap)")
+    say("Use /pnotes bgtracker on|off|lock|unlock|reset|resetpos|cap [<n>|reset]|set <wsg|ab|ds> <wins> <losses> (reset clears today's counts; resetpos moves it back; cap sets the Rank Points jump cap; set edits today's wins and losses only when they match the recorded Rank Points)")
   end
   if not t.shown then
     -- Turning off: forget the visit and the baseline, so turning it on later never
@@ -1247,6 +1250,7 @@ end
 local function mmItems()
   return {
     { id = "bgtracker", label = "BG Tracker: " .. (mmShown() and "On" or "Off"), on = mmShown() },
+    { id = "bgedit", label = "Edit BG Tracker..." },
     { id = "hide", label = "Hide minimap button" },
   }
 end
@@ -1272,6 +1276,8 @@ local function mmPick(id)
   if id == "bgtracker" then
     -- Same toggle path as /pnotes bgtracker with no argument (and the Settings row).
     ns.BGTracker_Slash("")
+  elseif id == "bgedit" then
+    if ns.BGTracker_OpenEditor then ns.BGTracker_OpenEditor() end
   elseif id == "hide" then
     if owner and owner.fpnHideSelf then owner.fpnHideSelf() end
   end
@@ -1459,3 +1465,360 @@ function ns.MinimapMenu_Labels()
   for i, row in ipairs(mmRows) do if row.fs then out[i] = row.fs:GetText() end end
   return out
 end
+
+-- ---------------------------------------------------------------- record editor (validated W/L edit)
+-- Tim, 23 Dec 2026: edit the BG Tracker record, but do not save it when the record does not agree
+-- with the Rank Points gained. Two ways in: /pnotes bgtracker set <wsg|ab|ds> <wins> <losses>, and
+-- "Edit BG Tracker..." in the Notes minimap right-click menu, which opens this small popup.
+-- Validation lives in BGTrackerLogic.lua (B.ValidateEdit / B.ApplyEdits): non-Call to Arms 100 per
+-- win and 25 per loss, active Call to Arms BG 150 / 35, must equal today's recorded Rank Points.
+-- Rules kept: own frames only; every EditBox SetAutoFocus(false); SetFocus only from a box's own
+-- OnMouseDown (lesson 19); Escape on a box clears focus, Escape again closes (UISpecialFrames);
+-- closes on Cancel, Save, and Escape; no protected API; edit box text read through issecretvalue.
+
+-- Today's character record with the daily rollover applied, and the active Call to Arms key.
+local function editContext()
+  local t = state()
+  if not t then return nil end
+  local c = charState(t)
+  if c then rollDay(c) end
+  local cta = updateCtA()
+  return c, cta, t
+end
+
+-- /pnotes bgtracker set <wsg|ab|ds> <wins> <losses>
+slashSet = function(rest)
+  local tokens = {}
+  for tok in tostring(rest or ""):gmatch("%S+") do tokens[#tokens + 1] = tok end
+  -- tokens[1] is "set"
+  local usage = "Use /pnotes bgtracker set <wsg|ab|ds> <wins> <losses>"
+  if #tokens ~= 4 then
+    say("Not saved: " .. usage)
+    return
+  end
+  local c, cta = editContext()
+  if not c then say("The BG Tracker is not ready yet."); return end
+  local key = B.EditKey(tokens[2])
+  if not key then
+    local shown = tokens[2]:gsub("[^%w]", ""):sub(1, 20)
+    say("Not saved: unknown battleground \"" .. shown .. "\". Use wsg, ab or ds (Alterac Valley is never tracked).")
+    return
+  end
+  local ok, msgs = B.ApplyEdits(c, { { key = key, wins = tokens[3], losses = tokens[4] } }, cta)
+  for _, m in ipairs(msgs) do say(m) end
+  if ok then refresh() end
+end
+
+local ED_NAME = "ForeverPriceNotesBGTrackerEdit"
+local ED_W, ED_H = 380, 262
+local ED_ROW_H = 28
+local ed, edRows, edStatus, edSave, edCancel, edTitle
+local edLoaded = {}   -- [key] = { wins = , losses = , day = } as loaded when the popup opened
+local edLoading = false
+
+local function edText(box)
+  if not box or not box.GetText then return "" end
+  local ok, v = pcall(box.GetText, box)
+  if not ok then return "" end
+  v = B.Plain(v)
+  if type(v) ~= "string" then return "" end
+  return v
+end
+
+local function edColor(fs, r, g, b)
+  if fs and fs.SetTextColor then pcall(fs.SetTextColor, fs, r, g, b) end
+end
+
+local function edButton(parent, label, w)
+  local b = CreateFrame("Button", nil, parent)
+  b:SetWidth(w)
+  b:SetHeight(22)
+  if b.RegisterForClicks then pcall(b.RegisterForClicks, b, "LeftButtonUp") end
+  local border = b:CreateTexture(nil, "BACKGROUND")
+  border:SetAllPoints(b)
+  fill(border, 0.45, 0.38, 0.2, 1)
+  local bg = b:CreateTexture(nil, "BORDER")
+  bg:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+  bg:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
+  fill(bg, 0.16, 0.16, 0.19, 1)
+  local hl = b:CreateTexture(nil, "HIGHLIGHT")
+  hl:SetPoint("TOPLEFT", b, "TOPLEFT", 1, -1)
+  hl:SetPoint("BOTTOMRIGHT", b, "BOTTOMRIGHT", -1, 1)
+  fill(hl, 1, 1, 1, 0.12)
+  local fs = b:CreateFontString(nil, "OVERLAY")
+  fontObject(fs, "GameFontHighlightSmall")
+  fs:SetPoint("CENTER", b, "CENTER", 0, 0)
+  fs:SetText(label)
+  b.fs = fs
+  return b
+end
+
+local function edSetEnabled(b, on)
+  if not b then return end
+  if on then
+    if b.Enable then b:Enable() end
+    edColor(b.fs, 1, 0.82, 0)
+  else
+    if b.Disable then b:Disable() end
+    edColor(b.fs, 0.5, 0.5, 0.5)
+  end
+end
+
+local function edBox(parent)
+  local holder = CreateFrame("Frame", nil, parent)
+  holder:SetWidth(46)
+  holder:SetHeight(20)
+  local border = holder:CreateTexture(nil, "BACKGROUND")
+  border:SetAllPoints(holder)
+  fill(border, 0.40, 0.36, 0.26, 1)
+  local bg = holder:CreateTexture(nil, "BORDER")
+  bg:SetPoint("TOPLEFT", holder, "TOPLEFT", 1, -1)
+  bg:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -1, 1)
+  fill(bg, 0.03, 0.03, 0.04, 1)
+  local box = CreateFrame("EditBox", nil, holder)
+  box:SetPoint("TOPLEFT", holder, "TOPLEFT", 4, -1)
+  box:SetPoint("BOTTOMRIGHT", holder, "BOTTOMRIGHT", -4, 1)
+  box:SetAutoFocus(false) -- lesson 19: never take keyboard focus on open
+  if box.SetNumeric then pcall(box.SetNumeric, box, true) end
+  if box.SetMaxLetters then pcall(box.SetMaxLetters, box, 3) end
+  fontObject(box, "GameFontHighlightSmall")
+  if box.SetJustifyH then pcall(box.SetJustifyH, box, "CENTER") end
+  if box.EnableMouse then box:EnableMouse(true) end
+  holder.box = box
+  return holder, box
+end
+
+-- Rows whose typed wins or losses differ from what was loaded.
+local function edChangedRows()
+  local out = {}
+  for _, key in ipairs(B.ORDER) do
+    local row = edRows[key]
+    local loaded = edLoaded[key]
+    if row and loaded then
+      local w, l = edText(row.winBox), edText(row.lossBox)
+      local wn, ln = B.ParseCount(w), B.ParseCount(l)
+      local same = wn ~= nil and ln ~= nil and wn == loaded.wins and ln == loaded.losses
+      if not same then out[#out + 1] = { key = key, wins = w, losses = l } end
+    end
+  end
+  return out
+end
+
+-- Live status line and Save state. Returns the changed rows and whether every one is valid.
+local function edValidate()
+  local c, cta = editContext()
+  local changed = edChangedRows()
+  local lines, allOk = {}, true
+  for _, e in ipairs(changed) do
+    local ok, _, why = B.EditStatusText(c, e.key, e.wins, e.losses, cta)
+    if ok then
+      local _, _, rp = B.EditRow(c, e.key)
+      local _, _, isCta = B.EditRates(e.key, cta)
+      lines[#lines + 1] = "|cff33ff33" .. B.KNOWN[e.key].label .. " " .. tostring(e.wins) .. "-" .. tostring(e.losses)
+        .. (isCta and " (Call to Arms)" or "") .. " matches " .. B.Comma(rp) .. " Rank Points.|r"
+    else
+      allOk = false
+      lines[#lines + 1] = "|cffff4040Not saved: " .. tostring(why) .. "|r"
+    end
+  end
+  if edStatus then
+    if #changed == 0 then
+      edStatus:SetText("|cffaaaaaaChange wins or losses. A record saves only when it matches today's Rank Points.|r")
+    else
+      edStatus:SetText(table.concat(lines, "\n"))
+    end
+  end
+  edSetEnabled(edSave, #changed > 0 and allOk)
+  return changed, allOk
+end
+
+local function edLoad()
+  local c, cta = editContext()
+  edLoading = true
+  edLoaded = {}
+  for _, key in ipairs(B.ORDER) do
+    local row = edRows[key]
+    local w, l, rp = B.EditRow(c, key)
+    w, l, rp = w or 0, l or 0, rp or 0
+    edLoaded[key] = { wins = w, losses = l, rp = rp }
+    local _, _, isCta = B.EditRates(key, cta)
+    row.name:SetText(B.KNOWN[key].label .. (isCta and "  (Call to Arms)" or ""))
+    if isCta then edColor(row.name, CTA_R, CTA_G, CTA_B) else edColor(row.name, 1, 1, 1) end
+    row.record:SetText(tostring(w) .. "-" .. tostring(l))
+    row.rp:SetText(B.Comma(rp))
+    if row.winBox:GetText() ~= tostring(w) then row.winBox:SetText(tostring(w)) end
+    if row.lossBox:GetText() ~= tostring(l) then row.lossBox:SetText(tostring(l)) end
+    if row.winBox.SetCursorPosition then pcall(row.winBox.SetCursorPosition, row.winBox, 0) end
+    if row.lossBox.SetCursorPosition then pcall(row.lossBox.SetCursorPosition, row.lossBox, 0) end
+  end
+  edLoading = false
+  edValidate()
+end
+
+local function edClose()
+  if ed and ed:IsShown() then ed:Hide() end
+end
+
+local function edSaveClick()
+  local changed = edValidate()
+  if #changed == 0 then return end
+  local c, cta = editContext()
+  if not c then say("The BG Tracker is not ready yet."); return end
+  local ok, msgs = B.ApplyEdits(c, changed, cta)
+  if not ok then
+    for _, m in ipairs(msgs) do say(m) end
+    edValidate()
+    return
+  end
+  for _, m in ipairs(msgs) do say(m) end
+  edClose()
+  refresh() -- HUD updates right away
+end
+
+local function edBuild()
+  if ed then return ed end
+  if type(_G.CreateFrame) ~= "function" or not _G.UIParent then return nil end
+  local f = CreateFrame("Frame", ED_NAME, _G.UIParent)
+  f:SetWidth(ED_W)
+  f:SetHeight(ED_H)
+  f:SetPoint("CENTER", _G.UIParent, "CENTER", 0, 80)
+  if f.SetFrameStrata then pcall(f.SetFrameStrata, f, "DIALOG") end
+  if f.SetClampedToScreen then pcall(f.SetClampedToScreen, f, true) end
+  if f.EnableMouse then f:EnableMouse(true) end
+  if f.SetMovable then f:SetMovable(true) end
+  f:Hide()
+  local border = f:CreateTexture(nil, "BACKGROUND")
+  border:SetAllPoints(f)
+  fill(border, 0.45, 0.38, 0.2, 1)
+  local bg = f:CreateTexture(nil, "BORDER")
+  bg:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+  bg:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -1, 1)
+  fill(bg, 0.08, 0.08, 0.10, 0.97)
+
+  -- Title bar: drag handle only.
+  local titleBar = CreateFrame("Frame", nil, f)
+  titleBar:SetPoint("TOPLEFT", f, "TOPLEFT", 1, -1)
+  titleBar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -1, -1)
+  titleBar:SetHeight(24)
+  if titleBar.EnableMouse then titleBar:EnableMouse(true) end
+  if titleBar.RegisterForDrag then titleBar:RegisterForDrag("LeftButton") end
+  titleBar:SetScript("OnDragStart", function() pcall(f.StartMoving, f) end)
+  titleBar:SetScript("OnDragStop", function() pcall(f.StopMovingOrSizing, f) end)
+  edTitle = titleBar:CreateFontString(nil, "OVERLAY")
+  fontObject(edTitle, "GameFontNormal")
+  edTitle:SetPoint("LEFT", titleBar, "LEFT", 11, 0)
+  edTitle:SetText("Edit BG Tracker (today)")
+
+  local hint = f:CreateFontString(nil, "OVERLAY")
+  fontObject(hint, "GameFontHighlightSmall")
+  hint:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -28)
+  hint:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -28)
+  if hint.SetJustifyH then hint:SetJustifyH("LEFT") end
+  edColor(hint, 0.7, 0.7, 0.7)
+  hint:SetText("Normal: 100 per win, 25 per loss. Call to Arms: 150 per win, 35 per loss.")
+
+  -- Column headers
+  local cols = {
+    { text = "BG", x = 12 },
+    { text = "Saved", x = 150 },
+    { text = "Rank Points", x = 200 },
+    { text = "Wins", x = 278 },
+    { text = "Losses", x = 328 },
+  }
+  for _, col in ipairs(cols) do
+    local fs = f:CreateFontString(nil, "OVERLAY")
+    fontObject(fs, "GameFontNormalSmall")
+    fs:SetPoint("TOPLEFT", f, "TOPLEFT", col.x, -50)
+    fs:SetText(col.text)
+  end
+
+  edRows = {}
+  local boxes = {}
+  for i, key in ipairs(B.ORDER) do
+    local y = -66 - (i - 1) * ED_ROW_H
+    local row = {}
+    row.name = f:CreateFontString(nil, "OVERLAY")
+    fontObject(row.name, "GameFontHighlight")
+    row.name:SetPoint("TOPLEFT", f, "TOPLEFT", 12, y - 4)
+    row.record = f:CreateFontString(nil, "OVERLAY")
+    fontObject(row.record, "GameFontHighlightSmall")
+    row.record:SetPoint("TOPLEFT", f, "TOPLEFT", 150, y - 5)
+    row.rp = f:CreateFontString(nil, "OVERLAY")
+    fontObject(row.rp, "GameFontHighlightSmall")
+    row.rp:SetPoint("TOPLEFT", f, "TOPLEFT", 200, y - 5)
+    local wh, wb = edBox(f)
+    wh:SetPoint("TOPLEFT", f, "TOPLEFT", 274, y)
+    local lh, lb = edBox(f)
+    lh:SetPoint("TOPLEFT", f, "TOPLEFT", 324, y)
+    row.winBox, row.lossBox = wb, lb
+    boxes[#boxes + 1] = wb
+    boxes[#boxes + 1] = lb
+    edRows[key] = row
+  end
+
+  for i, box in ipairs(boxes) do
+    box:SetScript("OnTextChanged", function()
+      if not edLoading then edValidate() end
+    end)
+    box:SetScript("OnEscapePressed", function(self)
+      if self.ClearFocus then self:ClearFocus() end
+    end)
+    box:SetScript("OnEnterPressed", function(self)
+      if self.ClearFocus then self:ClearFocus() end
+    end)
+    -- Clicking the box is the only way it takes focus (lesson 19).
+    box:SetScript("OnMouseDown", function(self)
+      if self.SetFocus then self:SetFocus() end
+    end)
+  end
+
+  edStatus = f:CreateFontString(nil, "OVERLAY")
+  fontObject(edStatus, "GameFontHighlightSmall")
+  edStatus:SetPoint("TOPLEFT", f, "TOPLEFT", 12, -156)
+  edStatus:SetPoint("TOPRIGHT", f, "TOPRIGHT", -12, -156)
+  edStatus:SetHeight(48)
+  if edStatus.SetJustifyH then edStatus:SetJustifyH("LEFT") end
+  if edStatus.SetJustifyV then pcall(edStatus.SetJustifyV, edStatus, "TOP") end
+  if edStatus.SetWordWrap then pcall(edStatus.SetWordWrap, edStatus, true) end
+
+  edSave = edButton(f, "Save", 80)
+  edSave:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -100, 12)
+  edSave:SetScript("OnClick", edSaveClick)
+  edCancel = edButton(f, "Cancel", 80)
+  edCancel:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", -12, 12)
+  edCancel:SetScript("OnClick", function() edClose() end)
+  edColor(edCancel.fs, 1, 1, 1)
+
+  f:SetScript("OnHide", function()
+    for _, box in ipairs(boxes) do
+      if box.ClearFocus then pcall(box.ClearFocus, box) end
+    end
+  end)
+
+  if type(_G.UISpecialFrames) == "table" then
+    local present = false
+    for i = 1, #_G.UISpecialFrames do
+      if _G.UISpecialFrames[i] == ED_NAME then present = true end
+    end
+    if not present then _G.UISpecialFrames[#_G.UISpecialFrames + 1] = ED_NAME end
+  end
+  ed = f
+  return f
+end
+
+function ns.BGTracker_OpenEditor()
+  local ok, err = pcall(function()
+    local c = editContext()
+    if not c then say("The BG Tracker is not ready yet."); return end
+    local f = edBuild()
+    if not f then return end
+    edLoad()
+    f:Show()
+  end)
+  if not ok then say("BG Tracker editor failed: " .. tostring(err)) end
+end
+
+function ns.BGTracker_EditorShown()
+  return (ed and ed:IsShown()) == true
+end
+

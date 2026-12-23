@@ -572,4 +572,143 @@ function B.CtAFromEntries(entries, now)
   return found and found.key or nil
 end
 
+-- ---------------------------------------------------------------- record editor (validated W/L edit)
+-- Tim, 23 Dec 2026: "give me option to edit the tracker, but make it not save if record doesnt
+-- agree with the honor gained"; "non holiday bgs are 100 and 25, holiday are 150 35".
+-- A row can be edited only when wins * winRP + losses * lossRP equals today's recorded Rank
+-- Points for that BG (row.rp). The active Call to Arms BG (the tracker's ctaKey) pays 150/35;
+-- the other tracked BGs pay 100/25. Alterac Valley is never tracked, so it can never be edited.
+B.RP_WIN_NORMAL, B.RP_LOSS_NORMAL = 100, 25
+B.RP_WIN_CTA, B.RP_LOSS_CTA = 150, 35
+B.EDIT_MAX = 999 -- largest wins or losses accepted for one day (sanity cap)
+
+-- Slash names for the three tracked BGs (case-insensitive): wsg, ab and ds only.
+local EDIT_ALIASES = { wsg = "wsg", ab = "ab", ds = "ds" }
+
+-- Returns "wsg" / "ab" / "ds" for a typed BG name, or nil (AV and anything else are rejected).
+function B.EditKey(name)
+  name = plainString(name)
+  if not name then return nil end
+  local key = EDIT_ALIASES[name:lower()]
+  if key and B.IsRanked(key) then return key end
+  return nil
+end
+
+-- Rank Points per win and per loss for BG key while ctaKey is the active Call to Arms BG.
+-- Returns winRP, lossRP, isCallToArms.
+function B.EditRates(key, ctaKey)
+  if B.IsRanked(key) and ctaKey ~= nil and key == ctaKey then
+    return B.RP_WIN_CTA, B.RP_LOSS_CTA, true
+  end
+  return B.RP_WIN_NORMAL, B.RP_LOSS_NORMAL, false
+end
+
+-- Whole number 0..EDIT_MAX from a typed string or a number. Returns n, or nil plus a reason
+-- ("empty", "negative", "notwhole", "toobig").
+function B.ParseCount(v)
+  v = B.Plain(v)
+  if type(v) == "number" then
+    if v ~= v then return nil, "notwhole" end
+    if v < 0 then return nil, "negative" end
+    if v ~= math.floor(v) then return nil, "notwhole" end
+    if v > B.EDIT_MAX then return nil, "toobig" end
+    return v
+  end
+  if type(v) ~= "string" then return nil, "empty" end
+  local s = v:match("^%s*(.-)%s*$")
+  if s == "" then return nil, "empty" end
+  if s:match("^%-%d") then return nil, "negative" end
+  if not s:match("^%d+$") then return nil, "notwhole" end
+  local n = tonumber(s)
+  if not n then return nil, "notwhole" end
+  if n > B.EDIT_MAX then return nil, "toobig" end
+  return n
+end
+
+local function rowOf(c, key)
+  local r = (type(c) == "table" and type(c.rows) == "table") and c.rows[key] or nil
+  if type(r) ~= "table" then return 0, 0, 0 end
+  return num(r.wins, 0), num(r.losses, 0), num(r.rp, 0)
+end
+
+-- Today's saved record for one BG: wins, losses, rp (0 when the row does not exist yet).
+function B.EditRow(c, key)
+  if not B.IsRanked(key) then return nil end
+  return rowOf(c, key)
+end
+
+
+-- Checks one proposed record without changing anything.
+-- Returns ok (boolean), message (string), info { key, label, wins, losses, rp, expect, cta, winRP, lossRP }.
+function B.ValidateEdit(c, key, winsIn, lossesIn, ctaKey)
+  local info = { key = key }
+  if type(key) ~= "string" or not B.IsRanked(key) then
+    local shown = plainString(key)
+    return false, "Not saved: unknown battleground" .. (shown and shown ~= "" and (" \"" .. shown .. "\"") or "")
+      .. ". Use wsg, ab or ds (Alterac Valley is never tracked).", info
+  end
+  local label = B.KNOWN[key].label
+  info.label = label
+  local wins, wWhy = B.ParseCount(winsIn)
+  local losses, lWhy = B.ParseCount(lossesIn)
+  if not wins or not losses then
+    local why = (not wins) and wWhy or lWhy
+    local which = (not wins) and "wins" or "losses"
+    local reason
+    if why == "empty" then reason = which .. " is empty"
+    elseif why == "negative" then reason = which .. " cannot be negative"
+    elseif why == "toobig" then reason = which .. " cannot be more than " .. tostring(B.EDIT_MAX)
+    else reason = which .. " must be a whole number" end
+    return false, "Not saved: " .. label .. " " .. reason .. ".", info
+  end
+  local _, _, rp = rowOf(c, key)
+  local winRP, lossRP, cta = B.EditRates(key, ctaKey)
+  local expect = wins * winRP + losses * lossRP
+  info.wins, info.losses, info.rp, info.expect, info.cta, info.winRP, info.lossRP = wins, losses, rp, expect, cta, winRP, lossRP
+  local where = label .. (cta and " (Call to Arms)" or "")
+  if expect ~= rp then
+    return false, "Not saved: " .. tostring(wins) .. "-" .. tostring(losses) .. " in " .. where .. " expects "
+      .. B.Comma(expect) .. " Rank Points, but today's recorded Rank Points is " .. B.Comma(rp) .. ".", info
+  end
+  return true, tostring(wins) .. "-" .. tostring(losses) .. " in " .. where .. " matches " .. B.Comma(rp) .. " Rank Points.", info
+end
+
+-- Short status for the edit popup (no "Not saved:" prefix).
+function B.EditStatusText(c, key, winsIn, lossesIn, ctaKey)
+  local ok, msg, info = B.ValidateEdit(c, key, winsIn, lossesIn, ctaKey)
+  if ok then return true, info end
+  return false, info, (msg:gsub("^Not saved: ", ""))
+end
+
+-- Validates every entry in edits ({ { key = , wins = , losses = } ... }) first; only when all
+-- pass are the wins and losses written. Rank Points are never changed by an edit.
+-- Returns ok, messages (list), savedKeys (list).
+function B.ApplyEdits(c, edits, ctaKey)
+  local msgs, infos = {}, {}
+  if type(c) ~= "table" or type(edits) ~= "table" or #edits == 0 then
+    return false, { "Not saved: nothing to change." }, {}
+  end
+  local allOk = true
+  for i, e in ipairs(edits) do
+    local key = type(e) == "table" and e.key or nil
+    local ok, msg, info = B.ValidateEdit(c, key, type(e) == "table" and e.wins or nil,
+      type(e) == "table" and e.losses or nil, ctaKey)
+    if not ok then allOk = false; msgs[#msgs + 1] = msg end
+    infos[i] = { ok = ok, info = info }
+  end
+  if not allOk then return false, msgs, {} end
+  if type(c.rows) ~= "table" then c.rows = {} end
+  local saved = {}
+  for _, x in ipairs(infos) do
+    local info = x.info
+    local r = c.rows[info.key]
+    if type(r) ~= "table" then r = { wins = 0, losses = 0, rp = 0 }; c.rows[info.key] = r end
+    r.wins, r.losses = info.wins, info.losses
+    saved[#saved + 1] = info.key
+    msgs[#msgs + 1] = "BG Tracker: " .. info.label .. " set to " .. tostring(info.wins) .. "-" .. tostring(info.losses)
+      .. " (" .. B.Comma(info.rp) .. " Rank Points" .. (info.cta and ", Call to Arms" or "") .. ")."
+  end
+  return true, msgs, saved
+end
+
 return B

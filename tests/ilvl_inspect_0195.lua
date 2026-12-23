@@ -188,5 +188,46 @@ check("hidden missing checker", IL.IsHidden("x", nil) == false)
 local secretGuid = IL.GUIDKey("S", secretIf("S"))
 check("secret guid not cached", secretGuid == nil and IL.CacheSet(cache, secretGuid, 1, 1) == false)
 
+-- #1 GET_ITEM_INFO_RECEIVED must not cache the new mouseover under the old GUID
+local guids = { mouseover = "Player-NEW", target = "Player-OLD", party1 = "Player-OLD" }
+local function guidOf(unit) return guids[unit] end
+local function findGuid(guid)
+  for _, u in ipairs({ "mouseover", "target", "party1" }) do
+    if guids[u] == guid then return u end
+  end
+  return nil
+end
+check("item load keeps matching mouseover",
+  IL.UnitForGUID("mouseover", "Player-NEW", guidOf, findGuid) == "mouseover")
+check("item load mouseover moved falls back to target",
+  IL.UnitForGUID("mouseover", "Player-OLD", guidOf, findGuid) == "target")
+guids.mouseover = nil
+guids.target = nil
+guids.party1 = nil
+check("item load no matching unit stops",
+  IL.UnitForGUID("mouseover", "Player-OLD", guidOf, findGuid) == nil)
+
+-- #2 INSPECT_READY pending unit with nil GUID still finds target/party
+guids.mouseover = nil
+guids.target = "Player-OLD"
+guids.party1 = "Player-OLD"
+check("inspect ready nil mouseover guid falls back",
+  IL.UnitForGUID("mouseover", "Player-OLD", guidOf, findGuid) == "target")
+guids.target = nil
+check("inspect ready nil mouseover uses party",
+  IL.UnitForGUID("mouseover", "Player-OLD", guidOf, findGuid) == "party1")
+check("inspect ready matching pending unit kept",
+  IL.UnitForGUID("party1", "Player-OLD", guidOf, findGuid) == "party1")
+
+-- #3 changing the 2H rule must drop cached averages
+local ruleCache = IL.CacheNew()
+IL.CacheSet(ruleCache, "Player-OLD", 70.0, 10)
+check("rule cache primed", IL.CacheGet(ruleCache, "Player-OLD", 11, 180) ~= nil)
+IL.CacheReset(ruleCache)
+check("rule cache cleared", IL.CacheGet(ruleCache, "Player-OLD", 11, 180) == nil)
+check("rule cache empty count", ruleCache.n == 0)
+IL.CacheSet(ruleCache, "Player-OLD", 65.0, 12)
+check("rule cache accepts new value", IL.CacheGet(ruleCache, "Player-OLD", 12, 180).avg == 65.0)
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

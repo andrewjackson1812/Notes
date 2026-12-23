@@ -284,7 +284,9 @@ function ns.ItemLevel_Set(key, value)
   local st = settings()
   if key == "show" then st.show = value and true or false
   elseif key == "locked" then st.locked = value and true or false; if value then S.drag = nil end
-  elseif key == "rule" then st.rule = (value == "classic") and "classic" or "tacotip"
+  elseif key == "rule" then
+    st.rule = (value == "classic") and "classic" or "tacotip"
+    if ns.ItemLevel_ClearCache then ns.ItemLevel_ClearCache() end
   elseif key == "reset" then st.dx, st.dy = 0, 0; S.drag = nil
   elseif key == "inspect" then st.inspect = value and true or false
   elseif key == "tooltip" then st.tooltip = value and true or false
@@ -520,7 +522,25 @@ local function buildInspect(parent)
   return f
 end
 
+local function inspectPaperDoll()
+  return rawget(_G, "InspectPaperDollFrame")
+end
+
+-- True when the PaperDoll inspect tab is visible. If that frame is missing,
+-- fall back to InspectFrame so a renamed UI still shows the line.
+local function paperDollVisible()
+  local pd = inspectPaperDoll()
+  if not pd then return inspectShown() end
+  local vis
+  if type(pd.IsVisible) == "function" then vis = call(pd.IsVisible, pd) end
+  if vis == nil and type(pd.IsShown) == "function" then vis = call(pd.IsShown, pd) end
+  return vis and true or false
+end
+
 local function onInspectShow()
+  -- InspectFrame has tabs. Opening it on a non-PaperDoll tab must not mark
+  -- the item-level line as shown.
+  if inspectPaperDoll() and not paperDollVisible() then return end
   X.shown = true
   IL.InspectClear(X.inspect) -- user Inspect owns the inspect data now
   if X.ev then
@@ -560,6 +580,10 @@ end
 function ns.ItemLevel_InspectRefresh()
   if not X.frame then return end
   if X.shown then paintInspect() elseif X.frame then X.frame:Hide() end
+end
+
+function ns.ItemLevel_ClearCache()
+  X.cache = IL.CacheReset(X.cache)
 end
 
 local function inspectAddonLoaded()
@@ -747,10 +771,7 @@ local function onInspectReady(guid)
     return res
   end
   if pending then
-    unit = IL.UnitToken(X.inspect.pendingUnit, issecretvalue) or findUnitByGUID(guid)
-    if unit and guid and unitGUID(unit) and unitGUID(unit) ~= guid then
-      unit = findUnitByGUID(guid)
-    end
+    unit = IL.UnitForGUID(X.inspect.pendingUnit, guid, unitGUID, findUnitByGUID)
     local res = unit and readAndCache(unit, guid) or nil
     IL.InspectClear(X.inspect)
     if res and res.ready then
@@ -773,9 +794,12 @@ local function onItemInfo()
     if now() > (X.loadUntil or 0) then
       stopItemLoads()
     else
-      local unit = X.loadUnit
       local guid = X.loadGuid
-      if unit then
+      local unit = IL.UnitForGUID(X.loadUnit, guid, unitGUID, findUnitByGUID)
+      if not unit then
+        stopItemLoads()
+      else
+        X.loadUnit = unit
         local res = readAndCache(unit, guid)
         if X.shown then paintInspect() end
         if res and res.ready and guid then
@@ -792,14 +816,20 @@ X.ev = xev
 xev:RegisterEvent("PLAYER_LOGIN")
 xev:RegisterEvent("ADDON_LOADED")
 xev:RegisterEvent("INSPECT_READY")
+local function maybeUnregisterAddonLoaded(self)
+  if X.installed and X.tipsInstalled then self:UnregisterEvent("ADDON_LOADED") end
+end
+
 xev:SetScript("OnEvent", function(self, event, arg1)
   if event == "PLAYER_LOGIN" then
     inspectAddonLoaded()
     installTooltips()
     self:UnregisterEvent("PLAYER_LOGIN")
+    maybeUnregisterAddonLoaded(self)
   elseif event == "ADDON_LOADED" then
     if arg1 == "Blizzard_InspectUI" or not X.installed then inspectAddonLoaded() end
     if not X.tipsInstalled then installTooltips() end
+    maybeUnregisterAddonLoaded(self)
   elseif event == "INSPECT_READY" then
     onInspectReady(arg1)
   elseif event == "GET_ITEM_INFO_RECEIVED" then

@@ -171,6 +171,39 @@ function IL.CacheNew(max)
   return { max = tonumber(max) or IL.CACHE_MAX, n = 0, seq = 0, by = {} }
 end
 
+-- Drop every cached average. Used when the two-hand counting rule changes.
+function IL.CacheReset(cache)
+  if type(cache) ~= "table" then return IL.CacheNew() end
+  cache.max = tonumber(cache.max) or IL.CACHE_MAX
+  cache.n = 0
+  cache.seq = 0
+  cache.by = {}
+  return cache
+end
+
+-- Pick a unit token that still belongs to guid.
+-- guidOf(unit) -> guid or nil. findByGUID(guid) -> unit or nil.
+-- A saved token such as "mouseover" is kept only while its GUID still matches.
+-- A nil or mismatched GUID falls back to findByGUID. No match returns nil.
+function IL.UnitForGUID(savedUnit, guid, guidOf, findByGUID)
+  if type(guid) ~= "string" or guid == "" then
+    if type(savedUnit) == "string" and savedUnit ~= "" then return savedUnit end
+    return nil
+  end
+  local function guidMatches(unit)
+    if type(unit) ~= "string" or unit == "" or type(guidOf) ~= "function" then return false end
+    local ok, g = pcall(guidOf, unit)
+    return ok and g == guid
+  end
+  if guidMatches(savedUnit) then return savedUnit end
+  if type(findByGUID) == "function" then
+    local ok, found = pcall(findByGUID, guid)
+    if ok and guidMatches(found) then return found end
+    if ok and type(found) == "string" and found ~= "" and type(guidOf) ~= "function" then return found end
+  end
+  return nil
+end
+
 local function cacheEvictOldest(cache)
   local oldestKey, oldestSeq
   for guid, e in pairs(cache.by) do

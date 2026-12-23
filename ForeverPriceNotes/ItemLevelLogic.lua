@@ -268,6 +268,15 @@ function IL.ShouldReleaseInspect(loadOurs, completed)
   return loadOurs == true and completed ~= true
 end
 
+-- True when a pending item-load watch for guid has reached its timeout.
+function IL.ItemLoadTimedOut(waiting, loadGuid, guid, now, loadUntil)
+  if waiting ~= true then return false end
+  if type(guid) ~= "string" or guid == "" or loadGuid ~= guid then return false end
+  now = tonumber(now) or 0
+  loadUntil = tonumber(loadUntil) or 0
+  return now + 1e-9 >= loadUntil
+end
+
 local function cacheEvictOldest(cache)
   local oldestKey, oldestSeq
   for guid, e in pairs(cache.by) do

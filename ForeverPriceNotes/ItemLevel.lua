@@ -477,6 +477,8 @@ local function cacheSettled(guid, res)
   return IL.CacheSet(X.cache, guid, res.avg, now())
 end
 
+local stopItemLoads, paintInspect
+
 local function watchItemLoads(guid, unit)
   X.waitingItems = true
   X.loadGuid = guid
@@ -484,7 +486,7 @@ local function watchItemLoads(guid, unit)
   X.loadUntil = now() + IL.INSPECT_TIMEOUT
   if X.ev then X.ev:RegisterEvent("GET_ITEM_INFO_RECEIVED") end
   after(IL.INSPECT_TIMEOUT, function()
-    if X.waitingItems and X.loadGuid == guid and now() + 1e-9 >= (X.loadUntil or 0) then
+    if IL.ItemLoadTimedOut(X.waitingItems, X.loadGuid, guid, now(), X.loadUntil) then
       stopItemLoads()
       releaseIfOurs(false)
       if X.shown then paintInspect() end
@@ -492,7 +494,7 @@ local function watchItemLoads(guid, unit)
   end)
 end
 
-local function stopItemLoads()
+function stopItemLoads()
   X.waitingItems = false
   X.loadGuid, X.loadUnit, X.loadUntil = nil, nil, 0
   if X.ev and not X.shown then X.ev:UnregisterEvent("GET_ITEM_INFO_RECEIVED") end
@@ -549,7 +551,7 @@ local function showInspectText(txt)
   f:Show()
 end
 
-local function paintInspect()
+function paintInspect()
   local f = X.frame
   if not f then return end
   if not (X.shown and ns.ItemLevel_InspectOn()) then f:Hide(); return end

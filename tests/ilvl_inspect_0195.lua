@@ -289,5 +289,21 @@ check("secret guid ignored on saved unit",
 check("secret event guid rejected",
   IL.UnitForGUID("target", "S", secretGuidOf, function() return "target" end, secretIf("S")) == nil)
 
+-- Timeout callback: only fire for the same waiting guid after loadUntil
+check("timeout not waiting", IL.ItemLoadTimedOut(false, "Player-OLD", "Player-OLD", 20, 15) == false)
+check("timeout wrong guid", IL.ItemLoadTimedOut(true, "Player-NEW", "Player-OLD", 20, 15) == false)
+check("timeout not yet", IL.ItemLoadTimedOut(true, "Player-OLD", "Player-OLD", 14.9, 15) == false)
+check("timeout reached", IL.ItemLoadTimedOut(true, "Player-OLD", "Player-OLD", 15, 15) == true)
+
+-- Forward declaration: timeout callback must close over locals, not nil globals
+local srcFile = assert(io.open(root .. "/ForeverPriceNotes/ItemLevel.lua", "r"))
+local src = srcFile:read("*a")
+srcFile:close()
+local declAt = src:find("local stopItemLoads, paintInspect", 1, true)
+local watchAt = src:find("local function watchItemLoads", 1, true)
+check("forward declare before watchItemLoads", declAt ~= nil and watchAt ~= nil and declAt < watchAt)
+check("timeout callback calls stopItemLoads", src:find("stopItemLoads()", 1, true) ~= nil)
+check("timeout callback calls paintInspect", src:find("paintInspect()", 1, true) ~= nil)
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

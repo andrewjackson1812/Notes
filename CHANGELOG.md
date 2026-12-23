@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.5 (23 Dec 2026): item level on Inspect and player hover tooltips
+
+- Inspect window and player hover tooltips show the same `Item Level XX.X` average as the character sheet, using `ItemLevelLogic.lua` (slots 1–3 and 5–18, TacoTip / Classic two-hand rule).
+- Other players are cached by GUID for 180 seconds. A hover miss inspects in the background only out of combat, with Inspect closed, in range, and throttled. Secret unit values never throw.
+- `/pnotes ilvl inspect on|off` and `/pnotes ilvl tooltip on|off`. Existing `/pnotes ilvl` commands stay.
+- Version 0.19.5 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/ilvl_inspect_0195.lua`. Checksums: `ForeverPriceNotes_v0.19.5.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.19.4 (23 Dec 2026): Errors tab, BG Tracker record editor, and Quest tab QuestieDB 1.1.16 rebuild
 
 - **Errors tab.** A new fixed **Errors** tab, left of PvP, lists Lua errors, blocked actions (ADDON_ACTION_BLOCKED / ADDON_ACTION_FORBIDDEN), and Lua warnings caught by Notes. Each row shows the addon that caused it, how many times it happened (x42), and the time. Clicking a row shows the full message and stack trace in a read-only box that can be selected and copied with Cmd+C (**Copy** selects all).

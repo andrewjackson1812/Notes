@@ -1,0 +1,192 @@
+-- Lua 5.1 targeted tests for Notes 0.19.5: shared item-level gear compute,
+-- session cache TTL/eviction, background inspect throttle/timeout/gating,
+-- tooltip duplicate-line guard, and secret-value safety.
+-- Not loaded by any TOC. Run: lua5.1 tests/ilvl_inspect_0195.lua
+
+local root = arg and arg[0] and arg[0]:match("^(.*)/tests/") or "."
+if root == "" then root = "." end
+
+local function loadAddon(path, ns)
+  local chunk, err = loadfile(root .. "/" .. path)
+  if not chunk then error(err) end
+  return chunk("ForeverPriceNotes", ns)
+end
+
+local ns = {}
+loadAddon("ForeverPriceNotes/ItemLevelLogic.lua", ns)
+local IL = ns.ILVL
+
+local passed, failed = 0, 0
+local function check(name, cond, detail)
+  if cond then
+    passed = passed + 1
+    print("OK  " .. name)
+  else
+    failed = failed + 1
+    io.stderr:write("FAIL " .. name .. (detail and (": " .. tostring(detail)) or "") .. "\n")
+    print("FAIL " .. name .. (detail and (": " .. tostring(detail)) or ""))
+  end
+end
+
+local function gear(level, twoHand)
+  local items = {}
+  for _, s in ipairs(IL.SLOTS) do
+    items[s] = { level = level, loc = "INVTYPE_CHEST", cached = true }
+  end
+  items[4] = { level = 1, loc = "INVTYPE_BODY", cached = true }   -- shirt: never counted
+  items[19] = { level = 1, loc = "INVTYPE_TABARD", cached = true } -- tabard: never counted
+  if twoHand then
+    items[16] = { level = level, loc = "INVTYPE_2HWEAPON", cached = true }
+    items[17] = nil
+  end
+  return items
+end
+
+-- Shared unit gear compute: player / inspect / tooltip all use the same table shape.
+local playerGear = gear(60, false)
+local inspectGear = gear(60, false)
+local tipGear = gear(60, false)
+local pr = IL.ComputeGear(playerGear, "tacotip")
+local ir = IL.ComputeGear(inspectGear, "tacotip")
+local tr = IL.Compute(tipGear, "tacotip")
+check("shared compute ready", pr.ready and ir.ready and tr.ready)
+check("shared compute count 17", pr.count == 17 and ir.count == 17 and tr.count == 17)
+check("shared compute avg 60", pr.avg == 60 and ir.avg == 60 and tr.avg == 60)
+check("shared compute same across units", pr.avg == ir.avg and ir.avg == tr.avg)
+check("shirt tabard ignored", IL.ComputeGear(playerGear, "tacotip").count == 17)
+
+local two = gear(70, true)
+local taco = IL.ComputeGear(two, "tacotip")
+local classic = IL.ComputeGear(two, "classic")
+check("2H tacotip counts once", taco.count == 16 and taco.avg == 70)
+check("2H classic counts twice", classic.count == 17 and classic.avg == 70)
+check("format 1 decimal", IL.Format(62.44) == "62.4" and IL.LineText({ ready = true, avg = 62.4 }, true) == "Item Level 62.4")
+check("pending text", IL.LineText({ ready = false, avg = 0 }, true) == "Item Level ...")
+
+local pending = gear(60, false)
+pending[1] = { cached = false, id = 123 }
+local pend = IL.ComputeGear(pending, "tacotip")
+check("uncached item pending", pend.ready == false and pend.pending == 1)
+
+-- Cache set/get/TTL/eviction
+local cache = IL.CacheNew(3)
+check("cache set", IL.CacheSet(cache, "Player-1", 61.5, 10) == true)
+local hit = IL.CacheGet(cache, "Player-1", 20, 180)
+check("cache get fresh", hit and hit.avg == 61.5)
+check("cache miss", IL.CacheGet(cache, "Player-2", 20, 180) == nil)
+check("cache ttl stale", IL.CacheGet(cache, "Player-1", 10 + 181, 180) == nil)
+check("cache ttl still stored until evicted", cache.by["Player-1"] ~= nil)
+IL.CacheSet(cache, "Player-1", 62.0, 200)
+check("cache refresh", IL.CacheGet(cache, "Player-1", 201, 180).avg == 62.0)
+
+IL.CacheSet(cache, "A", 1, 1)
+IL.CacheSet(cache, "B", 2, 2)
+IL.CacheSet(cache, "C", 3, 3)
+-- max 3: Player-1, A, B, C cannot all fit; oldest seq evicted
+check("cache max bound", cache.n <= 3)
+check("cache newest kept", IL.CacheGet(cache, "C", 3, 180) ~= nil)
+IL.CacheSet(cache, "D", 4, 4)
+check("cache eviction drops oldest", cache.n == 3)
+check("cache D present", IL.CacheGet(cache, "D", 4, 180) and IL.CacheGet(cache, "D", 4, 180).avg == 4)
+check("cache reject empty guid", IL.CacheSet(cache, "", 1, 1) == false)
+check("cache reject bad avg", IL.CacheSet(cache, "E", "x", 1) == false)
+
+-- Background inspect throttle / timeout / combat / InspectFrame gating
+local ok, why = IL.InspectGate({
+  now = 10, lastAt = 0, inCombat = false, inspectShown = false, canInspect = true, inRange = true,
+})
+check("inspect gate open", ok == true)
+
+ok, why = IL.InspectGate({
+  now = 10, lastAt = 0, inCombat = true, inspectShown = false, canInspect = true, inRange = true,
+})
+check("inspect gate combat", ok == false and why == "combat")
+
+ok, why = IL.InspectGate({
+  now = 10, lastAt = 0, inCombat = false, inspectShown = true, canInspect = true, inRange = true,
+})
+check("inspect gate inspect frame", ok == false and why == "inspect")
+
+ok, why = IL.InspectGate({
+  now = 10, lastAt = 0, inCombat = false, inspectShown = false, canInspect = false, inRange = true,
+})
+check("inspect gate cannot", ok == false and why == "cannot")
+
+ok, why = IL.InspectGate({
+  now = 10, lastAt = 0, inCombat = false, inspectShown = false, canInspect = true, inRange = false,
+})
+check("inspect gate range", ok == false and why == "range")
+
+ok, why = IL.InspectGate({
+  now = 10, lastAt = 0, inCombat = false, inspectShown = false, canInspect = true, inRange = nil,
+})
+check("inspect gate range api missing", ok == true)
+
+ok, why = IL.InspectGate({
+  now = 10, lastAt = 9.0, inCombat = false, inspectShown = false, canInspect = true, inRange = true,
+  throttle = 1.5,
+})
+check("inspect gate throttle", ok == false and why == "throttle")
+
+ok, why = IL.InspectGate({
+  now = 10.6, lastAt = 9.0, inCombat = false, inspectShown = false, canInspect = true, inRange = true,
+  throttle = 1.5,
+})
+check("inspect gate throttle elapsed", ok == true)
+
+ok, why = IL.InspectGate({
+  now = 12, pendingGuid = "Player-9", pendingAt = 10, timeout = 5,
+  lastAt = 10, inCombat = false, inspectShown = false, canInspect = true, inRange = true,
+})
+check("inspect gate pending", ok == false and why == "pending")
+
+ok, why = IL.InspectGate({
+  now = 16, pendingGuid = "Player-9", pendingAt = 10, timeout = 5,
+  lastAt = 10, inCombat = false, inspectShown = false, canInspect = true, inRange = true,
+  throttle = 1.5,
+})
+check("inspect gate pending timeout", ok == true)
+
+local st = IL.InspectNew()
+check("inspect start", IL.InspectStart(st, "Player-9", "mouseover", 10) == true)
+check("inspect match", IL.InspectMatch(st, "Player-9") == true)
+check("inspect pending live", IL.InspectPendingLive(st, 12, 5) == true)
+check("inspect pending expired", IL.InspectPendingLive(st, 16, 5) == false)
+check("inspect expire clears", IL.InspectExpire(st, 16, 5) == true and st.pendingGuid == nil)
+IL.InspectStart(st, "Player-9", "mouseover", 20)
+IL.InspectClear(st)
+check("inspect clear", st.pendingGuid == nil)
+
+check("tooltip plan show", IL.TooltipPlan({ cached = true }) == "show")
+check("tooltip plan wait", IL.TooltipPlan({ pending = true }) == "wait")
+check("tooltip plan request", IL.TooltipPlan({ canRequest = true }) == "request")
+check("tooltip plan skip", IL.TooltipPlan({}) == "skip")
+
+-- Duplicate-line guard
+check("dup plain", IL.HasItemLevelLine({ "Level 60 Human Paladin", "Item Level 62.4" }) == true)
+check("dup colored", IL.HasItemLevelLine({ "|cffffd100Item Level|r |cffffffff62.4|r" }) == true)
+check("dup absent", IL.HasItemLevelLine({ "Level 60 Human Paladin", "Guild Name" }) == false)
+check("dup empty", IL.HasItemLevelLine({}) == false)
+check("dup bad input", IL.HasItemLevelLine(nil) == false)
+
+-- Secret-value safety
+local function secretIf(mark)
+  return function(v) return v == mark end
+end
+check("plain passes", IL.Plain("mouseover", secretIf("S")) == "mouseover")
+check("plain hides secret", IL.Plain("S", secretIf("S")) == nil)
+check("plain hides throw", IL.Plain("x", function() error("secret") end) == nil)
+check("guid secret rejected", IL.GUIDKey("S", secretIf("S")) == nil)
+check("guid empty rejected", IL.GUIDKey("", secretIf("S")) == nil)
+check("guid ok", IL.GUIDKey("Player-1-ABC", secretIf("S")) == "Player-1-ABC")
+check("unit secret rejected", IL.UnitToken("S", secretIf("S")) == nil)
+check("unit ok", IL.UnitToken("target", secretIf("S")) == "target")
+check("hidden throw is hidden", IL.IsHidden("x", function() error("no") end) == true)
+check("hidden missing checker", IL.IsHidden("x", nil) == false)
+
+-- Secret GUID must not become a cache key
+local secretGuid = IL.GUIDKey("S", secretIf("S"))
+check("secret guid not cached", secretGuid == nil and IL.CacheSet(cache, secretGuid, 1, 1) == false)
+
+print(string.format("%d passed, %d failed", passed, failed))
+if failed > 0 then os.exit(1) end

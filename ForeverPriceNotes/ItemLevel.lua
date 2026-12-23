@@ -1,13 +1,17 @@
 -- ForeverPriceNotes ItemLevel.lua (0.5.0, Tim, Dec 4 2026 17:49 / 17:53 EST): a small line
 -- "Item Level 62.4" on the character sheet, centered just under the "Level 60 Human Paladin" line,
 -- live on gear changes, movable / lockable like TacoTip's badge, with a reset.
+-- 0.19.5: the same math on the Inspect window and on player hover tooltips.
 -- The math is ns.ILVL (ItemLevelLogic.lua); the rule is written down there.
 -- Our own frame, a child of PaperDollFrame, anchored below PaperDollLevelInfo (Camelot
 -- PaperDollFrame.xml: 220x20, CENTER y-2 of the 36 px top strip). Nothing is written to a Blizzard
 -- frame (lesson 1): post-hooks only (HookScript OnShow / OnHide on PaperDollFrame), no SetPoint on
 -- anything but our own frame. Events are registered only while the character sheet is shown.
+-- Inspect uses its own child of InspectPaperDollFrame / InspectFrame, same post-hook rules.
+-- Hover tooltips use TooltipDataProcessor.AddTooltipPostCall only (never OnTooltipSetUnit).
 -- No edit box, no SetFocus (lesson 19).
--- /pnotes ilvl on|off, lock|unlock, reset, rule classic|tacotip (saved in ForeverPriceNotesDB.ilvl).
+-- /pnotes ilvl on|off, lock|unlock, reset, rule classic|tacotip, inspect on|off, tooltip on|off
+-- (saved in ForeverPriceNotesDB.ilvl).
 local _, ns = ...
 
 local IL = ns.ILVL
@@ -49,6 +53,10 @@ end
 function ns.ItemLevel_On() return settings().show ~= false end
 function ns.ItemLevel_Locked() return settings().locked ~= false end
 function ns.ItemLevel_Rule() return settings().rule == "classic" and "classic" or IL.DEFAULT_RULE end
+function ns.ItemLevel_InspectWanted() return settings().inspect ~= false end
+function ns.ItemLevel_TooltipWanted() return settings().tooltip ~= false end
+function ns.ItemLevel_InspectOn() return ns.ItemLevel_On() and ns.ItemLevel_InspectWanted() end
+function ns.ItemLevel_TooltipOn() return ns.ItemLevel_On() and ns.ItemLevel_TooltipWanted() end
 
 -- ------------------------------------------------------------------ reading the gear
 local function itemInfo(link)
@@ -62,11 +70,28 @@ local function itemIdOf(link)
   return tonumber(type(link) == "string" and link:match("item:(%d+)") or nil)
 end
 
--- items[slot] for the player, in the shape ns.ILVL.Compute takes.
-function ns.ItemLevel_ReadGear()
+local function requestLoads(items)
+  if type(items) ~= "table" then return false end
+  local pending = false
+  for _, it in pairs(items) do
+    if type(it) == "table" and not it.cached and it.id and C_Item and C_Item.RequestLoadItemDataByID then
+      pending = true
+      pcall(C_Item.RequestLoadItemDataByID, it.id)
+    end
+  end
+  return pending
+end
+
+-- items[slot] for a unit (default "player"), in the shape ns.ILVL.Compute takes.
+-- Same 17 counted slots as the character sheet; shirt and tabard are read but
+-- Compute skips them. Every client read is pcall + issecretvalue.
+function ns.ItemLevel_ReadGear(unit)
+  if unit == nil then unit = "player" end
+  unit = IL.UnitToken(unit, issecretvalue)
+  if not unit then return {} end
   local items = {}
   for s = 1, 19 do
-    local link = call(GetInventoryItemLink, "player", s)
+    local link = call(GetInventoryItemLink, unit, s)
     if type(link) == "string" and link ~= "" then
       local name, level, loc = itemInfo(link)
       if name and type(level) == "number" then
@@ -77,6 +102,12 @@ function ns.ItemLevel_ReadGear()
     end
   end
   return items
+end
+
+function ns.ItemLevel_ComputeUnit(unit)
+  local items = ns.ItemLevel_ReadGear(unit)
+  local res = IL.ComputeGear(items, ns.ItemLevel_Rule())
+  return res, items
 end
 
 -- ------------------------------------------------------------------ the line
@@ -125,11 +156,7 @@ local function paint()
   if math.abs((f:GetWidth() or 0) - w) > 0.5 then f:SetWidth(w) end
   place()
   if S.res.pending > 0 then
-    for _, it in pairs(items) do
-      if not it.cached and it.id and C_Item and C_Item.RequestLoadItemDataByID then
-        pcall(C_Item.RequestLoadItemDataByID, it.id)
-      end
-    end
+    requestLoads(items)
     if not S.waiting then S.waiting = true; S.ev:RegisterEvent("GET_ITEM_INFO_RECEIVED") end
   elseif S.waiting then
     S.waiting = false
@@ -259,11 +286,14 @@ function ns.ItemLevel_Set(key, value)
   elseif key == "locked" then st.locked = value and true or false; if value then S.drag = nil end
   elseif key == "rule" then st.rule = (value == "classic") and "classic" or "tacotip"
   elseif key == "reset" then st.dx, st.dy = 0, 0; S.drag = nil
+  elseif key == "inspect" then st.inspect = value and true or false
+  elseif key == "tooltip" then st.tooltip = value and true or false
   end
   if S.frame then
     if key == "rule" then paint() else place() end
     refreshLook()
   end
+  if ns.ItemLevel_InspectRefresh then ns.ItemLevel_InspectRefresh() end
 end
 
 local function onShow()
@@ -307,8 +337,10 @@ end
 
 -- A slash command switched it on or off while the sheet is open.
 function ns.ItemLevel_Refresh()
-  if not S.frame then return end
-  if S.shown and ns.ItemLevel_On() then onShow() else refreshLook() end
+  if S.frame then
+    if S.shown and ns.ItemLevel_On() then onShow() else refreshLook() end
+  end
+  if ns.ItemLevel_InspectRefresh then ns.ItemLevel_InspectRefresh() end
 end
 
 local ev = CreateFrame("Frame")
@@ -324,5 +356,453 @@ ev:SetScript("OnEvent", function(self, event, arg1)
     if arg1 == "player" then markDirty() end
   else
     markDirty()  -- PLAYER_EQUIPMENT_CHANGED, GET_ITEM_INFO_RECEIVED
+  end
+end)
+
+-- ------------------------------------------------------------------ inspect window + hover tooltips (0.19.5)
+local X = {
+  installed = false, hooked = false, shown = false, frame = nil, unit = nil,
+  cache = IL.CacheNew(), inspect = IL.InspectNew(),
+  waitingItems = false, loadGuid = nil, loadUnit = nil, loadUntil = 0,
+  tipDone = setmetatable({}, { __mode = "k" }),
+  tipsInstalled = false,
+}
+ns.ItemLevel_InspectState = X
+
+local function now()
+  return tonumber((call(GetTime))) or 0
+end
+
+local function inspectFrame()
+  return rawget(_G, "InspectFrame")
+end
+
+local function inspectShown()
+  local inf = inspectFrame()
+  if not inf or type(inf.IsShown) ~= "function" then return false end
+  local shown = call(inf.IsShown, inf)
+  if shown == nil then return true end -- unreadable: fail closed, never steal Inspect
+  return shown and true or false
+end
+
+local function inspectUnit()
+  local inf = inspectFrame()
+  if inf then
+    local ok, u = pcall(function() return inf.unit end)
+    u = ok and IL.UnitToken(u, issecretvalue) or nil
+    if u then return u end
+  end
+  if X.unit then return X.unit end
+  return "target"
+end
+
+local function unitGUID(unit)
+  unit = IL.UnitToken(unit, issecretvalue)
+  if not unit then return nil end
+  return IL.GUIDKey(call(UnitGUID, unit), issecretvalue)
+end
+
+local function isPlayerUnit(unit)
+  unit = IL.UnitToken(unit, issecretvalue)
+  if not unit then return false end
+  return call(UnitIsPlayer, unit) == true
+end
+
+local function isSelfUnit(unit)
+  unit = IL.UnitToken(unit, issecretvalue)
+  if not unit then return false end
+  if unit == "player" then return true end
+  return call(UnitIsUnit, unit, "player") == true
+end
+
+local function findUnitByGUID(guid)
+  guid = IL.GUIDKey(guid, issecretvalue)
+  if not guid then return nil end
+  local tokens = { "mouseover", "target", "focus", "player", "npc" }
+  for i = 1, #tokens do
+    if unitGUID(tokens[i]) == guid then return tokens[i] end
+  end
+  for i = 1, 4 do
+    local u = "party" .. i
+    if unitGUID(u) == guid then return u end
+  end
+  for i = 1, 40 do
+    local u = "raid" .. i
+    if unitGUID(u) == guid then return u end
+  end
+  return nil
+end
+
+local function cacheReady(guid, res)
+  guid = IL.GUIDKey(guid, issecretvalue)
+  if not guid or type(res) ~= "table" or not res.ready then return false end
+  return IL.CacheSet(X.cache, guid, res.avg, now())
+end
+
+local function watchItemLoads(guid, unit)
+  X.waitingItems = true
+  X.loadGuid = guid
+  X.loadUnit = unit
+  X.loadUntil = now() + IL.INSPECT_TIMEOUT
+  if X.ev then X.ev:RegisterEvent("GET_ITEM_INFO_RECEIVED") end
+end
+
+local function stopItemLoads()
+  X.waitingItems = false
+  X.loadGuid, X.loadUnit, X.loadUntil = nil, nil, 0
+  if X.ev and not X.shown then X.ev:UnregisterEvent("GET_ITEM_INFO_RECEIVED") end
+end
+
+local function readAndCache(unit, guid)
+  unit = IL.UnitToken(unit, issecretvalue)
+  if not unit then return nil, nil end
+  local res, items = ns.ItemLevel_ComputeUnit(unit)
+  if res and res.pending > 0 then
+    requestLoads(items)
+    watchItemLoads(guid or unitGUID(unit), unit)
+    return res, items
+  end
+  if guid or unitGUID(unit) then cacheReady(guid or unitGUID(unit), res) end
+  if X.waitingItems and (not guid or X.loadGuid == guid) then stopItemLoads() end
+  return res, items
+end
+
+local function inspectParent()
+  return rawget(_G, "InspectPaperDollFrame") or inspectFrame()
+end
+
+local function placeInspect()
+  local f = X.frame
+  if not f then return end
+  f:ClearAllPoints()
+  local level = rawget(_G, "InspectLevelText")
+  if level then
+    f:SetPoint("TOP", level, "BOTTOM", 0, -2)
+    return
+  end
+  local parent = inspectParent()
+  if parent then
+    f:SetPoint("TOP", parent, "TOP", 0, -36)
+  end
+end
+
+local function paintInspect()
+  local f = X.frame
+  if not f then return end
+  if not (X.shown and ns.ItemLevel_InspectOn()) then f:Hide(); return end
+  local unit = inspectUnit()
+  X.unit = unit
+  local guid = unitGUID(unit)
+  local res, items = ns.ItemLevel_ComputeUnit(unit)
+  if res and res.pending > 0 then
+    requestLoads(items)
+    watchItemLoads(guid, unit)
+  elseif guid then
+    cacheReady(guid, res)
+  end
+  local txt = IL.LineText(res)
+  if f.text:GetText() ~= txt then f.text:SetText(txt) end
+  local w = math.ceil((f.text:GetStringWidth() or 0) + 8)
+  if math.abs((f:GetWidth() or 0) - w) > 0.5 then f:SetWidth(w) end
+  placeInspect()
+  f:Show()
+end
+
+local function buildInspect(parent)
+  local f = CreateFrame("Frame", "ForeverPriceNotesInspectItemLevel", parent)
+  f:SetFrameLevel((tonumber((call(parent.GetFrameLevel, parent))) or 1) + 10)
+  f:SetSize(90, 12)
+  f.text = f:CreateFontString(nil, "OVERLAY", "GameFontNormalSmall")
+  f.text:SetPoint("CENTER", f, "CENTER", 0, 0)
+  f.text:SetWordWrap(false)
+  f:EnableMouse(false)
+  f:Hide()
+  return f
+end
+
+local function onInspectShow()
+  X.shown = true
+  IL.InspectClear(X.inspect) -- user Inspect owns the inspect data now
+  if X.ev then
+    X.ev:RegisterEvent("INSPECT_READY")
+    X.ev:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+  end
+  paintInspect()
+end
+
+local function onInspectHide()
+  X.shown = false
+  X.unit = nil
+  if X.frame then X.frame:Hide() end
+  if X.ev and not X.waitingItems then
+    X.ev:UnregisterEvent("GET_ITEM_INFO_RECEIVED")
+  end
+end
+
+function ns.ItemLevel_InspectInstall()
+  if X.installed then return true end
+  local parent = inspectParent()
+  if not parent or type(parent.HookScript) ~= "function" then return false end
+  X.installed = true
+  X.frame = buildInspect(parent)
+  parent:HookScript("OnShow", onInspectShow)
+  parent:HookScript("OnHide", onInspectHide)
+  local inf = inspectFrame()
+  if inf and inf ~= parent and type(inf.HookScript) == "function" then
+    inf:HookScript("OnShow", onInspectShow)
+    inf:HookScript("OnHide", onInspectHide)
+  end
+  X.hooked = true
+  if parent.IsVisible and parent:IsVisible() then onInspectShow() end
+  return true
+end
+
+function ns.ItemLevel_InspectRefresh()
+  if not X.frame then return end
+  if X.shown then paintInspect() elseif X.frame then X.frame:Hide() end
+end
+
+local function inspectAddonLoaded()
+  local loadedFn = (C_AddOns and C_AddOns.IsAddOnLoaded) or IsAddOnLoaded
+  if type(loadedFn) ~= "function" then return end
+  local ok, loaded = pcall(loadedFn, "Blizzard_InspectUI")
+  if ok and not isSecret(loaded) and loaded then ns.ItemLevel_InspectInstall() end
+end
+
+-- Tooltip helpers
+local function tooltipTexts(tip)
+  local texts = {}
+  local n = tonumber((call(tip.NumLines, tip))) or 0
+  local name = call(tip.GetName, tip)
+  if type(name) ~= "string" then return texts end
+  for i = 1, n do
+    local fs = rawget(_G, name .. "TextLeft" .. i)
+    if fs and type(fs.GetText) == "function" then
+      local t = call(fs.GetText, fs)
+      if type(t) == "string" then texts[#texts + 1] = t end
+    end
+  end
+  return texts
+end
+
+local function tooltipHasLine(tip)
+  return IL.HasItemLevelLine(tooltipTexts(tip))
+end
+
+local function addTipLine(tip, res)
+  if not tip or type(res) ~= "table" then return false end
+  if tooltipHasLine(tip) then return false end
+  local txt = IL.LineText(res, true)
+  local ok = pcall(tip.AddLine, tip, txt, 1, 0.82, 0)
+  return ok and true or false
+end
+
+local function tooltipUnit(tip, data)
+  -- GetUnit's name can be secret on Forever while the unit token is still plain.
+  if tip and type(tip.GetUnit) == "function" then
+    local ok, _, unit = pcall(tip.GetUnit, tip)
+    if ok then
+      unit = IL.UnitToken(unit, issecretvalue)
+      if unit then return unit end
+    end
+  end
+  local guid = nil
+  if type(data) == "table" and not isSecret(data) then
+    guid = IL.GUIDKey(rawget(data, "guid"), issecretvalue)
+  end
+  if guid then
+    local found = findUnitByGUID(guid)
+    if found then return found end
+    if unitGUID("mouseover") == guid then return "mouseover" end
+  end
+  return nil
+end
+
+local function canInspectUnit(unit)
+  unit = IL.UnitToken(unit, issecretvalue)
+  if not unit then return false end
+  local can = call(CanInspect, unit, false)
+  if can == nil then can = call(CanInspect, unit) end
+  return can == true
+end
+
+local function inInspectRange(unit)
+  if type(CheckInteractDistance) ~= "function" then return nil end
+  local ok = call(CheckInteractDistance, unit, 1)
+  if ok == nil then return nil end
+  return ok and true or false
+end
+
+local function queueInspect(unit, guid)
+  IL.InspectExpire(X.inspect, now())
+  local gateOk = IL.InspectGate({
+    now = now(),
+    lastAt = X.inspect.lastAt,
+    pendingGuid = X.inspect.pendingGuid,
+    pendingAt = X.inspect.pendingAt,
+    inCombat = ns.IsInCombat and ns.IsInCombat() or false,
+    inspectShown = inspectShown(),
+    canInspect = canInspectUnit(unit),
+    inRange = inInspectRange(unit),
+  })
+  if not gateOk then return false end
+  if type(NotifyInspect) ~= "function" then return false end
+  if not IL.InspectStart(X.inspect, guid, unit, now()) then return false end
+  local ok = pcall(NotifyInspect, unit)
+  if not ok then
+    IL.InspectClear(X.inspect)
+    return false
+  end
+  if X.ev then X.ev:RegisterEvent("INSPECT_READY") end
+  return true
+end
+
+local function maybeClearInspect()
+  if inspectShown() then return end
+  if type(ClearInspectPlayer) == "function" then pcall(ClearInspectPlayer) end
+end
+
+local function refreshOpenTooltip(guid, res)
+  local tip = rawget(_G, "GameTooltip")
+  if not tip or type(tip.IsShown) ~= "function" then return end
+  if call(tip.IsShown, tip) ~= true then return end
+  if not ns.ItemLevel_TooltipOn() then return end
+  local unit = tooltipUnit(tip, nil)
+  local tipGuid = unit and unitGUID(unit) or nil
+  if not tipGuid or tipGuid ~= guid then
+    -- still accept mouseover match
+    if unitGUID("mouseover") ~= guid then return end
+  end
+  if addTipLine(tip, res) then
+    pcall(tip.Show, tip)
+  end
+end
+
+function ns.ItemLevel_OnUnitTooltip(tip, data)
+  if tip ~= rawget(_G, "GameTooltip") then return end
+  if not ns.ItemLevel_TooltipOn() then return end
+  if type(data) == "table" and isSecret(data) then return end
+  local unit = tooltipUnit(tip, data)
+  if not unit or not isPlayerUnit(unit) then return end
+  local n = tonumber((call(tip.NumLines, tip))) or 0
+  local last = X.tipDone[tip]
+  if last and last.data == data and last.n == n then return end
+  if tooltipHasLine(tip) then
+    X.tipDone[tip] = { data = data, n = n }
+    return
+  end
+  if isSelfUnit(unit) then
+    local res, items = ns.ItemLevel_ComputeUnit("player")
+    if res and res.pending > 0 then requestLoads(items) end
+    addTipLine(tip, res)
+    X.tipDone[tip] = { data = data, n = tonumber((call(tip.NumLines, tip))) or 0 }
+    return
+  end
+  local guid = unitGUID(unit)
+  if not guid and type(data) == "table" then
+    guid = IL.GUIDKey(rawget(data, "guid"), issecretvalue)
+  end
+  if not guid then return end
+  IL.InspectExpire(X.inspect, now())
+  local cached = IL.CacheGet(X.cache, guid, now(), IL.CACHE_TTL)
+  local plan = IL.TooltipPlan({
+    cached = cached ~= nil,
+    pending = IL.InspectPendingLive(X.inspect, now()) and X.inspect.pendingGuid == guid,
+    canRequest = true,
+  })
+  if plan == "show" and cached then
+    addTipLine(tip, { ready = true, avg = cached.avg })
+  elseif plan == "request" then
+    queueInspect(unit, guid)
+  end
+  X.tipDone[tip] = { data = data, n = tonumber((call(tip.NumLines, tip))) or 0 }
+end
+
+local function installTooltips()
+  if X.tipsInstalled then return end
+  local tdp = rawget(_G, "TooltipDataProcessor")
+  local e = rawget(_G, "Enum")
+  local tt = e and rawget(e, "TooltipDataType")
+  local kind = type(tt) == "table" and rawget(tt, "Unit") or nil
+  if type(tdp) ~= "table" or type(tdp.AddTooltipPostCall) ~= "function" or kind == nil then return end
+  X.tipsInstalled = true
+  pcall(tdp.AddTooltipPostCall, kind, function(tip, data) pcall(ns.ItemLevel_OnUnitTooltip, tip, data) end)
+end
+ns.ItemLevel_InstallTooltips = installTooltips
+
+local function onInspectReady(guid)
+  guid = IL.GUIDKey(guid, issecretvalue)
+  local pending = IL.InspectMatch(X.inspect, guid)
+  local unit
+  if X.shown then
+    unit = inspectUnit()
+    local uGuid = unitGUID(unit)
+    if guid and uGuid and guid ~= uGuid then
+      -- Inspect window is showing someone else; still try the event GUID.
+      unit = findUnitByGUID(guid) or unit
+    end
+    local res = readAndCache(unit, guid or uGuid)
+    paintInspect()
+    if pending then IL.InspectClear(X.inspect) end
+    return res
+  end
+  if pending then
+    unit = IL.UnitToken(X.inspect.pendingUnit, issecretvalue) or findUnitByGUID(guid)
+    if unit and guid and unitGUID(unit) and unitGUID(unit) ~= guid then
+      unit = findUnitByGUID(guid)
+    end
+    local res = unit and readAndCache(unit, guid) or nil
+    IL.InspectClear(X.inspect)
+    if res and res.ready then
+      refreshOpenTooltip(guid, res)
+      maybeClearInspect()
+    end
+    return res
+  end
+  -- User or another addon inspected; cache if we can still see the unit.
+  unit = guid and findUnitByGUID(guid) or nil
+  if unit then
+    local res = readAndCache(unit, guid)
+    if res and res.ready then refreshOpenTooltip(guid, res) end
+  end
+end
+
+local function onItemInfo()
+  if X.shown then paintInspect() end
+  if X.waitingItems then
+    if now() > (X.loadUntil or 0) then
+      stopItemLoads()
+    else
+      local unit = X.loadUnit
+      local guid = X.loadGuid
+      if unit then
+        local res = readAndCache(unit, guid)
+        if X.shown then paintInspect() end
+        if res and res.ready and guid then
+          refreshOpenTooltip(guid, res)
+          maybeClearInspect()
+        end
+      end
+    end
+  end
+end
+
+local xev = CreateFrame("Frame")
+X.ev = xev
+xev:RegisterEvent("PLAYER_LOGIN")
+xev:RegisterEvent("ADDON_LOADED")
+xev:RegisterEvent("INSPECT_READY")
+xev:SetScript("OnEvent", function(self, event, arg1)
+  if event == "PLAYER_LOGIN" then
+    inspectAddonLoaded()
+    installTooltips()
+    self:UnregisterEvent("PLAYER_LOGIN")
+  elseif event == "ADDON_LOADED" then
+    if arg1 == "Blizzard_InspectUI" or not X.installed then inspectAddonLoaded() end
+    if not X.tipsInstalled then installTooltips() end
+  elseif event == "INSPECT_READY" then
+    onInspectReady(arg1)
+  elseif event == "GET_ITEM_INFO_RECEIVED" then
+    onItemInfo()
   end
 end)

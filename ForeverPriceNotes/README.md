@@ -1,4 +1,11 @@
-# Notes 0.19.4
+# Notes 0.19.5
+
+## 0.19.5 (23 Dec 2026): item level on Inspect and player hover tooltips
+
+- The Inspect window shows the other player's average item level under their level line, with the same counting as your character sheet.
+- Hovering a player adds `Item Level XX.X` to the tooltip. Your own tooltip is counted from your gear. Other players are inspected in the background when it is safe, then remembered for a few minutes.
+- `/pnotes ilvl inspect on|off` and `/pnotes ilvl tooltip on|off` (on while item level is on). Existing `/pnotes ilvl` commands stay.
+- Version 0.19.5 in the TOC and Logic.lua (ns.VERSION). Targeted tests: `tests/ilvl_inspect_0195.lua`. Checksums: ForeverPriceNotes_v0.19.5.FILES.SHA256SUMS. Not installed or checked in game yet.
 
 ## 0.19.4 (23 Dec 2026): Errors tab, BG Tracker record editor, and Quest tab QuestieDB 1.1.16 rebuild
 

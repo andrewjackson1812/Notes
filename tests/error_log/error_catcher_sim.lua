@@ -19,8 +19,23 @@ local blizzardHandler = currentHandler
 
 local function region()
   local r = { shown = true, text = "", w = 0, h = 0, wrap = true, points = {} }
-  function r:Show() self.shown = true end
-  function r:Hide() self.shown = false end
+  local function fireShowHide(self, event)
+    if self.scripts and self.scripts[event] then self.scripts[event](self) end
+    for i = 1, #frames do
+      local child = frames[i]
+      if child.parent == self and child.shown then fireShowHide(child, event) end
+    end
+  end
+  function r:Show()
+    local wasVisible = self:IsVisible()
+    self.shown = true
+    if not wasVisible and self:IsVisible() then fireShowHide(self, "OnShow") end
+  end
+  function r:Hide()
+    local wasVisible = self:IsVisible()
+    self.shown = false
+    if wasVisible then fireShowHide(self, "OnHide") end
+  end
   function r:IsShown() return self.shown end
   function r:IsVisible()
     if not self.shown then return false end
@@ -132,6 +147,14 @@ local function region()
   function r:SetScrollChild(c) self.scrollChild = c end
   function r:SetVerticalScroll(v) self.vscroll = v end
   function r:GetVerticalScroll() return self.vscroll or 0 end
+  function r:GetVerticalScrollRange()
+    local child = self.scrollChild
+    local ch = (child and child.GetHeight and child:GetHeight()) or 0
+    local h = self:GetHeight() or 0
+    local range = ch - h
+    if range < 0 then range = 0 end
+    return range
+  end
   function r:GetNumLines()
     local n = 1
     for _ in tostring(self.text or ""):gmatch("\n") do n = n + 1 end
@@ -163,6 +186,10 @@ _G.CreateFrame = function(_, name, parent)
   f.vscroll = 0
   frames[#frames + 1] = f
   if name then _G[name] = f end
+  if parent then
+    parent.children = parent.children or {}
+    parent.children[#parent.children + 1] = f
+  end
   return f
 end
 _G.UIParent = region()
@@ -225,10 +252,13 @@ ns.ErrorLog_Init({
 ok("init-merge", #E.S.store.entries == 1 and E.S.early == nil, "Init merges early errors when capture is on")
 ok("init-save", _G.ForeverPriceNotesDB.errorLog.saved and #_G.ForeverPriceNotesDB.errorLog.saved.entries == 1, "Init writes SavedVariables")
 
--- Build a fake Notes window and Errors tab.
+-- Build a fake Notes window, minimap button, and Errors tab.
 local win = CreateFrame("Frame", "ForeverPriceNotesWin", UIParent)
 win:SetSize(480, 380)
 win:Show()
+local minimapBtn = CreateFrame("Button", "ForeverPriceNotesMinimapButton", UIParent)
+minimapBtn:SetSize(32, 32)
+minimapBtn:Show()
 ns.Views_ShowOnly = function() end
 ns.Views_HideOthers = function() end
 ns.Errors_CreateTab(win, { state = {} })
@@ -249,6 +279,11 @@ local panel = named("ForeverPriceNotesErrorsPanel")
 ok("panel", panel and panel:IsVisible(), "Errors panel is visible")
 
 -- 1. Closed Notes window still alerts while shown stays true.
+-- Reopening Notes on the Errors tab must clear the dot and reset alertSaid.
+local function errorDotShown()
+  local btn = named("ForeverPriceNotesMinimapButton")
+  return btn and btn.fpnErrorDot and btn.fpnErrorDot.IsShown and btn.fpnErrorDot:IsShown()
+end
 win:Hide()
 ok("closed-flag", ns.Errors_IsShown() == true, "closing Notes leaves the Errors shown flag true")
 ok("closed-hidden", panel and not panel:IsVisible(), "Errors panel is not visible when Notes is closed")
@@ -258,6 +293,20 @@ E.S.alertPending = false
 E.Record("lua", "Interface/AddOns/ClosedWin/Closed.lua:1: hidden window", "", nil)
 ok("closed-alert", E.S.alertPending == true, "alert pending after error with Notes closed")
 ok("closed-chat", chat[1] and chat[1]:find("<<check error log>>", 1, true), "chat alert printed with Notes closed")
+ok("closed-dot", errorDotShown() == true, "red minimap dot shows after error with Notes closed")
+ok("closed-said", E.S.alertSaid == true, "alertSaid is set after the first closed-window error")
+win:Show()
+ns.Errors_SetShown(true)
+ns.Errors_Layout(78)
+ok("reopen-visible", panel and panel:IsVisible(), "Errors panel is visible after Notes reopens")
+ok("reopen-dot", errorDotShown() ~= true, "reopening Notes on the Errors tab clears the red dot")
+ok("reopen-said", E.S.alertSaid == false, "reopening Notes resets alertSaid")
+ok("reopen-pending", E.S.alertPending == false, "reopening Notes clears alertPending")
+win:Hide()
+chat = {}
+E.Record("lua", "Interface/AddOns/ClosedWin/Closed.lua:2: second hidden window", "", nil)
+ok("reclose-chat", #chat == 1 and chat[1]:find("<<check error log>>", 1, true), "a later closed-window error prints one new chat line")
+ok("reclose-dot", errorDotShown() == true, "red dot returns for a later closed-window error")
 win:Show()
 ns.Errors_SetShown(true)
 ns.Errors_Layout(78)
@@ -352,6 +401,10 @@ if list and list.scripts and list.scripts.OnMouseWheel then
   list:SetVerticalScroll(10)
   list.scripts.OnMouseWheel(list, 1)
   ok("wheel-floor", (list:GetVerticalScroll() or 0) >= 0, "list mouse wheel does not scroll above 0")
+  local range = (list.GetVerticalScrollRange and list:GetVerticalScrollRange()) or 0
+  list:SetVerticalScroll(range)
+  list.scripts.OnMouseWheel(list, -1)
+  ok("wheel-ceil", (list:GetVerticalScroll() or 0) <= range, "list mouse wheel does not scroll past the last row")
 end
 if list then list:SetVerticalScroll(24) end
 local sessionBtn = named("ForeverPriceNotesErrors_scopeSession")

@@ -572,7 +572,7 @@ local function clearAll()
   setDetailText("", true)
   resetListScroll()
   if E.AckAlert then E.AckAlert() end
-  refresh()
+  if layout then layout() elseif refresh then refresh() end
 end
 E.Clear = clearAll
 
@@ -588,6 +588,11 @@ local function buildPanel()
   if not win then return nil end
   panel = CreateFrame("Frame", PANEL_NAME, win)
   panel:Hide()
+  -- Reopening Notes while the Errors tab is still selected must clear the red dot
+  -- and allow a later error to print one new chat line (Claude re-review, PR #12).
+  panel:SetScript("OnShow", function(self)
+    if shown and self.IsVisible and self:IsVisible() and E.AckAlert then E.AckAlert() end
+  end)
   local bg = panel:CreateTexture(nil, "BACKGROUND")
   bg:SetAllPoints(panel)
   fill(bg, 0.06, 0.06, 0.08, 0.92)
@@ -619,6 +624,11 @@ local function buildPanel()
     local cur = plainNum(self:GetVerticalScroll()) or 0
     local nxt = cur - d * L.ROW_H
     if nxt < 0 then nxt = 0 end
+    local maxV = 0
+    if self.GetVerticalScrollRange then
+      maxV = plainNum(self:GetVerticalScrollRange()) or 0
+    end
+    if nxt > maxV then nxt = maxV end
     self:SetVerticalScroll(nxt)
   end)
   placeBar(list)
@@ -937,6 +947,8 @@ function ns.Errors_SetShown(want)
   want = want == true
   if want == shown then
     if want and api and api.layout then api.layout() end
+    -- Notes may reopen with the Errors tab already selected; ack once the panel is visible.
+    if want and panel and panel.IsVisible and panel:IsVisible() and E.AckAlert then E.AckAlert() end
     return
   end
   shown = want
@@ -967,6 +979,7 @@ function ns.Errors_Layout(top)
   panel:SetPoint("TOPLEFT", api.win, "TOPLEFT", 10, -(top + 4))
   panel:SetPoint("BOTTOMRIGHT", api.win, "BOTTOMRIGHT", -right, 42)
   panel:Show()
+  if shown and panel.IsVisible and panel:IsVisible() and E.AckAlert then E.AckAlert() end
   layout()
 end
 

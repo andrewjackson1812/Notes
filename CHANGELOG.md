@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.19.6 (24 Dec 2026): item level on gear tooltips, slot icons, and bags
+
+- Item tooltips show `Item Level XX` for equippable gear. Duplicate lines from Blizzard or other addons are skipped.
+- Character sheet and Inspect slot icons show each equipped item's item level. Inspect waits for `INSPECT_READY`.
+- Bag buttons show gear item level in the bottom-right corner, using the same taint-safe bag reads as keep marks.
+- `/pnotes ilvl itemtooltip on|off`, `/pnotes ilvl slots on|off`, `/pnotes ilvl bags on|off`. Settings tab has matching switches.
+- Version 0.19.6 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/ilvl_items_0196.lua`. Checksums: `ForeverPriceNotes_v0.19.6.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.19.5 (23 Dec 2026): item level on Inspect and player hover tooltips
 
 - Inspect window and player hover tooltips show the same `Item Level XX.X` average as the character sheet, using `ItemLevelLogic.lua` (slots 1–3 and 5–18, TacoTip / Classic two-hand rule).

@@ -2,6 +2,7 @@
 -- "Item Level 62.4" on the character sheet, centered just under the "Level 60 Human Paladin" line,
 -- live on gear changes, movable / lockable like TacoTip's badge, with a reset.
 -- 0.19.5: the same math on the Inspect window and on player hover tooltips.
+-- 0.19.6: each gear item's own item level is in ItemLevelItems.lua.
 -- The math is ns.ILVL (ItemLevelLogic.lua); the rule is written down there.
 -- Our own frame, a child of PaperDollFrame, anchored below PaperDollLevelInfo (Camelot
 -- PaperDollFrame.xml: 220x20, CENTER y-2 of the 36 px top strip). Nothing is written to a Blizzard
@@ -10,8 +11,8 @@
 -- Inspect uses its own child of InspectPaperDollFrame / InspectFrame, same post-hook rules.
 -- Hover tooltips use TooltipDataProcessor.AddTooltipPostCall only (never OnTooltipSetUnit).
 -- No edit box, no SetFocus (lesson 19).
--- /pnotes ilvl on|off, lock|unlock, reset, rule classic|tacotip, inspect on|off, tooltip on|off
--- (saved in ForeverPriceNotesDB.ilvl).
+-- /pnotes ilvl on|off, lock|unlock, reset, rule classic|tacotip, inspect on|off, tooltip on|off,
+-- itemtooltip on|off, slots on|off, bags on|off (saved in ForeverPriceNotesDB.ilvl).
 local _, ns = ...
 
 local IL = ns.ILVL
@@ -58,6 +59,14 @@ function ns.ItemLevel_InspectWanted() return settings().inspect ~= false end
 function ns.ItemLevel_TooltipWanted() return settings().tooltip ~= false end
 function ns.ItemLevel_InspectOn() return ns.ItemLevel_On() and ns.ItemLevel_InspectWanted() end
 function ns.ItemLevel_TooltipOn() return ns.ItemLevel_On() and ns.ItemLevel_TooltipWanted() end
+function ns.ItemLevel_ItemTooltipWanted() return settings().itemtooltip ~= false end
+function ns.ItemLevel_SlotsWanted() return settings().slots ~= false end
+function ns.ItemLevel_BagsWanted() return settings().bags ~= false end
+function ns.ItemLevel_ItemTooltipOn()
+  return ns.ItemLevel_On() and ns.ItemLevel_ItemTooltipWanted()
+end
+function ns.ItemLevel_SlotsOn() return ns.ItemLevel_On() and ns.ItemLevel_SlotsWanted() end
+function ns.ItemLevel_BagsOn() return ns.ItemLevel_On() and ns.ItemLevel_BagsWanted() end
 
 -- ------------------------------------------------------------------ reading the gear
 local function itemInfo(link)
@@ -305,12 +314,16 @@ function ns.ItemLevel_Set(key, value)
   elseif key == "reset" then st.dx, st.dy = 0, 0; S.drag = nil
   elseif key == "inspect" then st.inspect = value and true or false
   elseif key == "tooltip" then st.tooltip = value and true or false
+  elseif key == "itemtooltip" then st.itemtooltip = value and true or false
+  elseif key == "slots" then st.slots = value and true or false
+  elseif key == "bags" then st.bags = value and true or false
   end
   if S.frame then
     if key == "rule" then paint() else place() end
     refreshLook()
   end
   if ns.ItemLevel_InspectRefresh then ns.ItemLevel_InspectRefresh() end
+  if ns.ItemLevel_ItemsRefresh then ns.ItemLevel_ItemsRefresh() end
 end
 
 local function onShow()
@@ -358,6 +371,7 @@ function ns.ItemLevel_Refresh()
     if S.shown and ns.ItemLevel_On() then onShow() else refreshLook() end
   end
   if ns.ItemLevel_InspectRefresh then ns.ItemLevel_InspectRefresh() end
+  if ns.ItemLevel_ItemsRefresh then ns.ItemLevel_ItemsRefresh() end
 end
 
 local ev = CreateFrame("Frame")
@@ -904,6 +918,7 @@ local function onInspectReady(guid)
     return
   end
   X.readyGuid = guid
+  if ns.ItemLevel_PaintInspectSlots then ns.ItemLevel_PaintInspectSlots() end
   if IL.ForeignInspectReady(X.loadOurs, X.ourGuid, guid) then
     X.loadOurs = false
     X.ourGuid = nil

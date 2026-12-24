@@ -1,16 +1,16 @@
-# Notes (ForeverPriceNotes) 0.19.5: handoff notes
+# Notes (ForeverPriceNotes) 0.19.6: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.19.5** (Interface 16001) on branch `cursor/ilvl-inspect-tooltip-aea6`, based on `main` at `93a4e6c` (0.19.4). Previous version: 0.19.4.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2, 0.19.3, 0.19.4 and 0.19.5 are not installed or checked in game yet.
+- Version **0.19.6** (Interface 16001) on branch `cursor/ilvl-item-slots-bags-d493`, based on `main` at `0c7d133` (0.19.5). Previous version: 0.19.5.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2, 0.19.3, 0.19.4, 0.19.5 and 0.19.6 are not installed or checked in game yet.
 - Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), and #14 (0.19.4 checksums/docs) are merged into `main`.
 
 ## What the addon does
 
-Account-wide notes window for WoW Forever 1.60.1 (Interface 16001) with item and quest links, rearrangeable note tabs, AH prices, a zone map and dungeon maps, kill tracker, gold tracker with named sessions, a Quests tab, a calculator, Track mats, keep marks, Best in Slot, Gear Plan, Tier, PvP (gear, best in slot, talent grids, and ranks), Mining, Professions, item level on the character sheet, Inspect window, and player hover tooltips, share to chat, and a waypoint arrow. Saved account-wide in `ForeverPriceNotesDB`.
+Account-wide notes window for WoW Forever 1.60.1 (Interface 16001) with item and quest links, rearrangeable note tabs, AH prices, a zone map and dungeon maps, kill tracker, gold tracker with named sessions, a Quests tab, a calculator, Track mats, keep marks, Best in Slot, Gear Plan, Tier, PvP (gear, best in slot, talent grids, and ranks), Mining, Professions, item level on the character sheet, Inspect window, player hover tooltips, gear item tooltips, slot icons, and bags, share to chat, and a waypoint arrow. Saved account-wide in `ForeverPriceNotesDB`.
 
 ## File layout
 
@@ -52,6 +52,18 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.19.6
+
+Each gear item's own item level on item tooltips, character / Inspect slot icons, and bag buttons. Branch `cursor/ilvl-item-slots-bags-d493`, based on 0.19.5 (`0c7d133`). Not installed or checked in game yet.
+
+- **Item tooltips.** `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item)` on `GameTooltip` and `ItemRefTooltip`. Adds `Item Level XX` for equippable gear (armor, weapons, trinkets, rings, neck, cloak, shield, off-hand, relic, ranged) when item level is above 0. Skips shirts, tabards, bags, ammo, quivers, and other non-gear. Item level comes from `C_Item.GetDetailedItemLevelInfo`, then `C_Item.GetItemInfo` 4th return. Duplicate guard: `IL.HasItemLevelLine` is case-insensitive for `Item Level` / `ITEM_LEVEL`, so a Blizzard or TacoTip line is not repeated. Lines are added on every tooltip rebuild. A bag-slot click in progress defers the add one frame. Never writes fields onto `GameTooltip`.
+- **Character sheet and Inspect slots.** Own click-through overlay frames (`EnableMouse(false)`) with an `OUTLINE` FontString, colored by item quality. Covers the 17 counted slots (`HeadSlot` through `RangedSlot`); shirt and tabard stay blank. Inspect badges show only while `InspectFrame` is open and `INSPECT_READY` matches the current inspect unit GUID; otherwise they hide. Uncached items request a load and repaint on `GET_ITEM_INFO_RECEIVED`. Never writes keys or setters onto `CharacterHeadSlot` / `InspectHeadSlot`. Per-slot overlays live in a weak-keyed table.
+- **Bag buttons.** Same overlay pattern as `KeepMarks.lua`: parented to the bag frame, frame level below the AH Prices dot, bottom-right corner (Keep uses bottom-left, AH Prices top-right, RestedXP top-left). Bag frames are read only from `ContainerFrameContainer.ContainerFrames`, `ContainerFrameN`, `ContainerFrameCombinedBags`, and `rawget(frame, "Items")`. Never `ContainerFrameUtil_EnumerateContainerFrames`, `EnumerateValidItems`, `GetBagSize`, or `GetBagsShown`. Painting is deferred one frame, and skipped synchronously while a bag click is in progress. Refresh on bag open, `BAG_UPDATE_DELAYED`, `GET_ITEM_INFO_RECEIVED`, and toggle changes.
+- `/pnotes ilvl itemtooltip on|off`, `/pnotes ilvl slots on|off`, `/pnotes ilvl bags on|off` (each on while item level is on). Settings tab has matching switches.
+- Version 0.19.6 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/ilvl_items_0196.lua`. Checksums: `ForeverPriceNotes_v0.19.6.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/ItemLevelLogic.lua` (gear / slot filters, duplicate-line check, quality color, formatting), `ForeverPriceNotes/ItemLevelItems.lua` (tooltips, slot overlays, bag overlays), `ItemLevel.lua` (settings), `Core.lua` (slash), `SettingsLogic.lua`, TOC, docs.
 
 ## 0.19.5
 

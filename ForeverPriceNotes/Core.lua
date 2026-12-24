@@ -4259,6 +4259,9 @@ local function help()
   say("/pnotes ilvl rule classic|tacotip - a two-hand weapon counts twice (classic) or once (tacotip, the default)")
   say("/pnotes ilvl inspect on|off - item level on the Inspect window (on while item level is on)")
   say("/pnotes ilvl tooltip on|off - item level on player hover tooltips (on while item level is on)")
+  say("/pnotes ilvl itemtooltip on|off - each gear item's item level on item tooltips (on while item level is on)")
+  say("/pnotes ilvl slots on|off - item level on character sheet and Inspect slot icons (on while item level is on)")
+  say("/pnotes ilvl bags on|off - item level on bag slot icons (on while item level is on)")
   say("/pnotes share - share this note, a section, your selection or a quest chain to chat (shift-click a quest link with no chat box open shares its chain)")
   say("/pnotes mapprobe - dungeon floor maps in Forever and whether their tile textures load (Map: Zones/Dungeons list)")
   say("/pnotes mining [fmine options] - Mining tab: ore routes, minimap lines, arrow (same as /fmine)")
@@ -4463,6 +4466,21 @@ local function slash(msg)
         elseif a2 == "off" then ns.ItemLevel_Set("tooltip", false)
         elseif a2 == "" then ns.ItemLevel_Set("tooltip", not ns.ItemLevel_TooltipWanted())
         end
+      elseif a1 == "itemtooltip" then
+        if a2 == "on" then ns.ItemLevel_Set("itemtooltip", true)
+        elseif a2 == "off" then ns.ItemLevel_Set("itemtooltip", false)
+        elseif a2 == "" then ns.ItemLevel_Set("itemtooltip", not ns.ItemLevel_ItemTooltipWanted())
+        end
+      elseif a1 == "slots" then
+        if a2 == "on" then ns.ItemLevel_Set("slots", true)
+        elseif a2 == "off" then ns.ItemLevel_Set("slots", false)
+        elseif a2 == "" then ns.ItemLevel_Set("slots", not ns.ItemLevel_SlotsWanted())
+        end
+      elseif a1 == "bags" then
+        if a2 == "on" then ns.ItemLevel_Set("bags", true)
+        elseif a2 == "off" then ns.ItemLevel_Set("bags", false)
+        elseif a2 == "" then ns.ItemLevel_Set("bags", not ns.ItemLevel_BagsWanted())
+        end
       elseif a1 == "" then ns.ItemLevel_Set("show", not ns.ItemLevel_On())
       end
       if ns.ItemLevel_Refresh then ns.ItemLevel_Refresh() end
@@ -4474,9 +4492,23 @@ local function slash(msg)
         say("Inspect item level " .. (ns.ItemLevel_InspectOn() and "on" or "off")
           .. ", hover tooltip item level " .. (ns.ItemLevel_TooltipOn() and "on" or "off"))
       end
+      if ns.ItemLevel_ItemTooltipOn then
+        say("Item tooltip item level " .. (ns.ItemLevel_ItemTooltipOn() and "on" or "off")
+          .. ", slot icon item level " .. (ns.ItemLevel_SlotsOn() and "on" or "off")
+          .. ", bag icon item level " .. (ns.ItemLevel_BagsOn() and "on" or "off"))
+      end
       if a1 == "rule" and a2 ~= "classic" and a2 ~= "tacotip" then say("Use /pnotes ilvl rule classic or /pnotes ilvl rule tacotip") end
       if a1 == "inspect" and a2 ~= "" and a2 ~= "on" and a2 ~= "off" then say("Use /pnotes ilvl inspect on or /pnotes ilvl inspect off") end
       if a1 == "tooltip" and a2 ~= "" and a2 ~= "on" and a2 ~= "off" then say("Use /pnotes ilvl tooltip on or /pnotes ilvl tooltip off") end
+      if a1 == "itemtooltip" and a2 ~= "" and a2 ~= "on" and a2 ~= "off" then
+        say("Use /pnotes ilvl itemtooltip on or /pnotes ilvl itemtooltip off")
+      end
+      if a1 == "slots" and a2 ~= "" and a2 ~= "on" and a2 ~= "off" then
+        say("Use /pnotes ilvl slots on or /pnotes ilvl slots off")
+      end
+      if a1 == "bags" and a2 ~= "" and a2 ~= "on" and a2 ~= "off" then
+        say("Use /pnotes ilvl bags on or /pnotes ilvl bags off")
+      end
     end
   elseif cmd == "gear" or cmd == "gearplan" or cmd == "plan" then
     -- 0.6.0: Gear Plan tab (GearPlan.lua)

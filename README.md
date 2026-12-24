@@ -1,6 +1,11 @@
-# Notes 0.19.5 (ForeverPriceNotes)
+# Notes 0.19.6 (ForeverPriceNotes)
 
 Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), and a waypoint arrow. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+
+## 0.19.6
+
+- Each gear item's item level on item tooltips, character sheet and Inspect slot icons, and bag buttons.
+- `/pnotes ilvl itemtooltip on|off`, `/pnotes ilvl slots on|off`, and `/pnotes ilvl bags on|off`.
 
 ## 0.19.5
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.7 (24 Dec 2026): combat hover inspect no longer calls restricted APIs
+
+- Hovering a friendly player in combat no longer calls `CheckInteractDistance`, `CanInspect`, or `NotifyInspect`. Those calls were evaluated before the inspect gate's combat check, so `CheckInteractDistance` on a teammate fired `ADDON_ACTION_BLOCKED` (Warsong Gulch: 179 blocked actions in 6.5 minutes).
+- Combat is fail-closed: `InCombatLockdown()` or `UnitAffectingCombat("player")`, including an error or a secret return, skips the inspect. Cached item levels still show on hover in combat.
+- Out of combat, a live inspect, the 1.5s throttle, or an open Inspect window still skip `CheckInteractDistance`.
+- Version 0.19.7 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/ilvl_inspect_0195.lua`. Checksums: `ForeverPriceNotes_v0.19.7.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.19.6 (24 Dec 2026): item level on gear tooltips, slot icons, and bags
 
 - Item tooltips show `Item Level XX` for equippable gear. Duplicate lines from Blizzard or other addons are skipped.

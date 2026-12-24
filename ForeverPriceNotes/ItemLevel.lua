@@ -3,6 +3,8 @@
 -- live on gear changes, movable / lockable like TacoTip's badge, with a reset.
 -- 0.19.5: the same math on the Inspect window and on player hover tooltips.
 -- 0.19.6: each gear item's own item level is in ItemLevelItems.lua.
+-- 0.19.7: hover inspect never calls CheckInteractDistance, CanInspect, or
+-- NotifyInspect in combat (Warsong Gulch ADDON_ACTION_BLOCKED).
 -- The math is ns.ILVL (ItemLevelLogic.lua); the rule is written down there.
 -- Our own frame, a child of PaperDollFrame, anchored below PaperDollLevelInfo (Camelot
 -- PaperDollFrame.xml: 220x20, CENTER y-2 of the 36 px top strip). Nothing is written to a Blizzard
@@ -771,7 +773,20 @@ local function canInspectUnit(unit)
   return can == true
 end
 
+-- Fail closed: InCombatLockdown or UnitAffectingCombat("player") means combat.
+-- An error or a secret return from either check is treated as combat so
+-- CheckInteractDistance / CanInspect / NotifyInspect never run.
+local function inCombat()
+  if ns.IsInCombat and ns.IsInCombat() then return true end
+  local affecting = rawget(_G, "UnitAffectingCombat")
+  if type(affecting) ~= "function" then return false end
+  local v = call(affecting, "player")
+  if v == nil then return true end
+  return v == true
+end
+
 local function inInspectRange(unit)
+  if inCombat() then return nil end
   local checkDist = rawget(_G, "CheckInteractDistance")
   if type(checkDist) ~= "function" then return nil end
   local ok = call(checkDist, unit, 1)
@@ -780,16 +795,24 @@ local function inInspectRange(unit)
 end
 
 local function queueInspect(unit, guid)
+  if inCombat() then return false end
+  if inspectShown() then return false end
   if IL.InspectExpire(X.inspect, now()) then releaseIfOurs(false) end
+  if IL.InspectPendingLive(X.inspect, now()) then return false end
+  local lastAt = X.inspect.lastAt or 0
+  if (now() - lastAt) < IL.INSPECT_THROTTLE then return false end
+  local canInspect = canInspectUnit(unit)
+  if canInspect ~= true then return false end
+  local inRange = inInspectRange(unit)
   local gateOk = IL.InspectGate({
     now = now(),
     lastAt = X.inspect.lastAt,
     pendingGuid = X.inspect.pendingGuid,
     pendingAt = X.inspect.pendingAt,
-    inCombat = ns.IsInCombat and ns.IsInCombat() or false,
+    inCombat = inCombat(),
     inspectShown = inspectShown(),
-    canInspect = canInspectUnit(unit),
-    inRange = inInspectRange(unit),
+    canInspect = canInspect,
+    inRange = inRange,
   })
   if not gateOk then return false end
   local notifyInspect = rawget(_G, "NotifyInspect")
@@ -851,7 +874,7 @@ function ns.ItemLevel_OnUnitTooltip(tip, data)
   })
   if plan == "show" and cached then
     addTipLine(tip, { ready = true, avg = cached.avg, count = 1 })
-  elseif plan == "request" then
+  elseif plan == "request" and not inCombat() then
     queueInspect(unit, guid)
   end
 end

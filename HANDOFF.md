@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.19.6: handoff notes
+# Notes (ForeverPriceNotes) 0.19.7: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.19.6** (Interface 16001) on branch `cursor/ilvl-item-slots-bags-d493`, based on `main` at `0c7d133` (0.19.5). Previous version: 0.19.5.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2, 0.19.3, 0.19.4, 0.19.5 and 0.19.6 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), and #14 (0.19.4 checksums/docs) are merged into `main`.
+- Version **0.19.7** (Interface 16001) on branch `cursor/ilvl-combat-inspect-2890`, based on `main` at `056b887` (0.19.6). Previous version: 0.19.6.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2, 0.19.3, 0.19.4, 0.19.5, 0.19.6 and 0.19.7 are not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), and #16 (0.19.6) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,16 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.19.7
+
+Combat hover inspect no longer calls restricted APIs. Branch `cursor/ilvl-combat-inspect-2890`, based on 0.19.6 (`056b887`). Not installed or checked in game yet.
+
+- **Cause.** `queueInspect` built the `IL.InspectGate` options table inline, so Lua evaluated `CanInspect` and `CheckInteractDistance(unit, 1)` before the gate checked `opts.inCombat`. On Forever 1.60.1, `CheckInteractDistance` on a friendly unit is `#nocombat` and fires `ADDON_ACTION_BLOCKED (UNKNOWN())` even inside `pcall`. The inspect was then rejected, teammates were never cached, and every friendly hover in combat called `CheckInteractDistance` again (Warsong Gulch: 179 blocked actions in 6.5 minutes).
+- **Fix.** Local `inCombat()` is fail-closed: `ns.IsInCombat()` (`InCombatLockdown`) or `UnitAffectingCombat("player") == true`; an error or secret return counts as combat. `inInspectRange` returns `nil` immediately in combat so `CheckInteractDistance` cannot run. `queueInspect` returns before `CanInspect` or `CheckInteractDistance` when in combat, Inspect is shown, an inspect is pending (`IL.InspectPendingLive`), or the 1.5s throttle (`IL.INSPECT_THROTTLE`) has not elapsed. `ns.ItemLevel_OnUnitTooltip` still shows a cached `Item Level` line in combat and queues an inspect only when `plan == "request"` and not in combat.
+- Version 0.19.7 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/ilvl_inspect_0195.lua`. Checksums: `ForeverPriceNotes_v0.19.7.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/ItemLevel.lua`, TOC, `Logic.lua`, docs, `tests/ilvl_inspect_0195.lua`.
 
 ## 0.19.6
 

@@ -1,4 +1,9 @@
-# Notes 0.19.6
+# Notes 0.19.7
+
+## 0.19.7 (24 Dec 2026): combat hover inspect no longer calls restricted APIs
+
+- Hovering a friendly player in combat no longer calls `CheckInteractDistance`, `CanInspect`, or `NotifyInspect`. Cached item levels still show on the tooltip.
+- Version 0.19.7 in the TOC and Logic.lua (ns.VERSION). Targeted tests: `tests/ilvl_inspect_0195.lua`. Checksums: ForeverPriceNotes_v0.19.7.FILES.SHA256SUMS. Not installed or checked in game yet.
 
 ## 0.19.6 (24 Dec 2026): item level on gear tooltips, slot icons, and bags
 

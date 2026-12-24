@@ -1,6 +1,8 @@
 -- Lua 5.1 targeted tests for Notes 0.19.5: shared item-level gear compute,
 -- session cache TTL/eviction, background inspect throttle/timeout/gating,
 -- tooltip duplicate-line guard, and secret-value safety.
+-- 0.19.7: combat hover inspect must not call CheckInteractDistance, CanInspect,
+-- or NotifyInspect.
 -- Not loaded by any TOC. Run: lua5.1 tests/ilvl_inspect_0195.lua
 
 local root = arg and arg[0] and arg[0]:match("^(.*)/tests/") or "."
@@ -349,6 +351,128 @@ check("repeat watch does not stack timers", #timers == 1)
 clock = 15
 timers[1].fn()
 check("original timer clears wait at 5s", X.waitingItems == false and X.loadUntil == 0)
+
+-- 0.19.7: combat hover must not call restricted inspect APIs.
+local calls = { dist = 0, can = 0, notify = 0 }
+local tipLines = {}
+local combatLockdown = false
+local playerInCombat = false
+local inspectOpen = false
+local hoverGuid = "Player-FRIEND"
+
+_G.InCombatLockdown = function() return combatLockdown end
+_G.UnitAffectingCombat = function(unit) return unit == "player" and playerInCombat end
+_G.UnitGUID = function(unit)
+  if unit == "party1" then return hoverGuid end
+  if unit == "player" then return "Player-SELF" end
+  return nil
+end
+_G.UnitIsPlayer = function(unit) return unit == "party1" or unit == "player" end
+_G.UnitIsUnit = function(a, b) return a == b end
+_G.CanInspect = function()
+  calls.can = calls.can + 1
+  return true
+end
+_G.CheckInteractDistance = function()
+  calls.dist = calls.dist + 1
+  return true
+end
+_G.NotifyInspect = function()
+  calls.notify = calls.notify + 1
+end
+_G.InspectFrame = {
+  IsShown = function() return inspectOpen end,
+}
+
+local tip = {
+  lines = tipLines,
+  GetUnit = function() return "Friendly", "party1" end,
+  NumLines = function() return #tipLines end,
+  GetName = function() return "GameTooltip" end,
+  AddLine = function(_, text) tipLines[#tipLines + 1] = text end,
+}
+_G.GameTooltip = tip
+
+local function resetHover()
+  calls.dist, calls.can, calls.notify = 0, 0, 0
+  for i = #tipLines, 1, -1 do tipLines[i] = nil end
+  inspectOpen = false
+  combatLockdown = false
+  playerInCombat = false
+  IL.InspectClear(X.inspect)
+  X.inspect.lastAt = 0
+  X.cache = IL.CacheReset(X.cache)
+  X.loadOurs = false
+  X.ourGuid = nil
+  X.readyGuid = nil
+end
+
+local function hover()
+  ns.ItemLevel_OnUnitTooltip(tip, { guid = hoverGuid })
+end
+
+local function noRestricted(prefix)
+  check(prefix .. " CheckInteractDistance 0", calls.dist == 0, calls.dist)
+  check(prefix .. " CanInspect 0", calls.can == 0, calls.can)
+  check(prefix .. " NotifyInspect 0", calls.notify == 0, calls.notify)
+end
+
+check("OnUnitTooltip exported", type(ns.ItemLevel_OnUnitTooltip) == "function")
+
+resetHover()
+combatLockdown = true
+hover()
+noRestricted("lockdown uncached hover")
+
+resetHover()
+playerInCombat = true
+hover()
+noRestricted("UnitAffectingCombat uncached hover")
+
+resetHover()
+combatLockdown = true
+IL.CacheSet(X.cache, hoverGuid, 62.4, clock)
+hover()
+noRestricted("lockdown cached hover")
+check("lockdown cached hover shows Item Level",
+  tipLines[1] ~= nil and tostring(tipLines[1]):find("Item Level", 1, true) ~= nil,
+  tipLines[1])
+
+resetHover()
+playerInCombat = true
+IL.CacheSet(X.cache, hoverGuid, 61.5, clock)
+hover()
+noRestricted("UnitAffectingCombat cached hover")
+check("UnitAffectingCombat cached hover shows Item Level",
+  tipLines[1] ~= nil and tostring(tipLines[1]):find("Item Level", 1, true) ~= nil,
+  tipLines[1])
+
+resetHover()
+X.inspect.lastAt = clock
+hover()
+check("out of combat cooldown CheckInteractDistance 0", calls.dist == 0, calls.dist)
+check("out of combat cooldown CanInspect 0", calls.can == 0, calls.can)
+check("out of combat cooldown NotifyInspect 0", calls.notify == 0, calls.notify)
+
+resetHover()
+IL.InspectStart(X.inspect, "Player-OTHER", "party2", clock)
+hover()
+check("out of combat pending CheckInteractDistance 0", calls.dist == 0, calls.dist)
+check("out of combat pending CanInspect 0", calls.can == 0, calls.can)
+check("out of combat pending NotifyInspect 0", calls.notify == 0, calls.notify)
+
+resetHover()
+inspectOpen = true
+hover()
+check("out of combat inspectShown CheckInteractDistance 0", calls.dist == 0, calls.dist)
+check("out of combat inspectShown CanInspect 0", calls.can == 0, calls.can)
+check("out of combat inspectShown NotifyInspect 0", calls.notify == 0, calls.notify)
+
+resetHover()
+hover()
+check("out of combat uncached hover calls CheckInteractDistance", calls.dist >= 1, calls.dist)
+check("out of combat uncached hover calls CanInspect", calls.can >= 1, calls.can)
+check("out of combat uncached hover calls NotifyInspect", calls.notify >= 1, calls.notify)
 
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

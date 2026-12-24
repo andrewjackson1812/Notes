@@ -149,5 +149,39 @@ check("slot corner bottom", IL.SLOT_CORNER == "BOTTOM")
 check("average still 1 decimal", IL.Format(62.44) == "62.4")
 check("has line still finds average", IL.HasItemLevelLine({ "Item Level 62.4" }) == true)
 
+-- (a) same-item verification for deferred / async tooltip updates
+check("same item by id", IL.SameTooltipItem(19019, nil, 19019, nil) == true)
+check("same item by link", IL.SameTooltipItem(nil, "item:19019:0", nil, "item:19019:0") == true)
+check("same item id from links",
+  IL.SameTooltipItem(nil, "|Hitem:19019::::::::|h[x]|h", nil, "item:19019") == true)
+check("same item queued id matches current link id",
+  IL.SameTooltipItem(19019, nil, 19019, "item:19019") == true)
+check("different item skipped", IL.SameTooltipItem(19019, "item:19019", 17182, "item:17182") == false)
+check("missing current item skipped", IL.SameTooltipItem(19019, "item:19019", nil, nil) == false)
+check("missing queued item skipped", IL.SameTooltipItem(nil, nil, 19019, "item:19019") == false)
+
+-- (b) combat-lockdown guard for tip:Show()
+check("resize tooltip out of combat", IL.CanResizeTooltip(false) == true)
+check("resize tooltip combat blocked", IL.CanResizeTooltip(true) == false)
+check("resize tooltip nil combat treated as safe", IL.CanResizeTooltip(nil) == true)
+
+-- (c) uncached-item tooltip repaint on GET_ITEM_INFO_RECEIVED
+check("uncached tip ready",
+  IL.UncachedTipReady(19019, 19019, true, true, 19019) == true)
+check("uncached tip success nil still paints",
+  IL.UncachedTipReady(19019, 19019, nil, true, 19019) == true)
+check("uncached tip load failed",
+  IL.UncachedTipReady(19019, 19019, false, true, 19019) == false)
+check("uncached tip other item loaded",
+  IL.UncachedTipReady(19019, 17182, true, true, 19019) == false)
+check("uncached tip hidden",
+  IL.UncachedTipReady(19019, 19019, true, false, 19019) == false)
+check("uncached tip moved to another item",
+  IL.UncachedTipReady(19019, 19019, true, true, 17182) == false)
+check("uncached tip no current item",
+  IL.UncachedTipReady(19019, 19019, true, true, nil) == false)
+check("uncached tip missing pending",
+  IL.UncachedTipReady(nil, 19019, true, true, 19019) == false)
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

@@ -128,6 +128,34 @@ local function tooltipItem(tip, data)
   return id, link
 end
 
+local function inCombat()
+  if ns.IsInCombat then return ns.IsInCombat() and true or false end
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) ~= "function" then return false end
+  local ok, v = pcall(fn)
+  if not ok or isSecret(v) then return true end
+  return v == true
+end
+
+local function clearUncachedTip()
+  I.uncachedTip, I.uncachedId, I.uncachedLink = nil, nil, nil
+end
+
+local function noteUncachedTip(tip, id, link)
+  id = tonumber(id)
+  if not tip or not id then return end
+  I.uncachedTip = tip
+  I.uncachedId = id
+  I.uncachedLink = (type(link) == "string" and link ~= "") and link or nil
+  requestLoad(id)
+end
+
+local function resizeTip(tip)
+  if not tip or not tip.Show then return end
+  if not IL.CanResizeTooltip(inCombat()) then return end
+  pcall(tip.Show, tip)
+end
+
 local function addItemTipLine(tip, id, link)
   if not tip or not ns.ItemLevel_ItemTooltipOn or not ns.ItemLevel_ItemTooltipOn() then
     return false
@@ -135,7 +163,11 @@ local function addItemTipLine(tip, id, link)
   if tip.IsForbidden and call(tip.IsForbidden, tip) then return false end
   if IL.HasItemLevelLine(tooltipTexts(tip)) then return false end
   local facts = readItem(link or id)
-  if not facts or not facts.cached then return false end
+  if not facts or not facts.cached then
+    noteUncachedTip(tip, id or (facts and facts.id), link)
+    return false
+  end
+  if I.uncachedTip == tip then clearUncachedTip() end
   if not IL.ShowItemLevel(facts.loc, facts.classID, facts.level) then return false end
   local txt = IL.ItemLevelLine(facts.level)
   if not txt then return false end
@@ -521,13 +553,38 @@ local function flushDefer()
   pendingTip, pendingTipData, pendingTipId, pendingTipLink = nil, nil, nil, nil
   if tip and (id or link) then
     local shown = tip.IsShown and call(tip.IsShown, tip)
-    if shown == true and addItemTipLine(tip, id, link) then
+    local curId, curLink = tooltipItem(tip, nil)
+    if shown == true and IL.SameTooltipItem(id, link, curId, curLink)
+        and addItemTipLine(tip, id, link) then
       tipDone[tip] = { data = data, n = tonumber((call(tip.NumLines, tip))) or 0 }
       -- Resize only a tooltip that is already shown (deferred path).
-      if tip.Show then pcall(tip.Show, tip) end
+      resizeTip(tip)
     end
   end
   flushBags()
+end
+
+local function paintUncachedTip(loadedId, success)
+  local tip = I.uncachedTip
+  local pendingId = I.uncachedId
+  if not tip or not pendingId then return end
+  local shown = tip.IsShown and call(tip.IsShown, tip) == true
+  local curId, curLink = tooltipItem(tip, nil)
+  if not shown or not IL.SameTooltipItem(pendingId, I.uncachedLink, curId, curLink) then
+    clearUncachedTip()
+    return
+  end
+  if not IL.UncachedTipReady(pendingId, loadedId, success, shown, curId) then
+    return
+  end
+  if addItemTipLine(tip, pendingId, I.uncachedLink) then
+    tipDone[tip] = { data = nil, n = tonumber((call(tip.NumLines, tip))) or 0 }
+    resizeTip(tip)
+    clearUncachedTip()
+    return
+  end
+  local facts = readItem(I.uncachedLink or pendingId)
+  if facts and facts.cached then clearUncachedTip() end
 end
 
 -- ------------------------------------------------------------------ install / refresh
@@ -616,6 +673,7 @@ local createFrame = rawget(_G, "CreateFrame")
 local ev = type(createFrame) == "function" and createFrame("Frame") or nil
 if ev then
   I.ev = ev
+  ev:Hide()
   ev:RegisterEvent("PLAYER_LOGIN")
   ev:RegisterEvent("ADDON_LOADED")
   ev:RegisterEvent("PLAYER_EQUIPMENT_CHANGED")
@@ -623,7 +681,7 @@ if ev then
   ev:RegisterEvent("INSPECT_READY")
   ev:RegisterEvent("BAG_UPDATE_DELAYED")
   ev:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-  ev:SetScript("OnEvent", function(self, event, arg1)
+  ev:SetScript("OnEvent", function(self, event, arg1, arg2)
     if event == "PLAYER_LOGIN" then
       if ns.ItemLevel_ItemsInstall() then self:UnregisterEvent("PLAYER_LOGIN") end
       inspectAddonLoaded()
@@ -649,6 +707,7 @@ if ev then
       paintInspectSlots()
       dirtyBags = true
       scheduleDefer()
+      paintUncachedTip(arg1, arg2)
     end
   end)
 end

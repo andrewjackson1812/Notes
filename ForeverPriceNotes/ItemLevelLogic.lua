@@ -599,5 +599,38 @@ function IL.PickItemLevel(detailed, infoLevel)
   return nil
 end
 
+-- Deferred / async tooltip updates: the tip must still show the queued item.
+function IL.SameTooltipItem(queuedId, queuedLink, currentId, currentLink)
+  queuedId = tonumber(queuedId)
+  currentId = tonumber(currentId)
+  if queuedId and currentId then return queuedId == currentId end
+  if type(queuedLink) == "string" and queuedLink ~= ""
+      and type(currentLink) == "string" and currentLink ~= "" then
+    if queuedLink == currentLink then return true end
+    local qid = tonumber(queuedLink:match("item:(%d+)"))
+    local cid = tonumber(currentLink:match("item:(%d+)"))
+    if qid and cid then return qid == cid end
+  end
+  return false
+end
+
+-- tip:Show() after an async add is allowed only out of combat.
+function IL.CanResizeTooltip(inCombat)
+  return inCombat ~= true
+end
+
+-- Uncached hover: paint when the loaded id matches and the tip still shows it.
+-- success false means the client failed to load the item.
+function IL.UncachedTipReady(pendingId, loadedId, success, tipShown, currentId)
+  if success == false then return false end
+  pendingId = tonumber(pendingId)
+  loadedId = tonumber(loadedId)
+  currentId = tonumber(currentId)
+  if not pendingId or not loadedId or pendingId ~= loadedId then return false end
+  if tipShown ~= true then return false end
+  if not currentId or currentId ~= pendingId then return false end
+  return true
+end
+
 return IL
 

@@ -315,5 +315,40 @@ check("forward declare before watchItemLoads", declAt ~= nil and watchAt ~= nil 
 check("timeout callback calls stopItemLoads", src:find("stopItemLoads()", 1, true) ~= nil)
 check("timeout callback calls paintInspect", src:find("paintInspect()", 1, true) ~= nil)
 
+-- Repeated watchItemLoads for the same GUID must not push the 5s deadline.
+local clock = 10
+local timers = {}
+_G.GetTime = function() return clock end
+_G.CreateFrame = function()
+  local f = {}
+  function f:RegisterEvent() end
+  function f:UnregisterEvent() end
+  function f:RegisterUnitEvent() end
+  function f:SetScript() end
+  function f:Hide() end
+  function f:Show() end
+  return f
+end
+_G.C_Timer = {
+  After = function(delay, fn)
+    timers[#timers + 1] = { at = clock + delay, fn = fn }
+  end,
+}
+loadAddon("ForeverPriceNotes/Logic.lua", ns)
+loadAddon("ForeverPriceNotes/ItemLevel.lua", ns)
+check("watchItemLoads exported", type(ns.ItemLevel_WatchItemLoads) == "function")
+ns.ItemLevel_WatchItemLoads("Player-OLD", "mouseover")
+local X = ns.ItemLevel_InspectState
+local firstUntil = X and X.loadUntil
+check("first watch sets 5s deadline", firstUntil == 15 and X.waitingItems == true)
+check("first watch schedules one timer", #timers == 1 and timers[1].at == 15)
+clock = 12
+ns.ItemLevel_WatchItemLoads("Player-OLD", "target")
+check("repeat watch keeps original deadline", X.loadUntil == firstUntil)
+check("repeat watch does not stack timers", #timers == 1)
+clock = 15
+timers[1].fn()
+check("original timer clears wait at 5s", X.waitingItems == false and X.loadUntil == 0)
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

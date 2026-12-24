@@ -494,9 +494,9 @@ local function watchItemLoads(guid, unit)
   X.waitingItems = true
   X.loadGuid = guid
   X.loadUnit = unit
-  X.loadUntil = now() + IL.INSPECT_TIMEOUT
   if X.ev then X.ev:RegisterEvent("GET_ITEM_INFO_RECEIVED") end
   if already then return end
+  X.loadUntil = now() + IL.INSPECT_TIMEOUT
   X.loadGen = (X.loadGen or 0) + 1
   local gen = X.loadGen
   after(IL.INSPECT_TIMEOUT, function()
@@ -508,6 +508,7 @@ local function watchItemLoads(guid, unit)
     end
   end)
 end
+ns.ItemLevel_WatchItemLoads = watchItemLoads
 
 function stopItemLoads()
   X.waitingItems = false

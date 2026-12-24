@@ -173,7 +173,13 @@ function IL.HasItemLevelLine(texts, label)
   end
   addNeedle(label)
   addNeedle(IL.LABEL)
-  addNeedle("ITEM_LEVEL")
+  local loc
+  if type(_G) == "table" then loc = rawget(_G, "ITEM_LEVEL") end
+  if type(loc) == "string" and loc ~= "" then
+    addNeedle(loc)
+  else
+    addNeedle("ITEM_LEVEL")
+  end
   for i = 1, #texts do
     local t = IL.PlainLine(texts[i])
     if type(t) == "string" then
@@ -630,6 +636,35 @@ function IL.UncachedTipReady(pendingId, loadedId, success, tipShown, currentId)
   if tipShown ~= true then return false end
   if not currentId or currentId ~= pendingId then return false end
   return true
+end
+
+-- GET_ITEM_INFO_RECEIVED is useful only for a requested id or the pending tip.
+function IL.ItemInfoWanted(wanted, pendingId, loadedId)
+  loadedId = tonumber(loadedId)
+  if not loadedId then return false end
+  if IL.WantedItem(wanted, loadedId) then return true end
+  return tonumber(pendingId) == loadedId
+end
+
+function IL.CanRequestItem(failed, id)
+  id = tonumber(id)
+  if not id then return false end
+  if type(failed) == "table" and failed[id] then return false end
+  return true
+end
+
+-- Async tooltip lines need a resize; skip the add entirely in combat.
+function IL.AsyncTipAddOK(inCombat)
+  return IL.CanResizeTooltip(inCombat)
+end
+
+-- Bag overlays stay only on a shown slot that is still in the active list.
+function IL.BagSlotLive(slotShown, inActiveList)
+  return slotShown == true and inActiveList == true
+end
+
+function IL.ShouldDropAddonLoaded(installed, tipsInstalled, inspectHooked)
+  return installed == true and tipsInstalled == true and inspectHooked == true
 end
 
 return IL

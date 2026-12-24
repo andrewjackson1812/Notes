@@ -918,6 +918,7 @@ local function onInspectReady(guid)
     return
   end
   X.readyGuid = guid
+  if ns.ItemLevel_PaintInspectSlots then ns.ItemLevel_PaintInspectSlots() end
   if IL.ForeignInspectReady(X.loadOurs, X.ourGuid, guid) then
     X.loadOurs = false
     X.ourGuid = nil

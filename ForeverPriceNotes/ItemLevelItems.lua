@@ -18,7 +18,7 @@ local IL = ns.ILVL
 local I = {
   installed = false, tipsInstalled = false, bagClick = false,
   paperShown = false, inspectShown = false,
-  wanted = {},
+  wanted = {}, failed = {},
 }
 ns.ItemLevel_ItemsState = I
 
@@ -60,7 +60,7 @@ end
 
 local function requestLoad(id)
   id = tonumber(id)
-  if not id then return end
+  if not IL.CanRequestItem(I.failed, id) then return end
   I.wanted[id] = true
   local ci = rawget(_G, "C_Item")
   local req = type(ci) == "table" and ci.RequestLoadItemDataByID or nil
@@ -370,6 +370,7 @@ local function paintInspectSlots()
   end
   paintUnitSlots("Inspect", unit, rawget(_G, "InspectPaperDollFrame") or inspectFrame())
 end
+ns.ItemLevel_PaintInspectSlots = paintInspectSlots
 
 -- ------------------------------------------------------------------ bags
 
@@ -445,8 +446,17 @@ local function collectFrames()
   return list
 end
 
+local function slotIsShown(slot)
+  if type(slot) ~= "table" or type(slot.IsShown) ~= "function" then return false end
+  return call(slot.IsShown, slot) == true
+end
+
 local function paintBagButton(slot)
   local parent = slot.GetParent and slot:GetParent() or nil
+  if not slotIsShown(slot) then
+    paintOverlay(bagOverlays, slot, parent, IL.BAG_CORNER, -1, 1, nil)
+    return
+  end
   if not (ns.ItemLevel_BagsOn and ns.ItemLevel_BagsOn()) then
     paintOverlay(bagOverlays, slot, parent, IL.BAG_CORNER, -1, 1, nil)
     return
@@ -492,11 +502,6 @@ local function updateBagFrame(frame)
 end
 
 local function scheduleBags(frame)
-  if I.bagClick then
-    if frame then dirtyFrames[frame] = true else dirtyBags = true end
-    scheduleDefer()
-    return
-  end
   if frame then dirtyFrames[frame] = true else dirtyBags = true end
   scheduleDefer()
 end
@@ -545,6 +550,21 @@ local function flushBags()
     dirtyFrames[fr] = nil
   end
   for i = 1, #pending do updateBagFrame(pending[i]) end
+  local live = {}
+  for i = 1, #frames do
+    local fr = frames[i]
+    local shown = true
+    if fr.IsShown then shown = call(fr.IsShown, fr) == true end
+    if shown then
+      local list = slotsOf(fr)
+      for s = 1, #list do live[list[s]] = true end
+    end
+  end
+  for slot, ov in pairs(bagOverlays) do
+    if not IL.BagSlotLive(slotIsShown(slot), live[slot] == true) then
+      if ov and ov.holder and ov.holder.Hide then ov.holder:Hide() end
+    end
+  end
 end
 
 local function flushDefer()
@@ -555,6 +575,7 @@ local function flushDefer()
     local shown = tip.IsShown and call(tip.IsShown, tip)
     local curId, curLink = tooltipItem(tip, nil)
     if shown == true and IL.SameTooltipItem(id, link, curId, curLink)
+        and IL.AsyncTipAddOK(inCombat())
         and addItemTipLine(tip, id, link) then
       tipDone[tip] = { data = data, n = tonumber((call(tip.NumLines, tip))) or 0 }
       -- Resize only a tooltip that is already shown (deferred path).
@@ -574,7 +595,16 @@ local function paintUncachedTip(loadedId, success)
     clearUncachedTip()
     return
   end
+  if success == false then
+    I.failed[pendingId] = true
+    clearUncachedTip()
+    return
+  end
   if not IL.UncachedTipReady(pendingId, loadedId, success, shown, curId) then
+    return
+  end
+  if not IL.AsyncTipAddOK(inCombat()) then
+    -- Keep the pending record so the next hover or rebuild can add the line.
     return
   end
   if addItemTipLine(tip, pendingId, I.uncachedLink) then
@@ -683,14 +713,16 @@ if ev then
   ev:RegisterEvent("GET_ITEM_INFO_RECEIVED")
   ev:SetScript("OnEvent", function(self, event, arg1, arg2)
     if event == "PLAYER_LOGIN" then
-      if ns.ItemLevel_ItemsInstall() then self:UnregisterEvent("PLAYER_LOGIN") end
+      ns.ItemLevel_ItemsInstall()
       inspectAddonLoaded()
       self:UnregisterEvent("PLAYER_LOGIN")
     elseif event == "ADDON_LOADED" then
       if arg1 == "Blizzard_InspectUI" or not I.inspectHooked then inspectAddonLoaded() end
       if not I.installed then ns.ItemLevel_ItemsInstall() end
       if not I.tipsInstalled then installTooltips() end
-      if I.installed and I.tipsInstalled then self:UnregisterEvent("ADDON_LOADED") end
+      if IL.ShouldDropAddonLoaded(I.installed, I.tipsInstalled, I.inspectHooked) then
+        self:UnregisterEvent("ADDON_LOADED")
+      end
     elseif event == "PLAYER_EQUIPMENT_CHANGED" then
       paintPaperdoll()
     elseif event == "UNIT_INVENTORY_CHANGED" then
@@ -703,6 +735,14 @@ if ev then
       scheduleDefer()
     elseif event == "GET_ITEM_INFO_RECEIVED" then
       -- Paint only. Never start or clear an inspect from this event.
+      local id = tonumber(arg1)
+      if not IL.ItemInfoWanted(I.wanted, I.uncachedId, id) then return end
+      if id then I.wanted[id] = nil end
+      if arg2 == false then
+        if id then I.failed[id] = true end
+        if id and I.uncachedId == id then clearUncachedTip() end
+        return
+      end
       paintPaperdoll()
       paintInspectSlots()
       dirtyBags = true

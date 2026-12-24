@@ -183,5 +183,169 @@ check("uncached tip no current item",
 check("uncached tip missing pending",
   IL.UncachedTipReady(nil, 19019, true, true, 19019) == false)
 
+-- S1: wanted / failed item-load filter
+check("item info wanted requested", IL.ItemInfoWanted({ [19019] = true }, nil, 19019) == true)
+check("item info wanted pending tip", IL.ItemInfoWanted({}, 19019, 19019) == true)
+check("item info unwanted ignored", IL.ItemInfoWanted({}, nil, 17182) == false)
+check("item info nil id ignored", IL.ItemInfoWanted({ [19019] = true }, 19019, nil) == false)
+check("can request fresh id", IL.CanRequestItem({}, 19019) == true)
+check("failed id not requested again", IL.CanRequestItem({ [19019] = true }, 19019) == false)
+
+-- S2: combat skips async tooltip add
+check("async tip add out of combat", IL.AsyncTipAddOK(false) == true)
+check("async tip add blocked in combat", IL.AsyncTipAddOK(true) == false)
+
+-- S3: hidden / released bag slot hides overlay
+check("bag slot live", IL.BagSlotLive(true, true) == true)
+check("bag slot hidden", IL.BagSlotLive(false, true) == false)
+check("bag slot released", IL.BagSlotLive(true, false) == false)
+check("bag slot hidden and released", IL.BagSlotLive(false, false) == false)
+
+-- B1 helper: keep ADDON_LOADED until Inspect UI is hooked
+check("keep addon loaded before inspect hook",
+  IL.ShouldDropAddonLoaded(true, true, false) == false)
+check("drop addon loaded after inspect hook",
+  IL.ShouldDropAddonLoaded(true, true, true) == true)
+
+-- B1 UI: load ItemLevelItems.lua against a tiny frame stub
+local frames = {}
+local function newFrame(name)
+  local f = {
+    name = name, shown = true, scripts = {}, hooks = {}, events = {},
+  }
+  function f:Hide() self.shown = false end
+  function f:Show() self.shown = true end
+  function f:IsShown() return self.shown end
+  function f:IsVisible() return self.shown end
+  function f:HookScript(ev, fn)
+    self.hooks[ev] = self.hooks[ev] or {}
+    self.hooks[ev][#self.hooks[ev] + 1] = fn
+  end
+  function f:RegisterEvent(e) self.events[e] = true end
+  function f:UnregisterEvent(e) self.events[e] = nil end
+  function f:SetScript(k, fn) self.scripts[k] = fn end
+  function f.EnableMouse() end
+  function f.SetSize() end
+  function f.SetFrameLevel() end
+  function f.GetFrameLevel() return 1 end
+  function f.ClearAllPoints() end
+  function f.SetPoint() end
+  function f:SetParent(p) self.parent = p end
+  function f:GetParent() return self.parent end
+  function f:GetName() return self.name end
+  function f.NumLines() return 0 end
+  function f.CreateFontString()
+    local fs = { text = "" }
+    function fs.SetFont() end
+    function fs.SetPoint() end
+    function fs.SetJustifyH() end
+    function fs.SetText(t) fs.text = t end
+    function fs.GetText() return fs.text end
+    function fs.SetTextColor() end
+    return fs
+  end
+  frames[#frames + 1] = f
+  return f
+end
+
+_G.CreateFrame = function(_, name, parent)
+  local f = newFrame(name)
+  f.parent = parent
+  return f
+end
+_G.PaperDollFrame = newFrame("PaperDollFrame")
+_G.PaperDollFrame.shown = false
+_G.TooltipDataProcessor = { AddTooltipPostCall = function() end }
+_G.Enum = { TooltipDataType = { Item = 2 } }
+_G.C_AddOns = { IsAddOnLoaded = function(name) return name == "Blizzard_InspectUI" and _G.__inspectLoaded end }
+_G.UnitGUID = function(unit)
+  if unit == "target" then return _G.__inspectGuid end
+  if unit == "player" then return "Player-SELF" end
+  return nil
+end
+_G.GetInventoryItemLink = function() return "item:19019" end
+_G.GetInventoryItemQuality = function() return 4 end
+_G.C_Item = {
+  GetItemInfo = function()
+    return "Chest", "item:19019", 4, 62, 60, "Armor", "Cloth", 1, "INVTYPE_CHEST", 1, 0, 4
+  end,
+  GetDetailedItemLevelInfo = function() return 62 end,
+  GetItemInfoInstant = function()
+    return 19019, "Armor", "Cloth", "INVTYPE_CHEST", 1, 4, 1
+  end,
+  RequestLoadItemDataByID = function() end,
+}
+
+ns.ItemLevel_ItemTooltipOn = function() return true end
+ns.ItemLevel_SlotsOn = function() return true end
+ns.ItemLevel_BagsOn = function() return true end
+ns.ItemLevel_InspectState = { readyGuid = nil }
+ns.IsInCombat = function() return false end
+
+loadAddon("ForeverPriceNotes/ItemLevelItems.lua", ns)
+local I = ns.ItemLevel_ItemsState
+local ev = I and I.ev
+check("items event frame created", ev ~= nil)
+check("items event frame starts hidden", ev and ev.shown == false)
+
+local function fire(event, arg1, arg2)
+  if ev and ev.scripts.OnEvent then ev.scripts.OnEvent(ev, event, arg1, arg2) end
+end
+
+-- B1 (a) load-order: Inspect UI loads after PLAYER_LOGIN
+_G.__inspectLoaded = false
+fire("ADDON_LOADED", "ForeverPriceNotes")
+fire("PLAYER_LOGIN")
+check("inspect not hooked before InspectUI", I.inspectHooked ~= true)
+check("addon loaded stays registered", ev.events.ADDON_LOADED == true)
+
+_G.InspectFrame = newFrame("InspectFrame")
+_G.InspectFrame.shown = false
+_G.InspectFrame.unit = "target"
+_G.InspectPaperDollFrame = newFrame("InspectPaperDollFrame")
+_G.InspectPaperDollFrame.shown = false
+_G.InspectHeadSlot = newFrame("InspectHeadSlot")
+_G.InspectHeadSlot.parent = _G.InspectPaperDollFrame
+_G.__inspectLoaded = true
+fire("ADDON_LOADED", "Blizzard_InspectUI")
+check("inspect hooked after InspectUI", I.inspectHooked == true)
+check("InspectPaperDollFrame OnShow hooked",
+  _G.InspectPaperDollFrame.hooks.OnShow ~= nil
+    and #_G.InspectPaperDollFrame.hooks.OnShow >= 1)
+check("addon loaded dropped after inspect hook", ev.events.ADDON_LOADED == nil)
+
+-- B1 (b) player switch: no Inspect overlay before INSPECT_READY for player B
+local function inspectOverlaysShown()
+  local n = 0
+  for i = 1, #frames do
+    local f = frames[i]
+    if f.parent == _G.InspectPaperDollFrame and f.shown and f.name == nil then
+      n = n + 1
+    end
+  end
+  return n
+end
+
+_G.__inspectGuid = "Player-A"
+ns.ItemLevel_InspectState.readyGuid = "Player-A"
+_G.InspectFrame.shown = true
+_G.InspectPaperDollFrame.shown = true
+for _, fn in ipairs(_G.InspectPaperDollFrame.hooks.OnShow or {}) do fn(_G.InspectPaperDollFrame) end
+check("inspect A painted overlay", inspectOverlaysShown() >= 1)
+
+_G.InspectFrame.shown = false
+_G.InspectPaperDollFrame.shown = false
+for _, fn in ipairs(_G.InspectPaperDollFrame.hooks.OnHide or {}) do fn(_G.InspectPaperDollFrame) end
+for _, fn in ipairs(_G.InspectFrame.hooks.OnHide or {}) do fn(_G.InspectFrame) end
+
+_G.__inspectGuid = "Player-B"
+_G.InspectFrame.unit = "target"
+ns.ItemLevel_InspectState.readyGuid = "Player-A" -- stale A, INSPECT_READY for B not yet
+_G.InspectFrame.shown = true
+_G.InspectPaperDollFrame.shown = true
+for _, fn in ipairs(_G.InspectPaperDollFrame.hooks.OnShow or {}) do fn(_G.InspectPaperDollFrame) end
+check("inspect B before ready shows no overlay", inspectOverlaysShown() == 0)
+
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end
+

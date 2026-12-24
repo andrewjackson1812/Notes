@@ -1,4 +1,11 @@
-# Notes 0.19.5
+# Notes 0.19.6
+
+## 0.19.6 (24 Dec 2026): item level on gear tooltips, slot icons, and bags
+
+- Hovering a gear item adds `Item Level XX` unless the tooltip already has an Item Level line.
+- Character sheet and Inspect slot icons, and bag buttons, show each equipped or bagged gear item's item level.
+- `/pnotes ilvl itemtooltip on|off`, `/pnotes ilvl slots on|off`, `/pnotes ilvl bags on|off` (on while item level is on).
+- Version 0.19.6 in the TOC and Logic.lua (ns.VERSION). Targeted tests: `tests/ilvl_items_0196.lua`. Checksums: ForeverPriceNotes_v0.19.6.FILES.SHA256SUMS. Not installed or checked in game yet.
 
 ## 0.19.5 (23 Dec 2026): item level on Inspect and player hover tooltips
 

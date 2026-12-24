@@ -159,12 +159,29 @@ function IL.PlainLine(text)
 end
 
 -- True when any tooltip line already shows the item-level label.
+-- Case-insensitive: Blizzard, TacoTip, and other addons may use "Item Level"
+-- or the ITEM_LEVEL token.
 function IL.HasItemLevelLine(texts, label)
   label = label or IL.LABEL
   if type(texts) ~= "table" then return false end
+  local needles = {}
+  local function addNeedle(s)
+    if type(s) ~= "string" or s == "" then return end
+    s = s:gsub("%%d", ""):gsub("%s+$", "")
+    if s == "" then return end
+    needles[#needles + 1] = string.lower(s)
+  end
+  addNeedle(label)
+  addNeedle(IL.LABEL)
+  addNeedle("ITEM_LEVEL")
   for i = 1, #texts do
     local t = IL.PlainLine(texts[i])
-    if type(t) == "string" and t:find(label, 1, true) then return true end
+    if type(t) == "string" then
+      local low = string.lower(t)
+      for n = 1, #needles do
+        if low:find(needles[n], 1, true) then return true end
+      end
+    end
   end
   return false
 end
@@ -438,4 +455,149 @@ function IL.CursorUI(getCursor, getScale, isSecret)
   return x / scale, y / scale
 end
 
+-- 0.19.6: per-item item level on gear tooltips, character / inspect slots,
+-- and bag buttons. Still pure Lua (no frames, no client calls).
+
+IL.PAPERDOLL_SLOTS = {
+  { id = 1, suffix = "HeadSlot" },
+  { id = 2, suffix = "NeckSlot" },
+  { id = 3, suffix = "ShoulderSlot" },
+  { id = 5, suffix = "ChestSlot" },
+  { id = 6, suffix = "WaistSlot" },
+  { id = 7, suffix = "LegsSlot" },
+  { id = 8, suffix = "FeetSlot" },
+  { id = 9, suffix = "WristSlot" },
+  { id = 10, suffix = "HandsSlot" },
+  { id = 11, suffix = "Finger0Slot" },
+  { id = 12, suffix = "Finger1Slot" },
+  { id = 13, suffix = "Trinket0Slot" },
+  { id = 14, suffix = "Trinket1Slot" },
+  { id = 15, suffix = "BackSlot" },
+  { id = 16, suffix = "MainHandSlot" },
+  { id = 17, suffix = "SecondaryHandSlot" },
+  { id = 18, suffix = "RangedSlot" },
+}
+
+IL.SKIP_EQUIP_LOC = {
+  INVTYPE_BODY = true,
+  INVTYPE_TABARD = true,
+  INVTYPE_BAG = true,
+  INVTYPE_AMMO = true,
+  INVTYPE_QUIVER = true,
+}
+
+IL.GEAR_EQUIP_LOC = {
+  INVTYPE_HEAD = true,
+  INVTYPE_NECK = true,
+  INVTYPE_SHOULDER = true,
+  INVTYPE_CHEST = true,
+  INVTYPE_ROBE = true,
+  INVTYPE_WAIST = true,
+  INVTYPE_LEGS = true,
+  INVTYPE_FEET = true,
+  INVTYPE_WRIST = true,
+  INVTYPE_HAND = true,
+  INVTYPE_FINGER = true,
+  INVTYPE_TRINKET = true,
+  INVTYPE_CLOAK = true,
+  INVTYPE_WEAPON = true,
+  INVTYPE_SHIELD = true,
+  INVTYPE_2HWEAPON = true,
+  INVTYPE_WEAPONMAINHAND = true,
+  INVTYPE_WEAPONOFFHAND = true,
+  INVTYPE_HOLDABLE = true,
+  INVTYPE_RANGED = true,
+  INVTYPE_THROWN = true,
+  INVTYPE_RANGEDRIGHT = true,
+  INVTYPE_RELIC = true,
+}
+
+-- Classic item classes that are never gear badges: container, projectile, quiver.
+IL.SKIP_CLASS = { [1] = true, [6] = true, [11] = true }
+
+IL.QUALITY_COLOR = {
+  [0] = { 0.62, 0.62, 0.62 },
+  [1] = { 1.00, 1.00, 1.00 },
+  [2] = { 0.12, 1.00, 0.00 },
+  [3] = { 0.00, 0.44, 0.87 },
+  [4] = { 0.64, 0.21, 0.93 },
+  [5] = { 1.00, 0.50, 0.00 },
+  [6] = { 0.90, 0.80, 0.50 },
+  [7] = { 0.00, 0.80, 1.00 },
+}
+
+-- Keep marks use bottom-left; AH Prices uses top-right; RestedXP uses top-left.
+IL.BAG_CORNER = "BOTTOMRIGHT"
+IL.SLOT_CORNER = "BOTTOM"
+
+function IL.IsPaperdollSlot(slot)
+  slot = tonumber(slot)
+  if not slot then return false end
+  if IL.EXCLUDED[slot] then return false end
+  for i = 1, #IL.PAPERDOLL_SLOTS do
+    if IL.PAPERDOLL_SLOTS[i].id == slot then return true end
+  end
+  return false
+end
+
+function IL.IsGearEquipLoc(loc)
+  if type(loc) ~= "string" or loc == "" then return false end
+  if IL.SKIP_EQUIP_LOC[loc] then return false end
+  return IL.GEAR_EQUIP_LOC[loc] == true
+end
+
+-- True when this item should show its own item level.
+-- loc / classID / level are already plain values.
+function IL.ShowItemLevel(loc, classID, level)
+  classID = tonumber(classID)
+  if classID and IL.SKIP_CLASS[classID] then return false end
+  if not IL.IsGearEquipLoc(loc) then return false end
+  level = tonumber(level)
+  return level ~= nil and level > 0
+end
+
+function IL.ItemLevelInt(level)
+  level = tonumber(level)
+  if not level or level <= 0 then return nil end
+  return math.floor(level + 0.5)
+end
+
+-- Tooltip line for one item: "Item Level 62".
+function IL.ItemLevelLine(level)
+  local n = IL.ItemLevelInt(level)
+  if not n then return nil end
+  return IL.LABEL .. " " .. tostring(n)
+end
+
+-- Overlay text for a slot or bag button: "62".
+function IL.BadgeText(level)
+  local n = IL.ItemLevelInt(level)
+  if not n then return nil end
+  return tostring(n)
+end
+
+function IL.QualityRGB(quality)
+  local c = IL.QUALITY_COLOR[tonumber(quality)]
+  if c then return c[1], c[2], c[3] end
+  return 1, 0.82, 0
+end
+
+-- Inspect slot badges need Inspect open and INSPECT_READY for this GUID.
+function IL.InspectSlotsOK(inspectShown, readyGuid, guid)
+  if inspectShown ~= true then return false end
+  if type(readyGuid) ~= "string" or readyGuid == "" then return false end
+  if type(guid) ~= "string" or guid == "" then return false end
+  return readyGuid == guid
+end
+
+-- Prefer a detailed item level when the client returned one; else GetItemInfo.
+function IL.PickItemLevel(detailed, infoLevel)
+  detailed = tonumber(detailed)
+  if detailed and detailed > 0 then return detailed end
+  infoLevel = tonumber(infoLevel)
+  if infoLevel and infoLevel > 0 then return infoLevel end
+  return nil
+end
+
 return IL
+

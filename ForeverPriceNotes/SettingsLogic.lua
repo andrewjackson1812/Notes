@@ -134,6 +134,21 @@ L.ENTRIES = {
     help = "Adds Item Level to a player tooltip when you hover them. Your own tooltip is counted from your gear. "
       .. "Other players are inspected in the background when it is safe (out of combat, Inspect window closed, "
       .. "in range) and the number is remembered for a few minutes. Needs item level on. Default: on." },
+  { id = "pn_ilvl_itemtooltip", group = "pn", label = "Item level on gear item tooltips", via = "pn", kind = "onoff",
+    cmd = "ilvl itemtooltip", slash = "/pnotes ilvl itemtooltip on|off", key = "ilvl.itemtooltip", def = true,
+    help = "Adds Item Level to the tooltip of each armor or weapon you hover (bags, bank, character sheet, "
+      .. "Inspect, auction house, loot, chat links). Skips shirts, tabards, bags, ammo, and quivers. "
+      .. "Does not add a second line when the tooltip already shows Item Level. Needs item level on. Default: on." },
+  { id = "pn_ilvl_slots", group = "pn",
+    label = "Item level on character and Inspect slot icons", via = "pn", kind = "onoff",
+    cmd = "ilvl slots", slash = "/pnotes ilvl slots on|off", key = "ilvl.slots", def = true,
+    help = "Shows each equipped item's item level on its slot icon on your character sheet and on the Inspect "
+      .. "window. Shirt and tabard stay blank. Inspect numbers wait until that player's gear has loaded. "
+      .. "Needs item level on. Default: on." },
+  { id = "pn_ilvl_bags", group = "pn", label = "Item level on bag slot icons", via = "pn", kind = "onoff",
+    cmd = "ilvl bags", slash = "/pnotes ilvl bags on|off", key = "ilvl.bags", def = true,
+    help = "Shows each armor or weapon's item level on its bag button. Skips shirts, tabards, bags, ammo, "
+      .. "and other items that are not gear. Needs item level on. Default: on." },
   { id = "pn_kills", group = "pn", label = "Kill tracker", via = "pn", kind = "onoff",
     cmd = "kills", slash = "/pnotes kills on|off", key = "kills.on", def = true,
     help = "Counts kills of the mobs you add (+ Add mob in the window, or /pnotes kills add) toward a goal. "

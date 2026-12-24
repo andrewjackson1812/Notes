@@ -125,6 +125,15 @@ L.ENTRIES = {
     help = "On: a two-hand weapon with an empty off-hand counts twice in the average (the usual Classic way). "
       .. "Off: it counts once, the same math as the TacoTip addon. Only matters while you wield a two-hand "
       .. "weapon. Default: off (counts once, like TacoTip)." },
+  { id = "pn_ilvl_inspect", group = "pn", label = "Item level on the Inspect window", via = "pn", kind = "onoff",
+    cmd = "ilvl inspect", slash = "/pnotes ilvl inspect on|off", key = "ilvl.inspect", def = true,
+    help = "Shows the other player's average item level on the Inspect window, under their level line. "
+      .. "Uses the same counting as your character sheet. Needs item level on. Default: on." },
+  { id = "pn_ilvl_tooltip", group = "pn", label = "Item level on player hover tooltips", via = "pn", kind = "onoff",
+    cmd = "ilvl tooltip", slash = "/pnotes ilvl tooltip on|off", key = "ilvl.tooltip", def = true,
+    help = "Adds Item Level to a player tooltip when you hover them. Your own tooltip is counted from your gear. "
+      .. "Other players are inspected in the background when it is safe (out of combat, Inspect window closed, "
+      .. "in range) and the number is remembered for a few minutes. Needs item level on. Default: on." },
   { id = "pn_kills", group = "pn", label = "Kill tracker", via = "pn", kind = "onoff",
     cmd = "kills", slash = "/pnotes kills on|off", key = "kills.on", def = true,
     help = "Counts kills of the mobs you add (+ Add mob in the window, or /pnotes kills add) toward a goal. "

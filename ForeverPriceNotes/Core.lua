@@ -4257,6 +4257,8 @@ local function help()
   say("/pnotes ilvl lock|unlock - lock the item level line, or unlock it to drag it somewhere else")
   say("/pnotes ilvl reset - put the item level line back under your level line")
   say("/pnotes ilvl rule classic|tacotip - a two-hand weapon counts twice (classic) or once (tacotip, the default)")
+  say("/pnotes ilvl inspect on|off - item level on the Inspect window (on while item level is on)")
+  say("/pnotes ilvl tooltip on|off - item level on player hover tooltips (on while item level is on)")
   say("/pnotes share - share this note, a section, your selection or a quest chain to chat (shift-click a quest link with no chat box open shares its chain)")
   say("/pnotes mapprobe - dungeon floor maps in Forever and whether their tile textures load (Map: Zones/Dungeons list)")
   say("/pnotes mining [fmine options] - Mining tab: ore routes, minimap lines, arrow (same as /fmine)")
@@ -4451,6 +4453,16 @@ local function slash(msg)
       elseif a1 == "unlock" then ns.ItemLevel_Set("locked", false)
       elseif a1 == "reset" then ns.ItemLevel_Set("reset")
       elseif a1 == "rule" and (a2 == "classic" or a2 == "tacotip") then ns.ItemLevel_Set("rule", a2)
+      elseif a1 == "inspect" then
+        if a2 == "on" then ns.ItemLevel_Set("inspect", true)
+        elseif a2 == "off" then ns.ItemLevel_Set("inspect", false)
+        elseif a2 == "" then ns.ItemLevel_Set("inspect", not ns.ItemLevel_InspectWanted())
+        end
+      elseif a1 == "tooltip" then
+        if a2 == "on" then ns.ItemLevel_Set("tooltip", true)
+        elseif a2 == "off" then ns.ItemLevel_Set("tooltip", false)
+        elseif a2 == "" then ns.ItemLevel_Set("tooltip", not ns.ItemLevel_TooltipWanted())
+        end
       elseif a1 == "" then ns.ItemLevel_Set("show", not ns.ItemLevel_On())
       end
       if ns.ItemLevel_Refresh then ns.ItemLevel_Refresh() end
@@ -4458,7 +4470,13 @@ local function slash(msg)
       say("Item level line " .. (ns.ItemLevel_On() and "on" or "off") .. ", "
         .. (ns.ItemLevel_Locked() and "locked" or "unlocked (drag it)") .. ", " .. rule
         .. (a1 == "reset" and ", back under your level line" or ""))
+      if ns.ItemLevel_InspectOn then
+        say("Inspect item level " .. (ns.ItemLevel_InspectOn() and "on" or "off")
+          .. ", hover tooltip item level " .. (ns.ItemLevel_TooltipOn() and "on" or "off"))
+      end
       if a1 == "rule" and a2 ~= "classic" and a2 ~= "tacotip" then say("Use /pnotes ilvl rule classic or /pnotes ilvl rule tacotip") end
+      if a1 == "inspect" and a2 ~= "" and a2 ~= "on" and a2 ~= "off" then say("Use /pnotes ilvl inspect on or /pnotes ilvl inspect off") end
+      if a1 == "tooltip" and a2 ~= "" and a2 ~= "on" and a2 ~= "off" then say("Use /pnotes ilvl tooltip on or /pnotes ilvl tooltip off") end
     end
   elseif cmd == "gear" or cmd == "gearplan" or cmd == "plan" then
     -- 0.6.0: Gear Plan tab (GearPlan.lua)

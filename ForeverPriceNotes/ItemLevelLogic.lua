@@ -107,6 +107,311 @@ function IL.Clamp(dx, dy, w, h, paneW, paneH, top)
   return math.floor(dx + 0.5), math.floor(dy + 0.5)
 end
 
+-- 0.19.5: Inspect window, hover tooltips, session cache, and background inspect
+-- queue. Still pure Lua (no frames, no client calls). The UI in ItemLevel.lua
+-- feeds already-plain values in.
+
+IL.CACHE_TTL = 180
+IL.CACHE_MAX = 200
+IL.INSPECT_THROTTLE = 1.5
+IL.INSPECT_TIMEOUT = 5
+IL.ITEM_DEBOUNCE = 0.1
+IL.SETTLE_DELAY = 0.3
+
+-- isSecret(v) is optional; a throw from it counts as secret / hidden.
+function IL.IsHidden(v, isSecret)
+  if type(isSecret) ~= "function" then return false end
+  local ok, s = pcall(isSecret, v)
+  return (not ok) or s == true
+end
+
+function IL.Plain(v, isSecret)
+  if IL.IsHidden(v, isSecret) then return nil end
+  return v
+end
+
+function IL.GUIDKey(guid, isSecret)
+  guid = IL.Plain(guid, isSecret)
+  if type(guid) ~= "string" or guid == "" then return nil end
+  return guid
+end
+
+function IL.UnitToken(unit, isSecret)
+  unit = IL.Plain(unit, isSecret)
+  if type(unit) ~= "string" or unit == "" then return nil end
+  return unit
+end
+
+-- Same math as the character sheet, for any unit's already-read gear table.
+function IL.ComputeGear(items, rule)
+  return IL.Compute(items, rule)
+end
+
+function IL.LineText(res, plain)
+  return IL.Text(res, plain)
+end
+
+-- Strip WoW color codes so a duplicate-line scan sees the visible text.
+function IL.PlainLine(text)
+  if type(text) ~= "string" then return nil end
+  text = text:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+  return text
+end
+
+-- True when any tooltip line already shows the item-level label.
+function IL.HasItemLevelLine(texts, label)
+  label = label or IL.LABEL
+  if type(texts) ~= "table" then return false end
+  for i = 1, #texts do
+    local t = IL.PlainLine(texts[i])
+    if type(t) == "string" and t:find(label, 1, true) then return true end
+  end
+  return false
+end
+
+function IL.CacheNew(max)
+  return { max = tonumber(max) or IL.CACHE_MAX, n = 0, seq = 0, by = {} }
+end
+
+-- Drop every cached average. Used when the two-hand counting rule changes.
+function IL.CacheReset(cache)
+  if type(cache) ~= "table" then return IL.CacheNew() end
+  cache.max = tonumber(cache.max) or IL.CACHE_MAX
+  cache.n = 0
+  cache.seq = 0
+  cache.by = {}
+  return cache
+end
+
+-- Pick a unit token that still belongs to guid.
+-- guidOf(unit) -> guid or nil. findByGUID(guid) -> unit or nil.
+-- A saved token such as "mouseover" is kept only while its GUID still matches.
+-- A nil or mismatched GUID falls back to findByGUID. No match returns nil.
+function IL.UnitForGUID(savedUnit, guid, guidOf, findByGUID, isSecret)
+  savedUnit = IL.UnitToken(savedUnit, isSecret)
+  if guid == nil then return savedUnit end
+  local plain = IL.GUIDKey(guid, isSecret)
+  if not plain then
+    if not IL.IsHidden(guid, isSecret) and guid == "" then return savedUnit end
+    return nil
+  end
+  guid = plain
+  local function guidMatches(unit)
+    unit = IL.UnitToken(unit, isSecret)
+    if not unit or type(guidOf) ~= "function" then return false end
+    local ok, g = pcall(guidOf, unit)
+    if not ok then return false end
+    g = IL.GUIDKey(g, isSecret)
+    return g == guid
+  end
+  if guidMatches(savedUnit) then return savedUnit end
+  if type(findByGUID) == "function" then
+    local ok, found = pcall(findByGUID, guid)
+    if ok and guidMatches(found) then return IL.UnitToken(found, isSecret) end
+  end
+  return nil
+end
+
+-- Other-player cache writes need the client's current inspect GUID, a ready
+-- read, and at least one counted slot. Never cache 0.0 or a partial average.
+function IL.CanCacheOther(readyGuid, guid, res)
+  if type(readyGuid) ~= "string" or readyGuid == "" then return false end
+  if type(guid) ~= "string" or guid == "" or readyGuid ~= guid then return false end
+  if type(res) ~= "table" or res.ready ~= true then return false end
+  return (tonumber(res.count) or 0) >= 1
+end
+
+-- Inspect window text: placeholder until inspect data for this GUID is ready.
+function IL.InspectLine(res, readyGuid, guid, plain)
+  if type(guid) ~= "string" or guid == "" or readyGuid ~= guid then
+    return IL.Text({ ready = false }, plain)
+  end
+  if type(res) ~= "table" or res.ready ~= true or (tonumber(res.count) or 0) < 1 then
+    return IL.Text({ ready = false }, plain)
+  end
+  return IL.Text(res, plain)
+end
+
+function IL.ShouldClearInspect(loadOurs, inspectShown)
+  return loadOurs == true and inspectShown ~= true
+end
+
+-- Delayed tooltip refresh: skip entirely in combat, and require the tooltip's
+-- own unit GUID to match. No mouseover fallback.
+function IL.RefreshTooltipOK(inCombat, tipGuid, guid)
+  if inCombat then return false end
+  if type(tipGuid) ~= "string" or tipGuid == "" then return false end
+  if type(guid) ~= "string" or guid == "" then return false end
+  return tipGuid == guid
+end
+
+function IL.WantedItem(wanted, itemID)
+  itemID = tonumber(itemID)
+  if not itemID or type(wanted) ~= "table" then return false end
+  return wanted[itemID] == true
+end
+
+function IL.DebounceReady(lastAt, now, delay)
+  lastAt = tonumber(lastAt) or 0
+  now = tonumber(now) or 0
+  delay = tonumber(delay) or IL.ITEM_DEBOUNCE
+  return (now - lastAt) + 1e-9 >= delay
+end
+
+-- Two consecutive ready reads with the same count, or a confirm read that settled.
+function IL.ReadSettled(prev, cur, confirmed)
+  if type(cur) ~= "table" or cur.ready ~= true then return false end
+  if (tonumber(cur.count) or 0) < 1 or (tonumber(cur.pending) or 0) ~= 0 then return false end
+  if type(prev) == "table" and prev.guid ~= nil and cur.guid ~= nil and prev.guid ~= cur.guid then
+    return false
+  end
+  if confirmed then return true end
+  if type(prev) ~= "table" or prev.ready ~= true then return false end
+  if (tonumber(prev.pending) or 0) ~= 0 then return false end
+  return (tonumber(prev.count) or 0) == (tonumber(cur.count) or 0) and (tonumber(prev.count) or 0) >= 1
+end
+
+-- Background INSPECT_READY belongs to Notes only for our pending GUID.
+function IL.OwnsBackgroundReady(pending, loadOurs, ourGuid, guid)
+  if pending == true then return true end
+  return loadOurs == true and type(ourGuid) == "string" and ourGuid ~= "" and ourGuid == guid
+end
+
+function IL.ForeignInspectReady(loadOurs, ourGuid, guid)
+  return loadOurs == true and ourGuid ~= guid
+end
+
+function IL.ShouldReleaseInspect(loadOurs, completed)
+  return loadOurs == true and completed ~= true
+end
+
+-- True when a pending item-load watch for guid has reached its timeout.
+function IL.ItemLoadTimedOut(waiting, loadGuid, guid, now, loadUntil)
+  if waiting ~= true then return false end
+  if type(guid) ~= "string" or guid == "" or loadGuid ~= guid then return false end
+  now = tonumber(now) or 0
+  loadUntil = tonumber(loadUntil) or 0
+  return now + 1e-9 >= loadUntil
+end
+
+local function cacheEvictOldest(cache)
+  local oldestKey, oldestSeq
+  for guid, e in pairs(cache.by) do
+    if type(e) == "table" then
+      local seq = tonumber(e.seq) or 0
+      if not oldestSeq or seq < oldestSeq then
+        oldestKey, oldestSeq = guid, seq
+      end
+    end
+  end
+  if oldestKey then
+    cache.by[oldestKey] = nil
+    cache.n = math.max(0, (cache.n or 1) - 1)
+  end
+end
+
+-- Store a ready average. guid must already be a plain non-empty string.
+function IL.CacheSet(cache, guid, avg, now)
+  if type(cache) ~= "table" or type(cache.by) ~= "table" then return false end
+  if type(guid) ~= "string" or guid == "" then return false end
+  avg = tonumber(avg)
+  now = tonumber(now) or 0
+  if not avg then return false end
+  local existed = cache.by[guid] ~= nil
+  cache.seq = (cache.seq or 0) + 1
+  cache.by[guid] = { avg = avg, at = now, seq = cache.seq }
+  if not existed then cache.n = (cache.n or 0) + 1 end
+  local max = tonumber(cache.max) or IL.CACHE_MAX
+  while (cache.n or 0) > max do cacheEvictOldest(cache) end
+  return true
+end
+
+-- Fresh entry or nil. Stale entries stay until overwritten or evicted.
+function IL.CacheGet(cache, guid, now, ttl)
+  if type(cache) ~= "table" or type(cache.by) ~= "table" then return nil end
+  if type(guid) ~= "string" or guid == "" then return nil end
+  local e = cache.by[guid]
+  if type(e) ~= "table" then return nil end
+  now = tonumber(now) or 0
+  ttl = tonumber(ttl) or IL.CACHE_TTL
+  local at = tonumber(e.at) or 0
+  if (now - at) > ttl then return nil end
+  return e
+end
+
+function IL.InspectNew()
+  return { lastAt = 0, pendingGuid = nil, pendingUnit = nil, pendingAt = 0 }
+end
+
+function IL.InspectPendingLive(state, now, timeout)
+  if type(state) ~= "table" or type(state.pendingGuid) ~= "string" then return false end
+  now = tonumber(now) or 0
+  timeout = tonumber(timeout) or IL.INSPECT_TIMEOUT
+  local at = tonumber(state.pendingAt) or 0
+  return (now - at) < timeout
+end
+
+function IL.InspectExpire(state, now, timeout)
+  if type(state) ~= "table" then return false end
+  if IL.InspectPendingLive(state, now, timeout) then return false end
+  if state.pendingGuid then
+    state.pendingGuid, state.pendingUnit, state.pendingAt = nil, nil, 0
+    return true
+  end
+  return false
+end
+
+-- Whether a background NotifyInspect is allowed. opts fields are already plain.
+-- inRange nil means the range API was missing: do not block on range.
+function IL.InspectGate(opts)
+  opts = opts or {}
+  if opts.inCombat then return false, "combat" end
+  if opts.inspectShown then return false, "inspect" end
+  if opts.canInspect ~= true then return false, "cannot" end
+  if opts.inRange == false then return false, "range" end
+  local now = tonumber(opts.now) or 0
+  local timeout = tonumber(opts.timeout) or IL.INSPECT_TIMEOUT
+  if type(opts.pendingGuid) == "string" and opts.pendingGuid ~= "" then
+    local pendingAt = tonumber(opts.pendingAt) or 0
+    if (now - pendingAt) < timeout then return false, "pending" end
+  end
+  local lastAt = tonumber(opts.lastAt) or 0
+  local throttle = tonumber(opts.throttle) or IL.INSPECT_THROTTLE
+  if lastAt > 0 and (now - lastAt) < throttle then return false, "throttle" end
+  return true
+end
+
+function IL.InspectStart(state, guid, unit, now)
+  if type(state) ~= "table" then return false end
+  if type(guid) ~= "string" or guid == "" then return false end
+  state.pendingGuid = guid
+  state.pendingUnit = (type(unit) == "string" and unit ~= "") and unit or nil
+  state.pendingAt = tonumber(now) or 0
+  state.lastAt = state.pendingAt
+  return true
+end
+
+function IL.InspectMatch(state, guid)
+  if type(state) ~= "table" then return false end
+  if type(guid) ~= "string" or guid == "" then return false end
+  return state.pendingGuid == guid
+end
+
+function IL.InspectClear(state)
+  if type(state) ~= "table" then return end
+  state.pendingGuid, state.pendingUnit, state.pendingAt = nil, nil, 0
+end
+
+-- Hover decision for another player: "show" (fresh cache), "wait" (already
+-- pending), "request" (queue a background inspect), or "skip".
+function IL.TooltipPlan(opts)
+  opts = opts or {}
+  if opts.cached then return "show" end
+  if opts.pending then return "wait" end
+  if opts.canRequest then return "request" end
+  return "skip"
+end
+
 -- Cursor in UIParent units, or nil when the read fails or any value is secret.
 -- getCursor() -> x, y (screen pixels). getScale() -> effective scale.
 -- isSecret(v) is optional; a throw from it counts as secret.

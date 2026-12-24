@@ -1,16 +1,16 @@
-# Notes (ForeverPriceNotes) 0.19.4: handoff notes
+# Notes (ForeverPriceNotes) 0.19.5: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.19.4** (Interface 16001) on `main` at `3071ac8` after pull requests #11, #12, and #13 merged. Previous version: 0.19.3.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2, 0.19.3 and 0.19.4 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), and #13 (Quest tab QuestieDB 1.1.16 rebuild) are merged into `main`.
+- Version **0.19.5** (Interface 16001) on branch `cursor/ilvl-inspect-tooltip-aea6`, based on `main` at `93a4e6c` (0.19.4). Previous version: 0.19.4.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2, 0.19.3, 0.19.4 and 0.19.5 are not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), and #14 (0.19.4 checksums/docs) are merged into `main`.
 
 ## What the addon does
 
-Account-wide notes window for WoW Forever 1.60.1 (Interface 16001) with item and quest links, rearrangeable note tabs, AH prices, a zone map and dungeon maps, kill tracker, gold tracker with named sessions, a Quests tab, a calculator, Track mats, keep marks, Best in Slot, Gear Plan, Tier, PvP (gear, best in slot, talent grids, and ranks), Mining, Professions, item level on the character sheet, share to chat, and a waypoint arrow. Saved account-wide in `ForeverPriceNotesDB`.
+Account-wide notes window for WoW Forever 1.60.1 (Interface 16001) with item and quest links, rearrangeable note tabs, AH prices, a zone map and dungeon maps, kill tracker, gold tracker with named sessions, a Quests tab, a calculator, Track mats, keep marks, Best in Slot, Gear Plan, Tier, PvP (gear, best in slot, talent grids, and ranks), Mining, Professions, item level on the character sheet, Inspect window, and player hover tooltips, share to chat, and a waypoint arrow. Saved account-wide in `ForeverPriceNotesDB`.
 
 ## File layout
 
@@ -52,6 +52,22 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.19.5
+
+Other-player item level on the Inspect window and player hover tooltips. Branch `cursor/ilvl-inspect-tooltip-aea6`, based on 0.19.4 (`93a4e6c`). Not installed or checked in game yet.
+
+- Same math as the character sheet: `ns.ItemLevel_ReadGear(unit)` (defaults to `"player"`) reads inventory slots 1–19, `C_Item.GetItemInfo` / `C_Item.RequestLoadItemDataByID` load uncached items, and `ns.ILVL.Compute` / `ComputeGear` count slots 1–3 and 5–18 with the `tacotip` / `classic` two-hand rule. Shirt and tabard stay excluded. Shown as `Item Level XX.X`.
+- **Inspect window.** Lazily hooks `InspectPaperDollFrame` / `InspectFrame` when `Blizzard_InspectUI` loads (or immediately if already loaded). Own child frame `ForeverPriceNotesInspectItemLevel`, post-hooks `OnShow` / `OnHide` only. Anchors under `InspectLevelText` when that frame exists, otherwise on the inspect parent. Reads only a verified `InspectFrame.unit` (nil/secret shows `Item Level ...`). `X.readyGuid` is the GUID whose inspect data the client currently holds: set on `INSPECT_READY`, cleared when inspect is cleared or a new inspect starts. The line stays `Item Level ...` until `X.readyGuid` matches and at least one slot is counted. Never writes keys onto Blizzard frames, never `SetPoint`s a Blizzard frame, no edit box.
+- **Hover tooltips.** `TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Unit)` only. Never `OnTooltipSetUnit`. Never writes custom keys onto `GameTooltip`. Duplicate lines are blocked by scanning existing tooltip fontstrings. Your own tooltip is counted from your gear. Other players use a session cache keyed by a non-secret `UnitGUID` (TTL 180s, max 200, oldest eviction). A miss queues a background `NotifyInspect` only out of combat, with Inspect closed, `CanInspect`, inspect range when `CheckInteractDistance` exists, 1.5s throttle, and a 5s pending timeout so a dropped `INSPECT_READY` cannot wedge the queue. `X.loadOurs` is true only when Notes started that background inspect. Cache writes for another player require `X.readyGuid == guid`, `res.ready`, `count >= 1`, and a settle check: two consecutive ready reads with the same count, or a `0.3s` confirm re-read. `GET_ITEM_INFO_RECEIVED` ignores item IDs we did not request and coalesces re-reads for 0.1s. If the same player's unit tooltip is still open, the line is added and `GameTooltip:Show()` resizes it. In combat, `refreshOpenTooltip` returns before adding a line. The delayed refresh uses only the tooltip's own unit GUID. `ClearInspectPlayer` runs only when `X.loadOurs` is true and `InspectFrame` is not shown.
+- Every unit / inspect / tooltip / item read goes through `pcall` and `issecretvalue`. Secret GUIDs, units, links, and tooltip fields are skipped instead of throwing.
+- `/pnotes ilvl inspect on|off` and `/pnotes ilvl tooltip on|off` (both on while item level is on). Existing `/pnotes ilvl` commands stay. Settings tab has matching switches.
+- Review fixes: `GET_ITEM_INFO_RECEIVED` re-resolves the unit by GUID before caching; pending `INSPECT_READY` falls back when the saved unit GUID is nil or mismatched; changing the two-hand rule clears the session cache; `ADDON_LOADED` unregisters once Inspect and tooltips are installed; `X.shown` follows `InspectPaperDollFrame` visibility when Inspect has multiple tabs.
+- Claude review fixes: never cache or show `0.0` before `INSPECT_READY`; `X.readyGuid` / `X.loadOurs`; combat skip before adding a delayed tooltip line; no mouseover fallback on delayed tooltip refresh; release our inspect on failure/timeout; wanted-item filter and 0.1s debounce; 0.3s settle check.
+- Claude R2: `InspectFrame` show/hide resets inspect ownership; PaperDoll tab switches keep `X.readyGuid`. Completed background inspects clear `X.loadOurs` / `X.ourGuid`. `INSPECT_READY` is ours only for the pending or `X.ourGuid` match. Settle checks require the same GUID.
+- Version 0.19.5 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/ilvl_inspect_0195.lua`. Checksums: `ForeverPriceNotes_v0.19.5.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/ItemLevelLogic.lua` (cache, TTL/eviction, inspect gate/queue, duplicate-line and secret helpers), `ForeverPriceNotes/ItemLevel.lua` (shared gear read, Inspect UI, hover tooltips), `Core.lua` (slash), `SettingsLogic.lua`, TOC, docs.
 
 ## 0.19.4
 

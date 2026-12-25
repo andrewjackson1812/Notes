@@ -40,7 +40,10 @@ L.ENTRIES = {
       .. "(boss, quest, vendor, instance or world drop with its rate). While on, only the drop and crafting data "
       .. "(about 0.9 MB) loads after login, a little at a time, only out of combat and outside instances, so a "
       .. "whisper never makes your game stutter. The quest data (1.9 MB) and the mob and NPC spawn data (3.3 MB, "
-      .. "the biggest) load only when you open the Quests window or its map, never from a whisper or a tooltip; "
+      .. "the biggest) load once, a few seconds after you enter the world, out of combat and outside instances, "
+      .. "when a quest map, minimap, or tracker layer is on. Opening the Quests tab still loads them at once. "
+      .. "Opening the world map loads them at once when the world map quest layer is on. "
+      .. "They never load from a whisper or a tooltip; "
       .. "until then a reply still names the quest but not where a mob stands. "
       .. "Turn it off to skip that loading and the replies. Needs Auto-reply on too. Default: on." },
   { id = "ah_bnauto", group = "ah", label = "Also answer Battle.net whispers", via = "ah", kind = "onoff",

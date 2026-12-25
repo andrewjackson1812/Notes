@@ -896,6 +896,7 @@ local notDone, notOnLog = {}, {}
 -- those tables are the answer and no per-quest call is made.
 local doneAll, logAll = false, false
 local gapIds = {}
+local gapDirty = true
 -- 0.4.1: bumped whenever the completed list is re-read, so cached group counts know they are old.
 local doneStamp = 0
 -- 0.9.1 (Claude's 0.9.0 review 1, Tim Dec 6 2026 08:40): quests turned in this session. The game sends QUEST_REMOVED
@@ -909,6 +910,59 @@ function ns.Quest_HasCompletedList() return doneAll end
 local function safeVal(v)
   if issecretvalue and issecretvalue(v) then return nil end
   return v
+end
+
+local function rebuildOnLog()
+  onLog = {}
+  notOnLog = {}
+  logAll = false
+  -- In-log quests. Prefer C_QuestLog; fall back to a short numeric scan.
+  if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
+    local okN, n = pcall(C_QuestLog.GetNumQuestLogEntries)
+    logAll = okN and tonumber(n) ~= nil and tonumber(n) <= 200
+    n = okN and tonumber(n) or 0
+    if n > 200 then n = 200 end
+    for i = 1, n do
+      local ok, info = pcall(C_QuestLog.GetInfo, i)
+      if not (ok and type(info) == "table") then logAll = false end
+      if ok and type(info) == "table" and not info.isHeader then
+        local id = tonumber(safeVal(info.questID or info.questId))
+        if id then onLog[id] = true end
+      end
+    end
+  end
+end
+
+local function rebuildGapList()
+  -- Gap log: completed or in-log IDs missing from the compact DB (IDs only).
+  -- Built only when the Quests tab or /pnotes diagnostics asks (0.20.0 C6).
+  gapIds = {}
+  if ns.Quest_IsLoaded() then
+    local function addGap(id)
+      if id and not data.q[id] then
+        gapIds[#gapIds + 1] = id
+      end
+    end
+    for id in pairs(completed) do addGap(id) end
+    for id in pairs(onLog) do addGap(id) end
+    table.sort(gapIds)
+    if #gapIds > ns.QUEST_GAP_MAX then
+      local trimmed = {}
+      for i = 1, ns.QUEST_GAP_MAX do trimmed[i] = gapIds[i] end
+      gapIds = trimmed
+    end
+  end
+  gapDirty = false
+end
+
+local function onLogChanged(prev)
+  for id in pairs(prev) do
+    if not onLog[id] then return true end
+  end
+  for id in pairs(onLog) do
+    if not prev[id] then return true end
+  end
+  return false
 end
 
 function ns.Quest_RefreshCompletion()
@@ -952,39 +1006,22 @@ function ns.Quest_RefreshCompletion()
   for id in pairs(turnedIn) do
     if completed[id] then turnedIn[id] = nil else completed[id] = true end
   end
-  -- In-log quests. Prefer C_QuestLog; fall back to a short numeric scan.
-  if C_QuestLog and C_QuestLog.GetNumQuestLogEntries and C_QuestLog.GetInfo then
-    local okN, n = pcall(C_QuestLog.GetNumQuestLogEntries)
-    logAll = okN and tonumber(n) ~= nil and tonumber(n) <= 200
-    n = okN and tonumber(n) or 0
-    if n > 200 then n = 200 end
-    for i = 1, n do
-      local ok, info = pcall(C_QuestLog.GetInfo, i)
-      if not (ok and type(info) == "table") then logAll = false end
-      if ok and type(info) == "table" and not info.isHeader then
-        local id = tonumber(safeVal(info.questID or info.questId))
-        if id then onLog[id] = true end
-      end
-    end
-  end
-  -- Gap log: completed or in-log IDs missing from the compact DB (IDs only).
-  gapIds = {}
-  if ns.Quest_IsLoaded() then
-    local function addGap(id)
-      if id and not data.q[id] then
-        gapIds[#gapIds + 1] = id
-      end
-    end
-    for id in pairs(completed) do addGap(id) end
-    for id in pairs(onLog) do addGap(id) end
-    table.sort(gapIds)
-    if #gapIds > ns.QUEST_GAP_MAX then
-      local trimmed = {}
-      for i = 1, ns.QUEST_GAP_MAX do trimmed[i] = gapIds[i] end
-      gapIds = trimmed
-    end
-  end
+  rebuildOnLog()
+  gapDirty = true
   return completed, onLog, gapIds
+end
+
+-- 0.20.0 C6: QUEST_LOG_UPDATE can change which quests are in the log, not which
+-- are completed. Once doneAll is true, rebuild only onLog.
+function ns.Quest_RefreshLog()
+  local prev = {}
+  for id in pairs(onLog) do prev[id] = true end
+  rebuildOnLog()
+  if onLogChanged(prev) then
+    doneStamp = doneStamp + 1
+    gapDirty = true
+  end
+  return onLog
 end
 
 -- Test hook.
@@ -993,6 +1030,7 @@ function ns.Quest_SetCompletionForTest(doneTable, logTable)
   completed, onLog = {}, {}
   notDone, notOnLog = {}, {}
   doneAll, logAll = false, false
+  gapDirty = true
   turnedIn = {} -- 0.9.1: a test replaces the whole state, this session's turn-ins included
   if type(doneTable) == "table" then
     for k, v in pairs(doneTable) do
@@ -1082,7 +1120,12 @@ function ns.Quest_ViewDone(id)
 end
 
 function ns.Quest_GapIds()
+  if gapDirty then rebuildGapList() end
   return gapIds
+end
+
+function ns.Quest_GapDirty()
+  return gapDirty == true
 end
 
 -- ---- Chain walk (prereqs before, follow-ups after) ----

@@ -2658,10 +2658,12 @@ local PRELOAD_STEPS = {
       if type(t) == "table" and PN.ISRC and PN.ISRC.CraftIndex then pcall(PN.ISRC.CraftIndex, t) end
       return ok
     end },
-  -- 0.3.45 (Claude review 0.3.44 finding 3): QuestDB (1.93 MB) and SpawnDB (3.29 MB, the biggest)
-  -- are NOT preloaded any more. They load when Tim opens the Quests window or its map layer
-  -- (a click, out of combat), never from a whisper or a tooltip. !item still names quests:
-  -- RewardDB.q carries each reward quest's title (finding 4).
+  -- 0.20.0 C1: QuestDB (1.93 MB) and SpawnDB (3.29 MB, the biggest) are not preloaded
+  -- with !item. They load once, a few seconds after entering the world, out of combat
+  -- and outside instances, when a quest map, minimap, or tracker layer is on. Opening
+  -- the Quests tab still loads at once. Opening the world map loads at once when the
+  -- world map quest layer is on. Never from a whisper or a tooltip. !item still names
+  -- quests: RewardDB.q carries each reward quest's title.
 }
 
 local preloadSchedule

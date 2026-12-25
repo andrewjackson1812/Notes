@@ -13,6 +13,15 @@ local api = {}
 local gen = 0            -- bumps when quest state changes; frames repaint on a new value
 local logCache, logGen = {}, -1
 local highlight          -- {kind, id} from the Find window
+local genDirty = false   -- 0.20.0 C2b: coalesce quest-event gen bumps
+local loadLatched = false
+local loadCombatRetry = false
+local loadSerial = 0
+local LOAD_DELAY = 3
+-- 0.20.0 C2: last minimap scalars, compared before any table or string key.
+local miniMap, miniGen, miniObj, miniLow
+local miniX, miniY, miniFacing, miniRadius, miniHalf, miniArrows
+U.miniPlanN, U.miniDrawN, U.miniKeyN = 0, 0, 0
 
 local TEX = [[Interface\AddOns\ForeverPriceNotes\Textures\]]
 
@@ -39,21 +48,111 @@ local function anyLayerOn(s)
     or W.LayerOn(s, "tracker") or W.LayerOn(s, "tooltips")
 end
 
+-- Delayed load runs only when a map, minimap, or tracker layer is on.
+local function loadLayersOn(s)
+  return s and (W.LayerOn(s, "worldMap") or W.LayerOn(s, "minimap") or W.LayerOn(s, "tracker"))
+end
+
+local function dataReady()
+  return W.SpawnData() ~= nil and ns.Quest_IsLoaded and ns.Quest_IsLoaded()
+end
+U.dataReady = dataReady
+
+local function combatLoadErr(err)
+  return type(err) == "string" and err:find("out of combat", 1, true) ~= nil
+end
+
+local function latchLoadFailure()
+  if dataReady() or inCombat() then return end
+  local qerr = ns.Quest_LoadError and ns.Quest_LoadError() or nil
+  local serr = W.SpawnError and W.SpawnError() or nil
+  if combatLoadErr(qerr) or combatLoadErr(serr) then return end
+  loadLatched = true
+  U.loadLatched = true
+end
+
 -- Load quest + spawn data once, out of combat, only when a layer needs it.
+-- Ticker and tooltip paths never call this (0.20.0 C1).
 local function ensureData()
-  if W.SpawnData() and ns.Quest_IsLoaded and ns.Quest_IsLoaded() then return true end
+  if dataReady() then return true end
+  if loadLatched then return false end
   if inCombat() then return false end
   local s = settings()
   if not s or not anyLayerOn(s) then return false end
-  if ns.Quest_EnsureLoaded and not ns.Quest_EnsureLoaded() then return false end
+  if ns.Quest_EnsureLoaded and not ns.Quest_EnsureLoaded() then
+    latchLoadFailure()
+    return false
+  end
   if not W.EnsureSpawns() then
     if not U.warned then U.warned = true; say(W.SpawnError() or "Spawn data did not load.") end
+    latchLoadFailure()
     return false
   end
   if ns.Quest_RefreshCompletion then pcall(ns.Quest_RefreshCompletion) end
   return true
 end
 U.ensureData = ensureData
+
+local function inInstance()
+  return W.pc(rawget(_G, "IsInInstance")) == true
+end
+
+local function tryScheduledLoad()
+  if dataReady() or loadLatched then return end
+  local s = settings()
+  if not loadLayersOn(s) then return end
+  if inInstance() then return end
+  if inCombat() then
+    loadCombatRetry = true
+    U.loadCombatRetry = true
+    return
+  end
+  if ensureData() then
+    U.worldKey, U.trackerKey = nil, nil
+    miniMap = nil
+  end
+end
+
+local function scheduleDelayedLoad()
+  loadSerial = loadSerial + 1
+  local serial = loadSerial
+  local function fire()
+    if serial ~= loadSerial then return end
+    tryScheduledLoad()
+  end
+  local timer = rawget(_G, "C_Timer")
+  if timer and timer.After then
+    timer.After(LOAD_DELAY, fire)
+  else
+    U.loadDueAt = now() + LOAD_DELAY
+    U.loadFire = fire
+  end
+end
+
+-- Quests tab: clear the failure latch and retry the load once.
+function ns.QWUI_RetryLoad()
+  loadLatched = false
+  U.loadLatched = false
+  U.warned = false
+  return ensureData()
+end
+
+local function markGenDirty()
+  genDirty = true
+end
+
+local function flushGen()
+  if not genDirty then return end
+  genDirty = false
+  gen = gen + 1
+  if ns.Map_IsArtOnly and ns.Map_IsArtOnly() and ns.Map_IsVisible and ns.Map_IsVisible() and ns.Map_PaintBossPins then
+    pcall(ns.Map_PaintBossPins)
+  end
+end
+
+function ns.QWUI_Gen()
+  return gen
+end
 
 local function log()
   if logGen ~= gen then
@@ -164,6 +263,7 @@ end
 local function hideAll(pool) for i = 1, #pool do pool[i]:Hide() end end
 
 function U.RefreshWorld(force)
+  flushGen()
   local s = settings()
   local canvas, wm, sc = worldCanvas()
   local on = s and (W.LayerOn(s, "worldMap") or W.LayerOn(s, "objectives"))
@@ -226,28 +326,38 @@ local function rotateOn()
 end
 
 function U.RefreshMinimap()
+  flushGen()
   local s = settings()
   local mm = rawget(_G, "Minimap")
   local on = s and mm and (W.LayerOn(s, "minimap"))
-  if not on then hideAll(U.miniPins); hideAll(U.arrows); U.miniKey = nil; return end
+  if not on then hideAll(U.miniPins); hideAll(U.arrows); U.miniKey = nil; miniMap = nil; return end
   local m, px, py = playerPos()
-  if not m or not ensureData() then hideAll(U.miniPins); hideAll(U.arrows); U.miniKey = nil; return end
-  -- Re-plan only when the zone, quest state, or settings change.
-  local planKey = table.concat({ m, gen, tostring(s.objectives), tostring(s.lowLevel) }, ":")
-  if planKey ~= U.miniPlanKey then
-    U.miniPlanKey = planKey
-    U.miniPins_plan = W.PlanMap(m, W.Context(), s, { log = log(), objectives = W.LayerOn(s, "objectives"), cap = W.MAP_PIN_HARD_CAP })
-    local ww, wh = W.pc(C_Map.GetMapWorldSize, m)
-    U.miniWorld = { tonumber(ww), tonumber(wh) }
-  end
+  -- 0.20.0 C1: read-only. Never LoadAddOn from the 0.1 s ticker.
+  if not m or not dataReady() then hideAll(U.miniPins); hideAll(U.arrows); U.miniKey = nil; miniMap = nil; return end
   local radius = tonumber((W.pc(C_Minimap and C_Minimap.GetViewRadius)))
   local halfPx = (tonumber((W.pc(mm.GetWidth, mm))) or 140) / 2   -- the Minimap's own size (lesson 30)
   local rotate = rotateOn()
   local facing = rotate and tonumber((W.pc(GetPlayerFacing))) or 0
-  local key = string.format("%s:%.1f:%.1f:%.2f:%s:%s:%s", planKey, px, py, facing, tostring(radius), halfPx, tostring(s.edgeArrows))
-  if key == U.miniKey then return end
-  U.miniKey = key
-  if not radius or not U.miniWorld[1] then hideAll(U.miniPins); hideAll(U.arrows); return end
+  local objectives, lowLevel, edgeArrows = s.objectives, s.lowLevel, s.edgeArrows
+  -- 0.20.0 C2: compare scalars before allocating a plan table or a string key.
+  if miniMap == m and miniGen == gen and miniObj == objectives and miniLow == lowLevel
+      and miniX == px and miniY == py and miniFacing == facing
+      and miniRadius == radius and miniHalf == halfPx and miniArrows == edgeArrows then
+    return
+  end
+  U.miniKeyN = (U.miniKeyN or 0) + 1
+  local planChanged = miniMap ~= m or miniGen ~= gen or miniObj ~= objectives or miniLow ~= lowLevel
+  miniMap, miniGen, miniObj, miniLow = m, gen, objectives, lowLevel
+  miniX, miniY, miniFacing = px, py, facing
+  miniRadius, miniHalf, miniArrows = radius, halfPx, edgeArrows
+  if planChanged or not U.miniPins_plan then
+    U.miniPlanN = (U.miniPlanN or 0) + 1
+    U.miniPins_plan = W.PlanMap(m, W.Context(), s, { log = log(), objectives = W.LayerOn(s, "objectives"), cap = W.MAP_PIN_HARD_CAP })
+    local ww, wh = W.pc(C_Map.GetMapWorldSize, m)
+    U.miniWorld = { tonumber(ww), tonumber(wh) }
+  end
+  U.miniDrawN = (U.miniDrawN or 0) + 1
+  if not radius or not U.miniWorld or not U.miniWorld[1] then hideAll(U.miniPins); hideAll(U.arrows); return end
   local inside, arrows = W.PlanMinimap(U.miniPins_plan, { x = px, y = py },
     { worldW = U.miniWorld[1], worldH = U.miniWorld[2], radius = radius, halfPx = halfPx, rotate = rotate, facing = facing },
     s, s.edgeArrows == true)
@@ -403,13 +513,15 @@ local function trackerRow(i)
 end
 
 function U.RefreshTracker()
+  flushGen()
   local s = settings()
   if not s or not W.LayerOn(s, "tracker") then
     if U.tracker then U.tracker:Hide() end
     U.trackerKey = nil
     return
   end
-  if not ensureData() then return end
+  -- 0.20.0 C1: read-only. Never LoadAddOn from the 0.5 s ticker.
+  if not dataReady() then return end
   local f = buildTracker()
   local key = table.concat({ gen, tostring(s.trackerCollapsed), tostring(next(s.untracked)) }, ":")
   if key == U.trackerKey and f:IsShown() then return end
@@ -496,9 +608,8 @@ local function tooltipOK(tip, data)
   if inInst == true then return false end   -- instance unit data is secret on Forever
   local s = settings()
   if not s or not W.LayerOn(s, "tooltips") then return false end
-  if not (W.SpawnData() and ns.Quest_IsLoaded and ns.Quest_IsLoaded()) then
-    if not ensureData() then return false end
-  end
+  -- 0.20.0 C1: tooltips never LoadAddOn. Draw nothing until data is already in memory.
+  if not dataReady() then return false end
   return true
 end
 
@@ -613,6 +724,8 @@ U.OPTION_ROWS = OPTION_ROWS
 
 local function applyAll()
   U.worldKey, U.miniKey, U.miniPlanKey, U.trackerKey = nil, nil, nil, nil
+  miniMap = nil
+  genDirty = false
   gen = gen + 1
   U.RefreshWorld(true)
   U.RefreshMinimap()
@@ -634,6 +747,11 @@ function ns.QWUI_SetOption(key, value)
     end
   end
   if U.opts and U.opts:IsShown() then U.PaintOptions() end
+  -- 0.20.0 S1: turning a map/minimap/tracker layer on mid-session loads data
+  -- with the same combat, instance, and failure-latch rules as the delayed load.
+  if value == true and (key == "worldMap" or key == "minimap" or key == "tracker") then
+    tryScheduledLoad()
+  end
   applyAll()
   return true
 end
@@ -880,11 +998,20 @@ end
 
 -- ---------------------------------------------------------------- events and ticker
 
-function ns.QWUI_OnEvent(event)
+function ns.QWUI_OnEvent(event, unit)
+  if event == "UNIT_QUEST_LOG_CHANGED" and unit ~= "player" then return end
   if event == "PLAYER_REGEN_ENABLED" then
     if U.watchPending then U.watchPending = false; W.ApplyBlizzWatches(settings()) end
     if U.wantLoad then U.wantLoad = false; applyAll() end
+    if loadCombatRetry then
+      loadCombatRetry = false
+      U.loadCombatRetry = false
+      tryScheduledLoad()
+    end
     return
+  end
+  if event == "PLAYER_ENTERING_WORLD" then
+    scheduleDelayedLoad()
   end
   if event == "QUEST_ACCEPTED" then
     local s = settings()
@@ -893,11 +1020,8 @@ function ns.QWUI_OnEvent(event)
       if C_Timer and C_Timer.After then C_Timer.After(0.2, function() W.ApplyBlizzWatches(settings()) end) end
     end
   end
-  gen = gen + 1
-  -- Dungeon floor map open: redraw its quest pins for the new log.
-  if ns.Map_IsArtOnly and ns.Map_IsArtOnly() and ns.Map_IsVisible and ns.Map_IsVisible() and ns.Map_PaintBossPins then
-    pcall(ns.Map_PaintBossPins)
-  end
+  -- 0.20.0 C2b: mark dirty; gen bumps at most on the next tick that needs it.
+  markGenDirty()
 end
 
 local function status()
@@ -960,13 +1084,19 @@ function ns.QWUI_Init(a)
     "ZONE_CHANGED_NEW_AREA", "PLAYER_REGEN_ENABLED", "PLAYER_ENTERING_WORLD", "UNIT_QUEST_LOG_CHANGED" }) do
     pcall(ev.RegisterEvent, ev, e)
   end
-  ev:SetScript("OnEvent", function(_, event) ns.QWUI_OnEvent(event) end)
+  ev:SetScript("OnEvent", function(_, event, unit) ns.QWUI_OnEvent(event, unit) end)
   U.eventFrame = ev
   local tick = CreateFrame("Frame")
   local accW, accM, accT = 0, 0, 0
   tick:SetScript("OnUpdate", function(_, elapsed)
     elapsed = tonumber(elapsed) or 0
     accW, accM, accT = accW + elapsed, accM + elapsed, accT + elapsed
+    if U.loadDueAt and now() >= U.loadDueAt and U.loadFire then
+      local fire = U.loadFire
+      U.loadDueAt, U.loadFire = nil, nil
+      pcall(fire)
+    end
+    flushGen()
     if accM >= 0.1 then accM = 0; pcall(U.RefreshMinimap) end
     if accW >= 0.2 then accW = 0; pcall(U.RefreshWorld) end
     if accT >= 0.5 then accT = 0; pcall(U.RefreshTracker) end

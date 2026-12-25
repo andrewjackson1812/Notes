@@ -4,9 +4,9 @@ Key-free.
 
 ## Current state
 
-- Version **0.20.0** (Interface 16001) on branch `cursor/fpn-0200-pr-a-ui-safety-0605`, based on `main` at `50f083b` (0.19.8). Previous version: 0.19.8. This is PR A (UI and safety). PR B (runtime efficiency) is not in this branch.
+- Version **0.20.0** (Interface 16001). `main` includes merged PR A (`5dad3f5`). This branch is PR B (runtime efficiency: C1, C2b, C2, C6, C4, C5).
 - In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.0 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), and #18 (0.19.8) are merged into `main`.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), and #19 (0.20.0 PR A) are merged into `main`.
 
 ## What the addon does
 
@@ -53,6 +53,20 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › versions
 - WoW › Claude
 
+## 0.20.0 PR B
+
+Runtime efficiency for Notes 0.20.0. Branch `cursor/fpn-0200-pr-b-runtime-984e`, based on `main` at `5dad3f5` (merged PR A). C3 (chat ring) and C10–C20 are not included. `db.version` is unchanged. Version stays 0.20.0. Not installed or checked in game yet.
+
+- **C1.** QuestDB and SpawnDB load once, 3 seconds after `PLAYER_ENTERING_WORLD`, out of combat, outside instances, only if a map, minimap, or tracker layer is on. In combat, retry once on `PLAYER_REGEN_ENABLED`. Minimap (0.1 s), tracker (0.5 s), and tooltip post-calls are read-only and never call `LoadAddOn`. Opening the Quests tab still loads at once. Opening the world map loads at once when the world map quest layer is on. Turning worldMap, minimap, or tracker on mid-session uses the same safe load (S1). A missing or failed child addon is latched until `/reload` or the Quests tab retries once and shows the error. AHCore comment and Settings `ah_item` help text now describe this load.
+- **C2b.** `UNIT_QUEST_LOG_CHANGED` ignores units other than `"player"`. Quest events mark dirty and bump `gen` on the next tick that needs it, so a burst of `QUEST_LOG_UPDATE` re-plans once.
+- **C2.** `RefreshMinimap` compares map, gen, objectives, lowLevel, x, y, facing, radius, half-size, and edgeArrows before allocating a plan or a string key. `RefreshWorld` is unchanged.
+- **C6.** Once `doneAll` is true, `QUEST_LOG_UPDATE` rebuilds only `onLog` and does not call `GetAllCompletedQuestIDs`. `doneStamp` still bumps on a real log change. The gap list builds when `Quest_GapIds` is asked.
+- **C4.** Kill tracker `syncEvents()` registers hot events only while the tracker is on and at least one row exists. Regen and restriction events stay registered. Activating seeds `K.plates` from `C_NamePlate.GetNamePlates()`. Turning hot events off clears `K.watches` and `K.lastNoGuidDeath` (N1). A failed `RegisterEvent` still logs `registerFailed` (N5).
+- **C5.** Mining minimap overlay stays shown at alpha 0. Idle ticks call `HideMiniKids()` once, then skip until the route, setting, minimap visibility, or zone state changes. Other-zone, missing geometry, and missing view-radius returns use the same idle latch (S2).
+- Targeted tests: `tests/speed_0200.lua`. Checksums: `ForeverPriceNotes_v0.20.0.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/QuestWorld.lua`, `QuestLogic.lua`, `Quests.lua`, `KillTracker.lua`, `MiningMap.lua`, `AHCore.lua`, `SettingsLogic.lua`, docs, `tests/speed_0200.lua`.
+
 ## 0.20.0 PR A
 
 UI and safety for Notes 0.20.0. Branch `cursor/fpn-0200-pr-a-ui-safety-0605`, based on 0.19.8 (`50f083b`). PR B (C1, C2, C2b, C4, C5, C6) is not included. B7 (narrow-window tab keep order) is skipped. `db.version` is unchanged. Not installed or checked in game yet.
@@ -63,7 +77,7 @@ UI and safety for Notes 0.20.0. Branch `cursor/fpn-0200-pr-a-ui-safety-0605`, ba
 - **UISpecialFrames (C8).** The Loot window and BIS dropdown append once, matching the Quests faction list. They are no longer inserted at index 1.
 - **Screen fit (B6/C9).** On restore, width and height clamp to `UIParent` minus 40 (same rule as `ns.BIS_ScreenMax`). Resize bounds use the same cap. If the saved anchor would push the title bar off screen, the window re-anchors to CENTER. `saveLayout` saves the clamped size.
 - **Minimap menu (B4).** The existing three rows stay (BG Tracker, Edit BG Tracker..., Hide minimap button). Added Quests, BIS, Mining route On/Off, Errors, and Settings. Hide minimap button is last, after Settings. Each row calls the existing open or toggle path and closes the menu. Mining route shows On/Off like BG Tracker.
-- **Comment.** `Layout_FixedTabs` keep-order comment now includes PvP. The AHCore / `ah_item` QuestDB load text is left for PR B.
+- **Comment.** `Layout_FixedTabs` keep-order comment now includes PvP. The AHCore / `ah_item` QuestDB load text is updated in PR B.
 - Version 0.20.0 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/ui_safety_0200.lua`, `tests/minimap_menu_0200.lua`. Checksums: `ForeverPriceNotes_v0.20.0.FILES.SHA256SUMS`.
 
 Files: `ForeverPriceNotes/SettingsLogic.lua`, `Calc.lua`, `Core.lua`, `PvP.lua`, `ProfUI.lua`, `MiningUI.lua`, `LootUI.lua`, `BIS.lua`, `BGTracker.lua`, `QuestWorld.lua`, `LayoutPlan.lua`, TOC, `Logic.lua`, docs, `tests/ui_safety_0200.lua`, `tests/minimap_menu_0200.lua`, `tests/bg_tracker/minimap_menu_sim.lua`, `tests/bg_tracker/bg_editor_sim.lua`, `tests/pvp_scroll_0198.lua`, `tests/test_0150.lua`.

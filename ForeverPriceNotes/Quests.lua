@@ -3963,6 +3963,8 @@ function ns.Quests_SetShown(want)
   shown = want
   if want then
     if ns.Views_HideOthers then ns.Views_HideOthers("Quests") end -- 0.3.48: one place (Logic.lua)
+    -- 0.20.0 C1: opening the Quests tab retries a latched QuestDB/SpawnDB load once.
+    if ns.QWUI_RetryLoad then pcall(ns.QWUI_RetryLoad) end
     if not ns.Quest_EnsureLoaded() then
       local qerr = ns.Quest_LoadError()
       if type(qerr) == "string" and qerr:find("out of combat", 1, true) and ns.Quest_ArmCombatRetry then
@@ -4071,7 +4073,12 @@ function ns.Quests_OnEvent(event, ...)
     local function go()
       logPending = false
       lastRefresh = GetTime and GetTime() or lastRefresh
-      ns.Quest_RefreshCompletion()
+      -- 0.20.0 C6: once the completed list is in, QUEST_LOG_UPDATE rebuilds only onLog.
+      if ns.Quest_HasCompletedList and ns.Quest_HasCompletedList() and ns.Quest_RefreshLog then
+        ns.Quest_RefreshLog()
+      else
+        ns.Quest_RefreshCompletion()
+      end
       if not Q.doneSaved then saveMyDone() end -- 0.4.1: the completed list can arrive after login
       if shown then refreshList(); paintDetail() end
       end
@@ -4111,7 +4118,7 @@ function ns.Quests_Slash(arg)
   elseif cmd == "gap" or cmd == "questgap" then
     ns.Quest_EnsureLoaded()
     ns.Quest_RefreshCompletion()
-    local ids = ns.Quest_GapIds() or {}
+    local ids = ns.Quest_GapIds() or {} -- builds the gap list on this diagnostic request
     if #ids == 0 then
       say("No completed or log quest IDs are missing from the database.")
     else

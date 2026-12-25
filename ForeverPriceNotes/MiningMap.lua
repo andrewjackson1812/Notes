@@ -18,6 +18,7 @@ local miniLines = {}
 local miniAccum = 0
 local miniEnabled = true
 local worldEnabled = true
+local miniIdle = false -- 0.20.0 C5: HideMiniKids once on the idle transition
 
 local Secret = function(v)
     return Logic.Secret(v, _G.issecretvalue)
@@ -320,6 +321,7 @@ end
 
 function Map.SetRoute(newRoute)
     route = newRoute
+    miniIdle = false
     -- Notes: the same route is drawn on the Notes Map (Map.lua).
     if type(Map.OnRouteChanged) == "function" then
         pcall(Map.OnRouteChanged, route)
@@ -341,6 +343,7 @@ function Map.SetEnabled(world, mini)
     if mini ~= nil then
         miniEnabled = mini and true or false
     end
+    miniIdle = false
     worldKey = nil
     if WorldShown() then
         pcall(Map.RefreshWorld)
@@ -442,19 +445,28 @@ local function HideMiniKids()
     end
 end
 
+local function idleMini(frame)
+    -- Keep the click-through overlay shown (alpha 0). Do not Hide() it.
+    frame:SetAlpha(0)
+    if miniIdle then
+        return
+    end
+    HideMiniKids()
+    miniIdle = true
+end
+
 function Map.RefreshMinimap()
     local frame = EnsureMini()
     local minimap = _G.Minimap
     if not miniEnabled or not route or not route.order or #route.order == 0 or not minimap or not minimap.GetLeft then
-        frame:SetAlpha(0)
-        HideMiniKids()
+        idleMini(frame)
         return
     end
     if minimap.IsVisible and not minimap:IsVisible() then
-        frame:SetAlpha(0)
-        HideMiniKids()
+        idleMini(frame)
         return
     end
+    miniIdle = false
     local left = minimap:GetLeft()
     local bottom = minimap:GetBottom()
     local width = minimap:GetWidth()

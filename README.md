@@ -5,6 +5,7 @@ Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide no
 ## 0.20.0
 
 - Settings groups are ordered most-used first. The Calc panel has a Gold options button. Closing Notes clears EditBox focus. The window clamps to the screen. The minimap right-click menu adds Quests, BIS, Mining route, Errors, and Settings.
+- Quest data loads once after login when a map, minimap, or tracker layer is on. Minimap, tracker, tooltip, kill-tracker, and mining overlay ticks do less idle work.
 
 ## 0.19.8
 

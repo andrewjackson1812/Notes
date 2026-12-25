@@ -402,12 +402,71 @@ local function onPartyKill(attacker, target)
 end
 
 local eventFrame
-local EVENTS = {
-  "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_HEALTH",
-  "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_DIED", "PARTY_KILL",
-  "CHAT_MSG_COMBAT_XP_GAIN", "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
+-- 0.20.0 C4: regen and restriction events stay registered for the whole session.
+local ALWAYS_EVENTS = {
+  "PLAYER_REGEN_DISABLED", "PLAYER_REGEN_ENABLED",
   "ADDON_RESTRICTION_STATE_CHANGED",
 }
+-- Hot events run only while the tracker is on and at least one row exists.
+local HOT_EVENTS = {
+  "PLAYER_TARGET_CHANGED", "PLAYER_FOCUS_CHANGED", "UNIT_HEALTH",
+  "NAME_PLATE_UNIT_ADDED", "NAME_PLATE_UNIT_REMOVED", "UNIT_DIED", "PARTY_KILL",
+  "CHAT_MSG_COMBAT_XP_GAIN",
+}
+local registered = {}
+local hotOn = false
+
+local function seedPlates()
+  for token in pairs(K.plates) do K.plates[token] = nil end
+  local apiNP = _G.C_NamePlate
+  if type(apiNP) ~= "table" or type(apiNP.GetNamePlates) ~= "function" then return end
+  local ok, plates = pcall(apiNP.GetNamePlates)
+  if not ok or type(plates) ~= "table" then return end
+  for i = 1, #plates do
+    local plate = plates[i]
+    if type(plate) == "table" then
+      local unit = plate.namePlateUnitToken
+      if type(unit) ~= "string" then
+        local uf = plate.UnitFrame
+        unit = type(uf) == "table" and uf.unit or nil
+      end
+      if type(unit) == "string" and not isSecret(unit) then
+        K.plates[unit] = true
+      end
+    end
+  end
+end
+
+-- One place for every add/remove/on/off path (UI, slash, Settings, import).
+local function syncEvents()
+  if not eventFrame then return end
+  for i = 1, #ALWAYS_EVENTS do
+    local e = ALWAYS_EVENTS[i]
+    if not registered[e] then
+      local ok = pcall(eventFrame.RegisterEvent, eventFrame, e)
+      if ok then registered[e] = true end
+    end
+  end
+  local wantHot = active()
+  if wantHot and not hotOn then
+    for i = 1, #HOT_EVENTS do
+      local e = HOT_EVENTS[i]
+      local ok = pcall(eventFrame.RegisterEvent, eventFrame, e)
+      if ok then registered[e] = true end
+    end
+    hotOn = true
+    seedPlates()
+  elseif not wantHot and hotOn then
+    for i = 1, #HOT_EVENTS do
+      local e = HOT_EVENTS[i]
+      pcall(eventFrame.UnregisterEvent, eventFrame, e)
+      registered[e] = nil
+    end
+    hotOn = false
+    for token in pairs(K.plates) do K.plates[token] = nil end
+  end
+end
+K.syncEvents = syncEvents
 
 local function onEvent(_, event, a1, a2)
   if event == "ADDON_RESTRICTION_STATE_CHANGED" then
@@ -1150,6 +1209,7 @@ end
 refreshAll = function()
   local k = kills()
   if not k then return end
+  syncEvents()
   local rows = k.on and #k.rows or 0
   local shape = rows .. ":" .. tostring(k.on) .. ":" .. tostring(K.editMode)
     .. ":" .. tostring(ns.Gold_RowShown and ns.Gold_RowShown())
@@ -1241,12 +1301,8 @@ function ns.Kill_Init(callbacks)
   logDB()
   buildMini()
   eventFrame = CreateFrame("Frame")
-  local failed = {}
-  for i = 1, #EVENTS do
-    local ok = pcall(eventFrame.RegisterEvent, eventFrame, EVENTS[i])
-    if not ok then failed[#failed + 1] = EVENTS[i] end
-  end
   eventFrame:SetScript("OnEvent", onEvent)
+  syncEvents()
   local acc = 0
   eventFrame:SetScript("OnUpdate", function(_, elapsed)
     acc = acc + (tonumber(elapsed) or 0)
@@ -1255,7 +1311,6 @@ function ns.Kill_Init(callbacks)
     if active() then pollUnits() end
   end)
   sessionEnv()
-  if #failed > 0 then klog("registerFailed", table.concat(failed, ",")) end
   if ns.Gold_Init then
     local okG, errG = pcall(ns.Gold_Init, {
       getDB = cb.getDB, say = cb.say, fontObject = cb.fontObject,

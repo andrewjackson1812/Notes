@@ -1,11 +1,13 @@
 # Notes 0.20.0
 
-## 0.20.0 (25 Dec 2026): PR A UI and safety
+## 0.20.0 (25 Dec 2026): PR A UI and safety, PR B runtime efficiency
 
 - Settings tab groups reordered most-used first; all 60 switches and slash commands stay.
 - Calc Gold options button opens Quest options. Closing the Notes window clears note and calculator focus.
 - Window restore clamps to the screen. Minimap menu adds Quests, BIS, Mining route, Errors, and Settings.
-- Version 0.20.0 in the TOC and Logic.lua (ns.VERSION). Targeted tests: `tests/ui_safety_0200.lua`, `tests/minimap_menu_0200.lua`. Checksums: ForeverPriceNotes_v0.20.0.FILES.SHA256SUMS. Not installed or checked in game yet.
+- QuestDB and SpawnDB load once a few seconds after entering the world, out of combat and outside instances, when a quest map, minimap, or tracker layer is on. Ticks and tooltips never call LoadAddOn.
+- Quest minimap pins skip work when scalars are unchanged. Kill tracker hot events run only with rows. Mining minimap idle ticks hide kids once.
+- Version 0.20.0 in the TOC and Logic.lua (ns.VERSION). Targeted tests: `tests/ui_safety_0200.lua`, `tests/minimap_menu_0200.lua`, `tests/speed_0200.lua`. Checksums: ForeverPriceNotes_v0.20.0.FILES.SHA256SUMS. Not installed or checked in game yet.
 
 ## 0.19.8 (25 Dec 2026): PvP tab scroll bars no longer call SetVerticalScroll on the panel
 

@@ -1,4 +1,11 @@
-# Notes 0.19.8
+# Notes 0.20.0
+
+## 0.20.0 (25 Dec 2026): PR A UI and safety
+
+- Settings tab groups reordered most-used first; all 60 switches and slash commands stay.
+- Calc Gold options button opens Quest options. Closing the Notes window clears note and calculator focus.
+- Window restore clamps to the screen. Minimap menu adds Quests, BIS, Mining route, Errors, and Settings.
+- Version 0.20.0 in the TOC and Logic.lua (ns.VERSION). Targeted tests: `tests/ui_safety_0200.lua`, `tests/minimap_menu_0200.lua`. Checksums: ForeverPriceNotes_v0.20.0.FILES.SHA256SUMS. Not installed or checked in game yet.
 
 ## 0.19.8 (25 Dec 2026): PvP tab scroll bars no longer call SetVerticalScroll on the panel
 

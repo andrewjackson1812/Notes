@@ -231,6 +231,39 @@ end
 
 -- ---------------------------------------------------------------- window layout save/restore
 
+-- Biggest Notes window that still fits on screen (UIParent units minus 40), never above the max.
+-- Same rule as ns.BIS_ScreenMax.
+local function screenMaxSize()
+  local maxW, maxH = MAX_W, MAX_H
+  local up = UIParent
+  if up and up.GetWidth and up.GetHeight then
+    local ok1, sw = pcall(up.GetWidth, up)
+    local ok2, sh = pcall(up.GetHeight, up)
+    sw, sh = tonumber(safe(ok1 and sw or nil)), tonumber(safe(ok2 and sh or nil))
+    if sw and sw > 0 then maxW = math.min(maxW, math.floor(sw - 40)) end
+    if sh and sh > 0 then maxH = math.min(maxH, math.floor(sh - 40)) end
+  end
+  return math.max(MIN_W, maxW), math.max(MIN_H, maxH)
+end
+
+local function setResizeBounds(win)
+  if not win then return end
+  local maxW, maxH = screenMaxSize()
+  if win.SetMinResize then pcall(win.SetMinResize, win, MIN_W, MIN_H) end
+  if win.SetMaxResize then pcall(win.SetMaxResize, win, maxW, maxH) end
+  if win.SetResizeBounds then pcall(win.SetResizeBounds, win, MIN_W, MIN_H, maxW, maxH) end
+end
+
+local function titleBarOnScreen(win)
+  if not win or not UIParent then return true end
+  local okT, top = pcall(function() return win.GetTop and win:GetTop() end)
+  local okU, upTop = pcall(function() return UIParent.GetTop and UIParent:GetTop() end)
+  top = tonumber(safe(okT and top or nil))
+  upTop = tonumber(safe(okU and upTop or nil))
+  if not top or not upTop then return true end
+  return top <= upTop
+end
+
 local function saveLayout()
   if not db or not S.win then return end
   local win = S.win
@@ -258,22 +291,30 @@ end
 local function restoreLayout()
   if not db or not S.win or type(db.window) ~= "table" then return end
   local w = db.window
+  local maxW, maxH = screenMaxSize()
   local width, height = tonumber(w.width), tonumber(w.height)
   if width then
     if width < MIN_W then width = MIN_W end
-    if width > MAX_W then width = MAX_W end
+    if width > maxW then width = maxW end
     S.win:SetWidth(width)
   end
   if height then
     if height < MIN_H then height = MIN_H end
-    if height > MAX_H then height = MAX_H end
+    if height > maxH then height = maxH end
     S.win:SetHeight(height)
   end
+  setResizeBounds(S.win)
   local point = w.point or "CENTER"
   local relPoint = w.relPoint or "CENTER"
   local x, y = tonumber(w.x) or 0, tonumber(w.y) or 40
   if S.win.ClearAllPoints then S.win:ClearAllPoints() end
   S.win:SetPoint(point, UIParent, relPoint, x, y)
+  -- After clamping, keep the title bar on screen. A saved point that would
+  -- push the top off-screen is replaced with CENTER.
+  if not titleBarOnScreen(S.win) then
+    if S.win.ClearAllPoints then S.win:ClearAllPoints() end
+    S.win:SetPoint("CENTER", UIParent, "CENTER", 0, 0)
+  end
 end
 
 -- ---------------------------------------------------------------- note text / prices
@@ -1500,12 +1541,6 @@ end
 
 -- ---------------------------------------------------------------- main window
 
-local function setResizeBounds(win)
-  if win.SetMinResize then pcall(win.SetMinResize, win, MIN_W, MIN_H) end
-  if win.SetMaxResize then pcall(win.SetMaxResize, win, MAX_W, MAX_H) end
-  if win.SetResizeBounds then pcall(win.SetResizeBounds, win, MIN_W, MIN_H, MAX_W, MAX_H) end
-end
-
 -- ---------------------------------------------------------------- cursor tracking and click-to-place
 -- (0.2.4 drew its own caret texture here; removed in 0.3.0, see below.)
 -- Nothing here touches a Blizzard frame.
@@ -2008,6 +2043,12 @@ local function buildWindow()
     if S.moreMenu then S.moreMenu:Hide() end
     if ns.Map_HideMenus then ns.Map_HideMenus() end
     if ns.NotesEdit_CloseMenu then ns.NotesEdit_CloseMenu("owner") end
+    -- X, Escape, hideWindow, and any parent hide all land here. Clear focus so
+    -- movement keys work after the window closes (lesson 19).
+    local noteBox = S.edit
+    if noteBox and noteBox.HasFocus and noteBox:HasFocus() then noteBox:ClearFocus() end
+    local calcBox = S.calcEdit
+    if calcBox and calcBox.HasFocus and calcBox:HasFocus() then calcBox:ClearFocus() end
     saveCurrentText()
     if ns.ChatCopy_Close then ns.ChatCopy_Close() end -- 0.17.0
     saveLayout()
@@ -4126,6 +4167,7 @@ local function installMinimap()
         GameTooltip:AddLine("Shift+click: gold sessions", 1, 1, 1)
         GameTooltip:AddLine("Drag: move", 1, 1, 1)
         -- 0.18.0: right-click opens the minimap menu (BG Tracker on/off, hide button).
+        -- 0.20.0: the same menu also jumps to Quests, BIS, Mining route, Errors, and Settings.
         GameTooltip:AddLine("Right-click: menu (BG Tracker on/off)", 1, 1, 1)
         GameTooltip:AddLine("Or type /pnotes", 1, 1, 1)
       end

@@ -215,10 +215,11 @@ local function build(parent)
       if L.frame:IsShown() then paint() end
     end
   end)
+  -- Escape closes the loot window (UISpecialFrames). Append once; never insert at the front.
   if type(UISpecialFrames) == "table" then
     local present = false
     for i = 1, #UISpecialFrames do if UISpecialFrames[i] == FRAME_NAME then present = true end end
-    if not present then table.insert(UISpecialFrames, 1, FRAME_NAME) end
+    if not present then UISpecialFrames[#UISpecialFrames + 1] = FRAME_NAME end
   end
   f:Hide()
   return f

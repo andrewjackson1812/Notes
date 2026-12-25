@@ -687,6 +687,18 @@ function ns.Calc_Build(win, S, hookTable)
   goldLab:SetText("Gold prices (AH 111)")
   C.goldLab = goldLab
 
+  -- 0.20.0: opens the existing Quest options window (same path as /pnotes questopts).
+  -- Never takes keyboard focus (lesson 19).
+  local goldOpts = makeButton(panel, "ForeverPriceNotesCalcGoldOpts", "Gold options", 84, function()
+    if ns.QWUI_ToggleOptions then
+      ns.QWUI_ToggleOptions()
+    elseif ns.QWUI_Slash then
+      ns.QWUI_Slash("questopts", "")
+    end
+  end)
+  goldOpts:SetHeight(14)
+  C.goldOptsBtn = goldOpts
+
   local keysLab = panel:CreateFontString(nil, "OVERLAY")
   fontObject(keysLab, "GameFontDisableSmall")
   keysLab:SetText("Keys:")
@@ -866,7 +878,26 @@ function ns.Calc_Build(win, S, hookTable)
     goldBox:SetPoint("TOPLEFT", panel, "TOPLEFT", innerX, -yy)
     goldLab:ClearAllPoints()
     goldLab:SetPoint("LEFT", goldBox, "RIGHT", 4, 0)
-    yy = yy + 14 + 4
+    local goldOpts = C.goldOptsBtn
+    local optsW, optsH = 84, 14
+    if goldOpts then
+      goldOpts:SetWidth(optsW)
+      goldOpts:SetHeight(optsH)
+      goldOpts:ClearAllPoints()
+      -- Keep the button on the gold row when it fits; otherwise the next row.
+      -- Either way it stays inside the panel padding and off the other controls.
+      local goldUsed = 14 + 4 + 118
+      if innerW >= goldUsed + 8 + optsW then
+        goldOpts:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -pad, -yy)
+        yy = yy + 14 + 4
+      else
+        yy = yy + 14 + 4
+        goldOpts:SetPoint("TOPLEFT", panel, "TOPLEFT", innerX, -yy)
+        yy = yy + optsH + 4
+      end
+    else
+      yy = yy + 14 + 4
+    end
 
     local histH = 0
     if #C.history > 0 then

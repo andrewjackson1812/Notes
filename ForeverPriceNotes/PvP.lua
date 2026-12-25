@@ -1357,6 +1357,10 @@ local function buildPanel(win)
     S.popRows[i] = b
   end
   S.popFrame:Hide()
+  panel:SetScript("OnHide", function()
+    local box = S.search
+    if box and box.HasFocus and box:HasFocus() then box:ClearFocus() end
+  end)
   S.built = true
 end
 

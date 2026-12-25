@@ -1016,38 +1016,18 @@ end
 -- are parented to panel, a Frame with no SetVerticalScroll, so the custom
 -- handler must be attached before SetMinMaxValues or SetValue. barLock keeps
 -- that handler from painting while the bar is first configured.
--- ScrollUpButton / ScrollDownButton call the slider's SetValue (not
--- GetParent():GetParent()). After the custom handler is in place those clicks
--- stay on the bar. The wrappers below keep a click from reaching panel.
-local function guardScrollButtons(bar)
-  if not bar then return end
-  local function bind(btn, dir)
-    if type(btn) ~= "table" or type(btn.SetScript) ~= "function" then return end
-    btn:SetScript("OnClick", function(self)
-      local parent = (self and self.GetParent and self:GetParent()) or bar
-      if not parent or type(parent.SetValue) ~= "function" then return end
-      local step = tonumber(parent.scrollStep) or 1
-      local cur = 0
-      if type(parent.GetValue) == "function" then
-        local ok, v = pcall(parent.GetValue, parent)
-        if ok then cur = tonumber(plain(v)) or 0 end
-      end
-      pcall(parent.SetValue, parent, cur + dir * step)
-    end)
-  end
-  bind(bar.ScrollUpButton, -1)
-  bind(bar.ScrollDownButton, 1)
-end
-
+-- ScrollUpButton / ScrollDownButton keep Blizzard's OnClick, which calls the
+-- slider's SetValue (and PlaySound). After the custom handler is in place,
+-- that SetValue hits our OnValueChanged cleanly.
 local function setupTemplateBar(bar, scrollStep, onChanged)
+  local prevLock = S.barLock
   S.barLock = true
   bar:SetScript("OnValueChanged", onChanged)
   if bar.SetMinMaxValues then bar:SetMinMaxValues(0, 0) end
   if bar.SetValue then bar:SetValue(0) end
   if bar.SetValueStep then bar:SetValueStep(1) end
   bar.scrollStep = scrollStep
-  guardScrollButtons(bar)
-  S.barLock = false
+  S.barLock = prevLock
 end
 
 local function button(parent, text, w, fn)

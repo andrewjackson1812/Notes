@@ -238,7 +238,17 @@ for i = 1, #sliderFiles do
   local pos = 1
   local n = 0
   while true do
-    local s, e = src:find('CreateFrame%(%s*"Slider".-UIPanelScrollBarTemplate', pos)
+    -- Match both CreateFrame("Slider", ...) and pcall(CreateFrame, "Slider", ...).
+    local s1, e1 = src:find('CreateFrame%(%s*"Slider".-UIPanelScrollBarTemplate', pos)
+    local s2, e2 = src:find('CreateFrame,%s*"Slider".-UIPanelScrollBarTemplate', pos)
+    local s, e
+    if s1 and s2 then
+      if s1 <= s2 then s, e = s1, e1 else s, e = s2, e2 end
+    elseif s1 then
+      s, e = s1, e1
+    elseif s2 then
+      s, e = s2, e2
+    end
     if not s then break end
     n = n + 1
     local window = src:sub(e, math.min(#src, e + 900))
@@ -270,11 +280,16 @@ do
     local minAt = helper:find("SetMinMaxValues")
     local valAt = helper:find("SetValue")
     local lockAt = helper:find("barLock")
+    local prevAt = helper:find("prevLock")
     check("setupTemplateBar locks the bar", lockAt ~= nil)
+    check("setupTemplateBar saves prevLock", prevAt ~= nil)
+    check("setupTemplateBar restores prevLock", helper:find("S%.barLock%s*=%s*prevLock") ~= nil)
     check("setupTemplateBar sets OnValueChanged first", scriptAt and minAt and scriptAt < minAt)
     check("setupTemplateBar SetValue after handler", scriptAt and valAt and scriptAt < valAt)
   end
-  check("PvP guards scroll buttons", src:find("guardScrollButtons", 1, true) ~= nil)
+  check("PvP leaves template scroll button OnClick intact", src:find("guardScrollButtons", 1, true) == nil)
+  check("PvP.lua pcall CreateFrame list bar is scanned", src:find('pcall%(CreateFrame, "Slider", "ForeverPriceNotesPvPListBar"') ~= nil)
+  check("PvP.lua pcall CreateFrame grid bar is scanned", src:find('pcall%(CreateFrame, "Slider", "ForeverPriceNotesPvPGridBar"') ~= nil)
 end
 
 loadAddon("ForeverPriceNotes/PvP.lua", ns)
@@ -312,6 +327,7 @@ if listBar then
   if listBar.ScrollUpButton and listBar.ScrollUpButton.GetScript then
     errors = {}
     local click = listBar.ScrollUpButton:GetScript("OnClick")
+    check("list bar keeps template up button OnClick", type(click) == "function")
     local okUp, errUp = pcall(click, listBar.ScrollUpButton)
     check("list bar up button click is clean", okUp == true, errUp)
     check("list bar up button recorded 0 errors", #errors == 0, errors[1])
@@ -321,9 +337,13 @@ if listBar then
   if listBar.ScrollDownButton and listBar.ScrollDownButton.GetScript then
     errors = {}
     local click = listBar.ScrollDownButton:GetScript("OnClick")
+    check("list bar keeps template down button OnClick", type(click) == "function")
+    local before = listBar:GetValue() or 0
     local okDn, errDn = pcall(click, listBar.ScrollDownButton)
     check("list bar down button click is clean", okDn == true, errDn)
     check("list bar down button recorded 0 errors", #errors == 0, errors[1])
+    -- Blizzard's template OnClick calls the slider SetValue directly.
+    check("list bar down button used slider SetValue", (listBar:GetValue() or 0) >= before)
   else
     check("list bar has ScrollDownButton", false)
   end
@@ -337,6 +357,7 @@ if gridBar then
   if gridBar.ScrollDownButton and gridBar.ScrollDownButton.GetScript then
     errors = {}
     local click = gridBar.ScrollDownButton:GetScript("OnClick")
+    check("grid bar keeps template down button OnClick", type(click) == "function")
     local okDn, errDn = pcall(click, gridBar.ScrollDownButton)
     check("grid bar down button click is clean", okDn == true, errDn)
     check("grid bar down button recorded 0 errors", #errors == 0, errors[1])

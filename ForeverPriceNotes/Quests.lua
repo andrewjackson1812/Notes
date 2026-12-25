@@ -3203,9 +3203,7 @@ local function questsBuildBody(D, win, hooks)
   local _in = -math.floor(((_g - _tw) / 2) + 0.5)
   slider:SetPoint("TOPRIGHT", listCol, "TOPRIGHT", _in, -_bh)
   slider:SetPoint("BOTTOMRIGHT", listCol, "BOTTOMRIGHT", _in, _bh)
-  slider:SetMinMaxValues(0, 0)
-  slider:SetValueStep(1)
-  slider:SetObeyStepOnDrag(true)
+  -- 0.19.8: replace UIPanelScrollBarTemplate OnValueChanged before SetMinMaxValues.
   slider:SetScript("OnValueChanged", function(self, value)
     local v = math.floor((tonumber(value) or 0) + 0.5)
     if v ~= D.getListOffset() then
@@ -3213,6 +3211,9 @@ local function questsBuildBody(D, win, hooks)
       D.ns.Quests_PaintList()
     end
   end)
+  slider:SetMinMaxValues(0, 0)
+  slider:SetValueStep(1)
+  slider:SetObeyStepOnDrag(true)
   D.Q.slider = slider
 
   listCol:EnableMouseWheel(true)
@@ -3586,14 +3587,16 @@ local function questsBuildBody(D, win, hooks)
   D.Q.dScroll, D.Q.dChild, D.Q.dText = dScroll, dChild, dText
   local dSlider = CreateFrame("Slider", "ForeverPriceNotesQuestDetailSlider", mid, "UIPanelScrollBarTemplate")
   dSlider:SetWidth(D.ns.LAYOUT_SCROLL_TRACK_W or 16)
-  dSlider:SetMinMaxValues(0, 0)
-  dSlider:SetValueStep(1)
-  if dSlider.SetObeyStepOnDrag then dSlider:SetObeyStepOnDrag(true) end
+  -- 0.19.8: replace UIPanelScrollBarTemplate OnValueChanged before SetMinMaxValues.
+  -- mid is a Frame; the custom handler scrolls dScroll, not mid.
   dSlider:SetScript("OnValueChanged", function(self, value)
     if D.Q.dScroll and D.Q.dScroll.SetVerticalScroll then
       pcall(D.Q.dScroll.SetVerticalScroll, D.Q.dScroll, value or 0)
     end
   end)
+  dSlider:SetMinMaxValues(0, 0)
+  dSlider:SetValueStep(1)
+  if dSlider.SetObeyStepOnDrag then dSlider:SetObeyStepOnDrag(true) end
   D.Q.dSlider = dSlider
 
   -- Right: chain
@@ -3690,9 +3693,7 @@ local function questsBuildBody(D, win, hooks)
   end)
   local cSlider = CreateFrame("Slider", "ForeverPriceNotesQuestChainSlider", right, "UIPanelScrollBarTemplate")
   cSlider:SetWidth(D.ns.LAYOUT_SCROLL_TRACK_W or 16)
-  cSlider:SetMinMaxValues(0, 0)
-  cSlider:SetValueStep(1)
-  if cSlider.SetObeyStepOnDrag then cSlider:SetObeyStepOnDrag(true) end
+  -- 0.19.8: replace UIPanelScrollBarTemplate OnValueChanged before SetMinMaxValues.
   cSlider:SetScript("OnValueChanged", function(_, value)
     local v = math.floor((tonumber(value) or 0) + 0.5)
     if v ~= (D.Q.chainOffset or 0) then
@@ -3700,6 +3701,9 @@ local function questsBuildBody(D, win, hooks)
       D.ns.Quests_PaintChain()
     end
   end)
+  cSlider:SetMinMaxValues(0, 0)
+  cSlider:SetValueStep(1)
+  if cSlider.SetObeyStepOnDrag then cSlider:SetObeyStepOnDrag(true) end
   cSlider:Hide()
   D.Q.chainSlider = cSlider
 

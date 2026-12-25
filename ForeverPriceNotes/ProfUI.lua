@@ -335,6 +335,16 @@ end
 local function makeScrollBar(parent, name, scroll, child, step)
   local slider = CreateFrame("Slider", name, parent, "UIPanelScrollBarTemplate")
   slider:SetWidth(ns.LAYOUT_SCROLL_TRACK_W or 16)
+  -- 0.19.8: attach the custom handler before SetMinMaxValues. These bars are
+  -- parented to a ScrollFrame today; the order still matches the other tabs.
+  slider:SetScript("OnValueChanged", function(self, value)
+    if self.fpnSetting then
+      return
+    end
+    if scroll.SetVerticalScroll then
+      scroll:SetVerticalScroll(tonumber(value) or 0)
+    end
+  end)
   if slider.SetMinMaxValues then
     slider:SetMinMaxValues(0, 0)
   end
@@ -344,14 +354,6 @@ local function makeScrollBar(parent, name, scroll, child, step)
   if slider.SetObeyStepOnDrag then
     slider:SetObeyStepOnDrag(true)
   end
-  slider:SetScript("OnValueChanged", function(self, value)
-    if self.fpnSetting then
-      return
-    end
-    if scroll.SetVerticalScroll then
-      scroll:SetVerticalScroll(tonumber(value) or 0)
-    end
-  end)
   slider:Hide()
   scroll:EnableMouseWheel(true)
   scroll:SetScript("OnMouseWheel", function(self, delta)

@@ -59,14 +59,14 @@ UI and safety for Notes 0.20.0. Branch `cursor/fpn-0200-pr-a-ui-safety-0605`, ba
 
 - **Settings regroup (B2).** Display only. All 60 entries and slash commands stay. Nine groups, most-used first: Notes window and map, Price replies and tooltips, Quest map/minimap/tracker, Trackers, Item level, PvP, Professions, Mining, Diagnostic logs. Intro text notes that calculator gold options are in `/pnotes questopts` or the Calc panel's Gold options button. No calculator gold rows were added to Settings.
 - **Calc Gold options.** A Gold options button on the Calc panel opens the existing Quest options window (`ns.QWUI_ToggleOptions`, same path as `/pnotes questopts`). It does not take keyboard focus.
-- **Focus clears (B5/C7).** The main Notes window `OnHide` clears the note EditBox and calc EditBox when they have focus, so X, Escape, `hideWindow`, and any parent hide all release the keyboard. PvP, Professions, and Mining clear their search boxes in each panel's own `OnHide`. Every `SetAutoFocus(false)` stays.
+- **Focus clears (B5/C7).** The main Notes window `OnHide` clears the note EditBox and calc EditBox when they have focus, so X, Escape, `hideWindow`, and any parent hide all release the keyboard. PvP, Professions, and Mining clear their search boxes in each panel's own `OnHide`. Quest options `OnHide` clears the AH cut % EditBox. Every `SetAutoFocus(false)` stays.
 - **UISpecialFrames (C8).** The Loot window and BIS dropdown append once, matching the Quests faction list. They are no longer inserted at index 1.
 - **Screen fit (B6/C9).** On restore, width and height clamp to `UIParent` minus 40 (same rule as `ns.BIS_ScreenMax`). Resize bounds use the same cap. If the saved anchor would push the title bar off screen, the window re-anchors to CENTER. `saveLayout` saves the clamped size.
-- **Minimap menu (B4).** The existing three rows stay (BG Tracker, Edit BG Tracker..., Hide minimap button). Added Quests, BIS, Mining route On/Off, Errors, and Settings. Each row calls the existing open or toggle path and closes the menu. Mining route shows On/Off like BG Tracker.
+- **Minimap menu (B4).** The existing three rows stay (BG Tracker, Edit BG Tracker..., Hide minimap button). Added Quests, BIS, Mining route On/Off, Errors, and Settings. Hide minimap button is last, after Settings. Each row calls the existing open or toggle path and closes the menu. Mining route shows On/Off like BG Tracker.
 - **Comment.** `Layout_FixedTabs` keep-order comment now includes PvP. The AHCore / `ah_item` QuestDB load text is left for PR B.
 - Version 0.20.0 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/ui_safety_0200.lua`, `tests/minimap_menu_0200.lua`. Checksums: `ForeverPriceNotes_v0.20.0.FILES.SHA256SUMS`.
 
-Files: `ForeverPriceNotes/SettingsLogic.lua`, `Calc.lua`, `Core.lua`, `PvP.lua`, `ProfUI.lua`, `MiningUI.lua`, `LootUI.lua`, `BIS.lua`, `BGTracker.lua`, `LayoutPlan.lua`, TOC, `Logic.lua`, docs, `tests/ui_safety_0200.lua`, `tests/minimap_menu_0200.lua`, `tests/bg_tracker/minimap_menu_sim.lua`, `tests/bg_tracker/bg_editor_sim.lua`, `tests/pvp_scroll_0198.lua`, `tests/test_0150.lua`.
+Files: `ForeverPriceNotes/SettingsLogic.lua`, `Calc.lua`, `Core.lua`, `PvP.lua`, `ProfUI.lua`, `MiningUI.lua`, `LootUI.lua`, `BIS.lua`, `BGTracker.lua`, `QuestWorld.lua`, `LayoutPlan.lua`, TOC, `Logic.lua`, docs, `tests/ui_safety_0200.lua`, `tests/minimap_menu_0200.lua`, `tests/bg_tracker/minimap_menu_sim.lua`, `tests/bg_tracker/bg_editor_sim.lua`, `tests/pvp_scroll_0198.lua`, `tests/test_0150.lua`.
 
 ## 0.19.8
 

@@ -120,8 +120,8 @@ ok("hide_option", label("hide") == "Hide minimap button", "old right-click actio
 ok("edit_option", label("bgedit") == "Edit BG Tracker...", "Edit BG Tracker... option missing: " .. tostring(label("bgedit")))
 local ids = {}
 for _, r in ipairs(rows()) do ids[#ids + 1] = tostring(r.fpnId) end
-ok("eight_rows", #rows() == 8 and ids[1] == "bgtracker" and ids[2] == "bgedit" and ids[3] == "hide"
-  and ids[4] == "quests" and ids[5] == "bis" and ids[6] == "mining" and ids[7] == "errors" and ids[8] == "settings",
+ok("eight_rows", #rows() == 8 and ids[1] == "bgtracker" and ids[2] == "bgedit" and ids[3] == "quests"
+  and ids[4] == "bis" and ids[5] == "mining" and ids[6] == "errors" and ids[7] == "settings" and ids[8] == "hide",
   "menu rows are " .. table.concat(ids, ","))
 ok("menu_height", menu() and menu():GetHeight() == 172, "8-row menu height is " .. tostring(menu() and menu():GetHeight()) .. ", expected 172")
 ok("strata", menu() and menu()._strata == "FULLSCREEN_DIALOG", "menu not on FULLSCREEN_DIALOG")

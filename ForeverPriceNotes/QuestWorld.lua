@@ -747,6 +747,10 @@ local function buildOptions()
   note:SetJustifyH("LEFT")
   U.questieNote = note
   f:SetScript("OnShow", function() U.PaintOptions() end)
+  f:SetScript("OnHide", function()
+    local cutBox = U.cutBox
+    if cutBox and cutBox.HasFocus and cutBox:HasFocus() then cutBox:ClearFocus() end
+  end)
   return f
 end
 

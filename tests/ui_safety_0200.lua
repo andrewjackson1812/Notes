@@ -689,6 +689,26 @@ if opts then
 end
 check("Quest options open does not take keyboard focus", cutFocused ~= true)
 
+-- S1: hiding Quest options clears AH cut % focus.
+local cutBox = nil
+if opts then
+  local function findEdit(f)
+    if cutBox then return end
+    if f._type == "EditBox" then cutBox = f; return end
+    for i = 1, #(f._kids or {}) do findEdit(f._kids[i]) end
+  end
+  findEdit(opts)
+end
+check("Quest options AH cut box exists", cutBox ~= nil)
+if cutBox then
+  check("AH cut SetAutoFocus false", cutBox._autoFocus == false)
+  if not opts:IsShown() and ns.QWUI_ToggleOptions then ns.QWUI_ToggleOptions() end
+  cutBox:SetFocus()
+  check("AH cut focused before hide", cutBox:HasFocus() == true)
+  opts:Hide()
+  check("AH cut focus cleared on Quest options Hide", cutBox:HasFocus() ~= true)
+end
+
 -- keep slash commands present
 check("slash /pnotes registered", SlashCmdList.FOREVERPRICENOTES ~= nil)
 check("db.version not bumped past existing migrate", db.version == nil or tonumber(db.version) ~= nil)

@@ -1263,12 +1263,12 @@ local function mmItems()
   return {
     { id = "bgtracker", label = "BG Tracker: " .. (mmShown() and "On" or "Off"), on = mmShown() },
     { id = "bgedit", label = "Edit BG Tracker..." },
-    { id = "hide", label = "Hide minimap button" },
     { id = "quests", label = "Quests" },
     { id = "bis", label = "BIS" },
     { id = "mining", label = "Mining route: " .. (mmMiningOn() and "On" or "Off"), on = mmMiningOn() },
     { id = "errors", label = "Errors" },
     { id = "settings", label = "Settings" },
+    { id = "hide", label = "Hide minimap button" },
   }
 end
 

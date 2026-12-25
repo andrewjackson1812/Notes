@@ -117,7 +117,7 @@ ok("errors_row", label("errors") == "Errors", "Errors row missing: " .. tostring
 ok("settings_row", label("settings") == "Settings", "Settings row missing: " .. tostring(label("settings")))
 local ids = {}
 for _, r in ipairs(rows()) do ids[#ids + 1] = tostring(r.fpnId) end
-ok("row_order", table.concat(ids, ",") == "bgtracker,bgedit,hide,quests,bis,mining,errors,settings",
+ok("row_order", table.concat(ids, ",") == "bgtracker,bgedit,quests,bis,mining,errors,settings,hide",
   "menu rows are " .. table.concat(ids, ","))
 
 -- Escape / outside click still close cleanly, before other windows register their own listeners.

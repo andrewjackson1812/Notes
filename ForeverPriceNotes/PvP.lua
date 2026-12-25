@@ -2,6 +2,9 @@
 -- Built the first time the tab is shown. ForeverPriceNotes_PvPDB loads then, and
 -- never during combat. Opening the tab in combat arms one PLAYER_REGEN_ENABLED
 -- retry. Rows use the item id for the game tooltip, chat link, and dressing room.
+-- 0.19.8: list and grid scroll bars replace UIPanelScrollBarTemplate's default
+-- OnValueChanged before SetMinMaxValues or SetValue. That default calls
+-- GetParent():SetVerticalScroll, and the PvP panel is a plain Frame.
 local _, ns = ...
 local P = ns.PvP
 
@@ -1008,6 +1011,45 @@ local function toggleKey(key)
 end
 
 -- ---------------------------------------------------------------- build
+-- UIPanelScrollBarTemplate (Forever 1.60.1 SecureScrollTemplates.lua) ships
+-- OnValueChanged as self:GetParent():SetVerticalScroll(value). The PvP bars
+-- are parented to panel, a Frame with no SetVerticalScroll, so the custom
+-- handler must be attached before SetMinMaxValues or SetValue. barLock keeps
+-- that handler from painting while the bar is first configured.
+-- ScrollUpButton / ScrollDownButton call the slider's SetValue (not
+-- GetParent():GetParent()). After the custom handler is in place those clicks
+-- stay on the bar. The wrappers below keep a click from reaching panel.
+local function guardScrollButtons(bar)
+  if not bar then return end
+  local function bind(btn, dir)
+    if type(btn) ~= "table" or type(btn.SetScript) ~= "function" then return end
+    btn:SetScript("OnClick", function(self)
+      local parent = (self and self.GetParent and self:GetParent()) or bar
+      if not parent or type(parent.SetValue) ~= "function" then return end
+      local step = tonumber(parent.scrollStep) or 1
+      local cur = 0
+      if type(parent.GetValue) == "function" then
+        local ok, v = pcall(parent.GetValue, parent)
+        if ok then cur = tonumber(plain(v)) or 0 end
+      end
+      pcall(parent.SetValue, parent, cur + dir * step)
+    end)
+  end
+  bind(bar.ScrollUpButton, -1)
+  bind(bar.ScrollDownButton, 1)
+end
+
+local function setupTemplateBar(bar, scrollStep, onChanged)
+  S.barLock = true
+  bar:SetScript("OnValueChanged", onChanged)
+  if bar.SetMinMaxValues then bar:SetMinMaxValues(0, 0) end
+  if bar.SetValue then bar:SetValue(0) end
+  if bar.SetValueStep then bar:SetValueStep(1) end
+  bar.scrollStep = scrollStep
+  guardScrollButtons(bar)
+  S.barLock = false
+end
+
 local function button(parent, text, w, fn)
   local b = CreateFrame("Button", nil, parent)
   b:SetSize(w, 18)
@@ -1171,11 +1213,7 @@ local function buildPanel(win)
   listBar:SetWidth(12)
   listBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -74 - 16)
   listBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36 + 16)
-  listBar:SetMinMaxValues(0, 0)
-  listBar:SetValue(0)
-  listBar:SetValueStep(1)
-  listBar.scrollStep = 1
-  listBar:SetScript("OnValueChanged", function(_, value)
+  setupTemplateBar(listBar, 1, function(_, value)
     if S.barLock then return end
     S.offset = P.ClampOffset(value, S.lineCount or 0, visibleCount())
     paint()
@@ -1213,11 +1251,7 @@ local function buildPanel(win)
   gridBar:SetWidth(12)
   gridBar:SetPoint("TOPRIGHT", panel, "TOPRIGHT", -8, -92 - 16)
   gridBar:SetPoint("BOTTOMRIGHT", panel, "BOTTOMRIGHT", -8, 36 + 16)
-  gridBar:SetMinMaxValues(0, 0)
-  gridBar:SetValue(0)
-  gridBar:SetValueStep(1)
-  gridBar.scrollStep = 48
-  gridBar:SetScript("OnValueChanged", function(_, value)
+  setupTemplateBar(gridBar, 48, function(_, value)
     if S.barLock then return end
     local contentH, viewH = gridMetrics()
     S.gridOffset = P.ClampScroll(value, contentH, viewH)

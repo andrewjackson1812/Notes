@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.19.7: handoff notes
+# Notes (ForeverPriceNotes) 0.19.8: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.19.7** (Interface 16001) on branch `cursor/ilvl-combat-inspect-2890`, based on `main` at `056b887` (0.19.6). Previous version: 0.19.6.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2, 0.19.3, 0.19.4, 0.19.5, 0.19.6 and 0.19.7 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), and #16 (0.19.6) are merged into `main`.
+- Version **0.19.8** (Interface 16001) on branch `cursor/pvp-scrollbar-0198-8d7a`, based on `main` at `765b438` (0.19.7). Previous version: 0.19.7.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2, 0.19.3, 0.19.4, 0.19.5, 0.19.6, 0.19.7, and 0.19.8 are not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), and #17 (0.19.7) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,17 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.19.8
+
+PvP tab scroll bars no longer call `SetVerticalScroll` on the panel. Branch `cursor/pvp-scrollbar-0198-8d7a`, based on 0.19.7 (`765b438`). Not installed or checked in game yet.
+
+- **Cause.** `ForeverPriceNotes/PvP.lua` created `listBar` and `gridBar` with `UIPanelScrollBarTemplate` parented to `panel`, a plain Frame. `SetValue(0)` ran before `SetScript("OnValueChanged", ...)`. Forever 1.60.1 `SecureScrollTemplates.lua` default `OnValueChanged` calls `self:GetParent():SetVerticalScroll(value)`, which errors because `panel` has no `SetVerticalScroll`. Stack: `PvP.lua` `SetValue` during `PvP_SetShown`.
+- **Fix.** `setupTemplateBar` attaches the custom `OnValueChanged` first, holds `S.barLock` during `SetMinMaxValues` / `SetValue`, then guards `ScrollUpButton` / `ScrollDownButton` so a click only calls the slider's `SetValue`. The same setup order is applied to the other `UIPanelScrollBarTemplate` sliders whose parent is a Frame (`QuestTrack.lua`, `AHUI.lua`, `BIS.lua`, `Tier.lua`, `Quests.lua`) and to `ProfUI.lua` `makeScrollBar`.
+- Forever 1.60.1 up/down buttons call `parent:SetValue` on the slider. They do not call `GetParent():GetParent()`. After the custom handler is attached, a click stays on the bar.
+- Version 0.19.8 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/pvp_scroll_0198.lua`. Checksums: `ForeverPriceNotes_v0.19.8.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/PvP.lua`, `QuestTrack.lua`, `AHUI.lua`, `BIS.lua`, `Tier.lua`, `Quests.lua`, `ProfUI.lua`, TOC, `Logic.lua`, docs, `tests/pvp_scroll_0198.lua`.
 
 ## 0.19.7
 

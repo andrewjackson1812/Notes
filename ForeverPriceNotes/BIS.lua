@@ -1084,9 +1084,7 @@ local function build()
   local inset = -math.floor(((g - tw) / 2) + 0.5)
   slider:SetPoint("TOPRIGHT", list, "TOPRIGHT", inset, -bh)
   slider:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", inset, bh)
-  slider:SetMinMaxValues(0, 0)
-  slider:SetValueStep(1)
-  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+  -- 0.19.8: replace UIPanelScrollBarTemplate OnValueChanged before SetMinMaxValues.
   slider:SetScript("OnValueChanged", function(_, value)
     local v = math.floor((tonumber(value) or 0) + 0.5)
     if v ~= offset then
@@ -1094,6 +1092,9 @@ local function build()
       paintRows()
     end
   end)
+  slider:SetMinMaxValues(0, 0)
+  slider:SetValueStep(1)
+  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
   B.slider = slider
 
   local empty = list:CreateFontString(nil, "OVERLAY")

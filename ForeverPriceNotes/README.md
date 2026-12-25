@@ -1,4 +1,10 @@
-# Notes 0.19.7
+# Notes 0.19.8
+
+## 0.19.8 (25 Dec 2026): PvP tab scroll bars no longer call SetVerticalScroll on the panel
+
+- Opening the PvP tab no longer errors with `attempt to call a nil value` in `SecureScrollTemplates.lua`. The list and talent-grid bars replace `UIPanelScrollBarTemplate`'s default `OnValueChanged` before `SetMinMaxValues` or `SetValue`.
+- Other `UIPanelScrollBarTemplate` sliders whose parent is a plain Frame now attach their custom handler before `SetMinMaxValues` as well.
+- Version 0.19.8 in the TOC and Logic.lua (ns.VERSION). Targeted tests: `tests/pvp_scroll_0198.lua`. Checksums: ForeverPriceNotes_v0.19.8.FILES.SHA256SUMS. Not installed or checked in game yet.
 
 ## 0.19.7 (24 Dec 2026): combat hover inspect no longer calls restricted APIs
 

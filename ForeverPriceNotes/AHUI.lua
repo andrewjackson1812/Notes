@@ -1009,14 +1009,15 @@ local function build()
   A.treeFrame = tf
   local ts = CreateFrame("Slider", "ForeverPriceNotesAHTreeSlider", tf, "UIPanelScrollBarTemplate")
   ts:SetWidth(ns.LAYOUT_SCROLL_TRACK_W or 16)
-  ts:SetMinMaxValues(0, 0)
-  ts:SetValueStep(1)
-  if ts.SetObeyStepOnDrag then ts:SetObeyStepOnDrag(true) end
+  -- 0.19.8: replace UIPanelScrollBarTemplate OnValueChanged before SetMinMaxValues.
   ts:SetScript("OnValueChanged", function(_, value)
     if A.settingTree then return end
     local v = math.floor((tonumber(value) or 0) + 0.5)
     if v ~= A.treeOffset then A.treeOffset = v; ns.AH_LayoutPanel() end
   end)
+  ts:SetMinMaxValues(0, 0)
+  ts:SetValueStep(1)
+  if ts.SetObeyStepOnDrag then ts:SetObeyStepOnDrag(true) end
   ts:Hide()
   A.treeSlider = ts
 
@@ -1048,9 +1049,7 @@ local function build()
   A.list = list
   local slider = CreateFrame("Slider", "ForeverPriceNotesAHSlider", list, "UIPanelScrollBarTemplate")
   slider:SetWidth(ns.LAYOUT_SCROLL_TRACK_W or 16)
-  slider:SetMinMaxValues(0, 0)
-  slider:SetValueStep(1)
-  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+  -- 0.19.8: replace UIPanelScrollBarTemplate OnValueChanged before SetMinMaxValues.
   slider:SetScript("OnValueChanged", function(_, value)
     if A.settingSlider then return end
     local v = math.floor((tonumber(value) or 0) + 0.5)
@@ -1059,6 +1058,9 @@ local function build()
       paint()
     end
   end)
+  slider:SetMinMaxValues(0, 0)
+  slider:SetValueStep(1)
+  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
   slider:Hide()
   A.slider = slider
 

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.19.8 (25 Dec 2026): PvP tab scroll bars no longer call SetVerticalScroll on the panel
+
+- Opening the PvP tab no longer errors with `attempt to call a nil value` from `UIPanelScrollBarTemplate`. `listBar` and `gridBar` are parented to the PvP panel, a plain Frame, and previously called `SetValue` before replacing the template's default `OnValueChanged`, which calls `GetParent():SetVerticalScroll`.
+- The custom handler is now attached first, with `barLock` held during initial setup. Up and down buttons on those bars change the slider value only.
+- Other `UIPanelScrollBarTemplate` sliders parented to a Frame now attach their custom `OnValueChanged` before `SetMinMaxValues`.
+- Version 0.19.8 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/pvp_scroll_0198.lua`. Checksums: `ForeverPriceNotes_v0.19.8.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.19.7 (24 Dec 2026): combat hover inspect no longer calls restricted APIs
 
 - Hovering a friendly player in combat no longer calls `CheckInteractDistance`, `CanInspect`, or `NotifyInspect`. Those calls were evaluated before the inspect gate's combat check, so `CheckInteractDistance` on a teammate fired `ADDON_ACTION_BLOCKED` (Warsong Gulch: 179 blocked actions in 6.5 minutes).

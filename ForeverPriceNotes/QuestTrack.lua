@@ -673,9 +673,8 @@ local function buildPicker(win)
   local inset = -math.floor(((g - tw) / 2) + 0.5)
   slider:SetPoint("TOPRIGHT", lf, "TOPRIGHT", inset, -bh)
   slider:SetPoint("BOTTOMRIGHT", lf, "BOTTOMRIGHT", inset, bh)
-  slider:SetMinMaxValues(0, 0)
-  slider:SetValueStep(1)
-  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+  -- 0.19.8: replace UIPanelScrollBarTemplate OnValueChanged before SetMinMaxValues.
+  -- lf is a Frame, so the template default would call lf:SetVerticalScroll.
   slider:SetScript("OnValueChanged", function(_, value)
     local v = math.floor((tonumber(value) or 0) + 0.5)
     if v ~= pickerOffset then
@@ -683,6 +682,9 @@ local function buildPicker(win)
       ns.QuestTrack_PaintPicker()
     end
   end)
+  slider:SetMinMaxValues(0, 0)
+  slider:SetValueStep(1)
+  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
   slider:Hide()
   P.slider = slider
   P.empty = mkFs(lf, "GameFontDisableSmall", 0.7, 0.7, 0.7)
@@ -785,9 +787,8 @@ function ns.QuestTrack_Build(handle)
   local inset = -math.floor(((g - tw) / 2) + 0.5)
   slider:SetPoint("TOPRIGHT", list, "TOPRIGHT", inset, -bh)
   slider:SetPoint("BOTTOMRIGHT", list, "BOTTOMRIGHT", inset, bh)
-  slider:SetMinMaxValues(0, 0)
-  slider:SetValueStep(1)
-  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
+  -- 0.19.8: replace UIPanelScrollBarTemplate OnValueChanged before SetMinMaxValues.
+  -- list is a Frame, so the template default would call list:SetVerticalScroll.
   slider:SetScript("OnValueChanged", function(_, value)
     local v = math.floor((tonumber(value) or 0) + 0.5)
     if v ~= offset then
@@ -795,6 +796,9 @@ function ns.QuestTrack_Build(handle)
       paintRows()
     end
   end)
+  slider:SetMinMaxValues(0, 0)
+  slider:SetValueStep(1)
+  if slider.SetObeyStepOnDrag then slider:SetObeyStepOnDrag(true) end
   slider:Hide()
   T.slider = slider
   buildPicker(win)

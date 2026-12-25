@@ -14,12 +14,17 @@ ns.SettingsLogic = L
 -- via: "pn" (/pnotes), "ah" (/ahp), "fmine" (/fmine)
 -- key: path under ForeverPriceNotesDB; def: value used when the key is not saved yet;
 -- invert: the saved key means "hidden" (switch on = key false); onValue: a non-boolean saved value.
+-- 0.20.0: nine groups, most-used first. Display only: saved keys and slash commands stay the same.
 L.GROUPS = {
+  { id = "notes", title = "Notes window and map (/pnotes)" },
   { id = "ah", title = "Price replies and tooltips (/ahp)" },
-  { id = "pn", title = "Notes window, map and trackers (/pnotes)" },
-  { id = "qw", title = "Quest map, minimap and tracker (/pnotes qw)" },
-  { id = "mining", title = "Mining routes and arrow (/fmine)" },
-  { id = "diag", title = "Diagnostic logs (for bug reports)" },
+  { id = "qw", title = "Quest map, minimap and tracker (/pnotes)" },
+  { id = "trackers", title = "Trackers (/pnotes)" },
+  { id = "ilvl", title = "Item level (/pnotes)" },
+  { id = "pvp", title = "PvP (/pnotes)" },
+  { id = "profs", title = "Professions (/pnotes)" },
+  { id = "mining", title = "Mining (/fmine)" },
+  { id = "diag", title = "Diagnostic logs (/pnotes)" },
 }
 
 L.ENTRIES = {
@@ -80,99 +85,99 @@ L.ENTRIES = {
     help = "Shows when the prices were last refreshed, in 24-hour time, so you can tell old prices from fresh "
       .. "ones. Turn it off for shorter tooltips. Default: on." },
   -- ------------------------------------------------------------------ /pnotes
-  { id = "pn_minimap", group = "pn", label = "Notes minimap button", via = "pn", kind = "toggle",
+  { id = "pn_minimap", group = "notes", label = "Notes minimap button", via = "pn", kind = "toggle",
     cmd = "minimap", slash = "/pnotes minimap", key = "minimapHide", def = false, invert = true,
     help = "The round Notes button on the minimap ring. Click it to open or close the window; Shift+click "
       .. "opens Gold sessions. Turn it off if your minimap is crowded; /pnotes still opens the window. "
       .. "Default: on (shown)." },
-  { id = "pn_map", group = "pn", label = "Zone map beside the notes", via = "pn", kind = "toggle",
+  { id = "pn_map", group = "notes", label = "Zone map beside the notes", via = "pn", kind = "toggle",
     cmd = "map", slash = "/pnotes map", key = "showMap", def = false,
     help = "Shows the zone map on the right side of the Notes window, with your pins, quest pins and "
       .. "mining routes. Turn it on when you want to see where things are; off gives the notes more room. "
       .. "Default: off." },
-  { id = "pn_split", group = "pn", label = "Keep my map and notes split", via = "pn", kind = "pair",
+  { id = "pn_split", group = "notes", label = "Keep my map and notes split", via = "pn", kind = "pair",
     cmd = "split", onWord = "keep", offWord = "reset", slash = "/pnotes split keep|reset", key = "mapSplit", def = nil,
     help = "Drag the divider between the map and the notes to give either side more room; the split is saved and "
       .. "stays in proportion when you resize the window. Uncheck this (or double-click the divider) to go back to "
       .. "the default split. Default: off (default split)." },
   -- 0.12.0: waypoint arrow (/wayp is the same command; Tim, 7 Dec 2026 10:48 EST "toggled on off").
-  { id = "pn_wayp", group = "pn", label = "Waypoint arrow open", via = "pn", kind = "onoff",
+  { id = "pn_wayp", group = "notes", label = "Waypoint arrow open", via = "pn", kind = "onoff",
     cmd = "way", slash = "/pnotes way on|off", key = "travelArrow.hidden", def = false, invert = true,
     help = "The on-screen arrow that points at coordinates you typed (/wayp 45.2 60.1, or right-click the arrow "
       .. "to type). Off closes it and keeps the waypoint; nothing runs while it is closed. With no waypoint yet, "
       .. "on opens an empty arrow with a box to type one. Same as /wayp. Default: on (open)." },
-  { id = "pn_wayp_lock", group = "pn", label = "Waypoint arrow locked in place", via = "pn", kind = "pair",
+  { id = "pn_wayp_lock", group = "notes", label = "Waypoint arrow locked in place", via = "pn", kind = "pair",
     cmd = "way", onWord = "lock", offWord = "unlock", slash = "/pnotes way lock|unlock", key = "travelArrow.locked", def = false,
     help = "Stops the waypoint arrow from being dragged by accident. Unlock it to drag it somewhere else (not in "
       .. "combat), then lock it again. /wayp reset puts it back at the top middle. Default: off (unlocked)." },
-  { id = "pn_bistip", group = "pn", label = "Best in Slot line in item tooltips", via = "pn", kind = "onoff",
+  { id = "pn_bistip", group = "notes", label = "Best in Slot line in item tooltips", via = "pn", kind = "onoff",
     cmd = "bistip", slash = "/pnotes bistip on|off", key = "bis.tooltip", def = true,
     help = "Adds a line to item tooltips when the item is in the Best in Slot list for your class, spec and "
       .. "level (Forever sources). Turn it off if you don't follow BiS lists. Default: on." },
-  { id = "pn_ilvl", group = "pn", label = "Item level on the character sheet", via = "pn", kind = "onoff",
+  { id = "pn_ilvl", group = "ilvl", label = "Item level on the character sheet", via = "pn", kind = "onoff",
     cmd = "ilvl", slash = "/pnotes ilvl on|off", key = "ilvl.show", def = true,
     help = "Shows your average equipped item level as a small line (\"Item Level 62.4\") on the character sheet, "
       .. "just under your level, race and class line. It updates when you change gear. Shirt and tabard do not "
       .. "count; hover it to see how it was counted and what TacoTip would show. Default: on." },
-  { id = "pn_ilvl_lock", group = "pn", label = "Item level line locked in place", via = "pn", kind = "pair",
+  { id = "pn_ilvl_lock", group = "ilvl", label = "Item level line locked in place", via = "pn", kind = "pair",
     cmd = "ilvl", onWord = "lock", offWord = "unlock", slash = "/pnotes ilvl lock|unlock", key = "ilvl.locked", def = true,
     help = "Off (unlocked): drag the item level line anywhere on the left side of the character sheet; it keeps "
       .. "that spot. On (locked): it can't be dragged by accident. /pnotes ilvl reset puts it back under your "
       .. "level line. Default: on (locked)." },
-  { id = "pn_ilvl_rule", group = "pn", label = "Item level: two-hand weapon counts twice", via = "pn", kind = "pair",
+  { id = "pn_ilvl_rule", group = "ilvl", label = "Item level: two-hand weapon counts twice", via = "pn", kind = "pair",
     cmd = "ilvl rule", onWord = "classic", offWord = "tacotip", slash = "/pnotes ilvl rule classic|tacotip",
     key = "ilvl.rule", def = "tacotip", onValue = "classic",
     help = "On: a two-hand weapon with an empty off-hand counts twice in the average (the usual Classic way). "
       .. "Off: it counts once, the same math as the TacoTip addon. Only matters while you wield a two-hand "
       .. "weapon. Default: off (counts once, like TacoTip)." },
-  { id = "pn_ilvl_inspect", group = "pn", label = "Item level on the Inspect window", via = "pn", kind = "onoff",
+  { id = "pn_ilvl_inspect", group = "ilvl", label = "Item level on the Inspect window", via = "pn", kind = "onoff",
     cmd = "ilvl inspect", slash = "/pnotes ilvl inspect on|off", key = "ilvl.inspect", def = true,
     help = "Shows the other player's average item level on the Inspect window, under their level line. "
       .. "Uses the same counting as your character sheet. Needs item level on. Default: on." },
-  { id = "pn_ilvl_tooltip", group = "pn", label = "Item level on player hover tooltips", via = "pn", kind = "onoff",
+  { id = "pn_ilvl_tooltip", group = "ilvl", label = "Item level on player hover tooltips", via = "pn", kind = "onoff",
     cmd = "ilvl tooltip", slash = "/pnotes ilvl tooltip on|off", key = "ilvl.tooltip", def = true,
     help = "Adds Item Level to a player tooltip when you hover them. Your own tooltip is counted from your gear. "
       .. "Other players are inspected in the background when it is safe (out of combat, Inspect window closed, "
       .. "in range) and the number is remembered for a few minutes. Needs item level on. Default: on." },
-  { id = "pn_ilvl_itemtooltip", group = "pn", label = "Item level on gear item tooltips", via = "pn", kind = "onoff",
+  { id = "pn_ilvl_itemtooltip", group = "ilvl", label = "Item level on gear item tooltips", via = "pn", kind = "onoff",
     cmd = "ilvl itemtooltip", slash = "/pnotes ilvl itemtooltip on|off", key = "ilvl.itemtooltip", def = true,
     help = "Adds Item Level to the tooltip of each armor or weapon you hover (bags, bank, character sheet, "
       .. "Inspect, auction house, loot, chat links). Skips shirts, tabards, bags, ammo, and quivers. "
       .. "Does not add a second line when the tooltip already shows Item Level. Needs item level on. Default: on." },
-  { id = "pn_ilvl_slots", group = "pn",
+  { id = "pn_ilvl_slots", group = "ilvl",
     label = "Item level on character and Inspect slot icons", via = "pn", kind = "onoff",
     cmd = "ilvl slots", slash = "/pnotes ilvl slots on|off", key = "ilvl.slots", def = true,
     help = "Shows each equipped item's item level on its slot icon on your character sheet and on the Inspect "
       .. "window. Shirt and tabard stay blank. Inspect numbers wait until that player's gear has loaded. "
       .. "Needs item level on. Default: on." },
-  { id = "pn_ilvl_bags", group = "pn", label = "Item level on bag slot icons", via = "pn", kind = "onoff",
+  { id = "pn_ilvl_bags", group = "ilvl", label = "Item level on bag slot icons", via = "pn", kind = "onoff",
     cmd = "ilvl bags", slash = "/pnotes ilvl bags on|off", key = "ilvl.bags", def = true,
     help = "Shows each armor or weapon's item level on its bag button. Skips shirts, tabards, bags, ammo, "
       .. "and other items that are not gear. Needs item level on. Default: on." },
-  { id = "pn_kills", group = "pn", label = "Kill tracker", via = "pn", kind = "onoff",
+  { id = "pn_kills", group = "trackers", label = "Kill tracker", via = "pn", kind = "onoff",
     cmd = "kills", slash = "/pnotes kills on|off", key = "kills.on", def = true,
     help = "Counts kills of the mobs you add (+ Add mob in the window, or /pnotes kills add) toward a goal. "
       .. "Turn it off to stop counting without losing your list. Default: on." },
-  { id = "pn_killmini", group = "pn", label = "Floating kill counter", via = "pn", kind = "onoff",
+  { id = "pn_killmini", group = "trackers", label = "Floating kill counter", via = "pn", kind = "onoff",
     cmd = "kills mini", slash = "/pnotes kills mini on|off", key = "kills.mini.shown", def = true,
     help = "A small movable counter on your screen that shows your tracked kills (and gold per hour while the "
       .. "gold tracker runs) without opening the window. Turn it off if it gets in the way. Default: on." },
   -- 0.18.0: daily BG Tracker (BGTracker.lua).
-  { id = "pn_bgtracker", group = "pn", label = "BG Tracker", via = "pn", kind = "onoff",
+  { id = "pn_bgtracker", group = "trackers", label = "BG Tracker", via = "pn", kind = "onoff",
     cmd = "bgtracker", slash = "/pnotes bgtracker on|off", key = "bgTracker.shown", def = true,
     help = "A small Questie-style list on your screen with today's wins and Rank Points for each ranked battleground "
       .. "(WSG, AB, DS) and a total. Drag it anywhere. Alterac Valley and any other battleground are not counted. Default: on." },
-  { id = "pn_bgtracker_lock", group = "pn", label = "BG Tracker locked in place", via = "pn", kind = "pair",
+  { id = "pn_bgtracker_lock", group = "trackers", label = "BG Tracker locked in place", via = "pn", kind = "pair",
     cmd = "bgtracker", onWord = "lock", offWord = "unlock", slash = "/pnotes bgtracker lock|unlock", key = "bgTracker.locked", def = false,
     help = "Stops the BG Tracker from being dragged by accident. While locked it lets clicks pass through. "
       .. "While unlocked (the default) it takes mouse clicks over its area outside combat, so lock it once it is placed "
       .. "if clicks under it should reach the world. Default: off (unlocked)." },
-  { id = "pn_gold", group = "pn", label = "Gold tracker (session running)", via = "pn", kind = "onoff",
+  { id = "pn_gold", group = "trackers", label = "Gold tracker (session running)", via = "pn", kind = "onoff",
     cmd = "gold", slash = "/pnotes gold on|off", key = "gold.on", def = false,
     help = "On starts a gold session: coin looted, vendor and auction value of loot, and gold per hour. Off "
       .. "ends the session and asks whether to save it in Gold sessions (same as /pnotes gold off). Turn it on "
       .. "when you start farming. Default: off." },
-  { id = "pn_itemlog", group = "pn", label = "!item log keeps who asked", via = "pn", kind = "onoff",
+  { id = "pn_itemlog", group = "diag", label = "!item log keeps who asked", via = "pn", kind = "onoff",
     cmd = "itemlog", slash = "/pnotes itemlog on|off", key = "itemMissAsker", def = false,
     help = "Notes always notes items someone asked about with !item that had no source in the data, so "
       .. "they can be added later. On also keeps the name of who asked; off removes the names already kept. "
@@ -260,27 +265,27 @@ L.ENTRIES = {
     cmd = "goldlog", slash = "/pnotes goldlog on|off", key = "goldlog.on", def = true,
     help = "Records the loot and money lines the gold tracker read, so a wrong total can be explained. Turn it "
       .. "off if you never send bug reports. Default: on." },
-  { id = "pvp_tab", group = "pn", label = "PvP tab", via = "pn", kind = "onoff",
+  { id = "pvp_tab", group = "pvp", label = "PvP tab", via = "pn", kind = "onoff",
     cmd = "pvp tab", slash = "/pnotes pvp tab on|off", key = "pvpToggles.tab", def = true,
     also = { "/pnotes pvp" }, -- "/pnotes pvp on|off" is the same switch as "/pnotes pvp tab on|off"
     help = "Shows the PvP tab (gear, best in slot, talent grids, and ranks). Turn it off to hide the tab. "
       .. "If you also turn off Gear, BiS, Talents, and Ranks, the tab hides until you turn one back on here. Default: on." },
-  { id = "pvp_gear", group = "pn", label = "PvP: Gear view", via = "pn", kind = "onoff",
+  { id = "pvp_gear", group = "pvp", label = "PvP: Gear view", via = "pn", kind = "onoff",
     cmd = "pvp gear", slash = "/pnotes pvp gear on|off", key = "pvpToggles.viewGear", def = true,
     help = "The Gear view on the PvP tab: blue Premier pieces, Emboldened Seals, rank rewards, and battleground gear. Default: on." },
-  { id = "pvp_bis", group = "pn", label = "PvP: BiS view", via = "pn", kind = "onoff",
+  { id = "pvp_bis", group = "pvp", label = "PvP: BiS view", via = "pn", kind = "onoff",
     cmd = "pvp bis", slash = "/pnotes pvp bis on|off", key = "pvpToggles.viewBis", def = true,
     help = "The BiS view on the PvP tab: end-game and just-dinged lists by class and spec. Default: on." },
-  { id = "pvp_talents", group = "pn", label = "PvP: Talents view", via = "pn", kind = "onoff",
+  { id = "pvp_talents", group = "pvp", label = "PvP: Talents view", via = "pn", kind = "onoff",
     cmd = "pvp talents", slash = "/pnotes pvp talents on|off", key = "pvpToggles.viewTalents", def = true,
     help = "The Talents view on the PvP tab: the three in-game talent trees with picked/max ranks. Default: on." },
-  { id = "pvp_ranks", group = "pn", label = "PvP: Ranks view", via = "pn", kind = "onoff",
+  { id = "pvp_ranks", group = "pvp", label = "PvP: Ranks view", via = "pn", kind = "onoff",
     cmd = "pvp ranks", slash = "/pnotes pvp ranks on|off", key = "pvpToggles.viewRanks", def = true,
     help = "The Ranks view on the PvP tab: the 14 ranks, titles, Rank Points, and rewards. Default: on." },
-  { id = "pn_prof_mats", group = "pn", label = "Show crafting mats on Professions tab", via = "pn", kind = "onoff",
+  { id = "pn_prof_mats", group = "profs", label = "Show crafting mats on Professions tab", via = "pn", kind = "onoff",
     cmd = "profs mats", slash = "/pnotes profs mats on|off", key = "profShowMats", def = true,
     help = "Lists the materials for each pattern on the Professions tab. Click the arrow on a pattern to open the list, with how many you have in your bags (green when you have enough, red when you do not). Bag counts hide in combat. Turn it off to show only the pattern name. Default: on." },
-  { id = "pn_prof_matstip", group = "pn", label = "Show mats in tooltip", via = "pn", kind = "onoff",
+  { id = "pn_prof_matstip", group = "profs", label = "Show mats in tooltip", via = "pn", kind = "onoff",
     cmd = "profs matstip", slash = "/pnotes profs matstip on|off", key = "profMatsTip", def = true,
     help = "Adds a Mats line to the tooltip when you hover a pattern on the Professions tab. Patterns with no reagent data say Mats: not known yet. Turn it off for a shorter tooltip. Default: on." },
   { id = "diag_errors", group = "diag", label = "Error catcher (Errors tab)", via = "pn", kind = "onoff",
@@ -403,4 +408,5 @@ function L.Plan(w, entries, groups, measure)
 end
 
 L.INTRO = "Every switch here is the same setting as the slash command shown next to it: click the switch or "
-  .. "type the command, and both show the change. Settings are saved for your account."
+  .. "type the command, and both show the change. Settings are saved for your account. "
+  .. "Calculator gold options are in /pnotes questopts (or via the Calc panel's Gold options button)."

@@ -1127,7 +1127,10 @@ end
 -- frames (never a Blizzard dropdown, own color textures, no template), with:
 --   "BG Tracker: On" / "BG Tracker: Off"  (the current state; a click toggles it through the same
 --                                          ns.BGTracker_Slash("") path that /pnotes bgtracker uses)
+--   "Edit BG Tracker..."
 --   "Hide minimap button"                (the old right-click action, kept as a menu option)
+-- 0.20.0: quick-jump rows that call the existing open or toggle paths:
+--   Quests, BIS, Mining route: On/Off, Errors, Settings.
 -- Closes on: picking an item, a second right-click on the button, a click outside (GLOBAL_MOUSE_DOWN,
 -- registered only while shown), Escape (listed in UISpecialFrames, appended), and when the button hides.
 -- 0.19.1: a press on the menu or a menu row must not hide the menu before LeftButtonUp OnClick.
@@ -1146,6 +1149,16 @@ end
 local function mmShown()
   local t = state()
   return (t and t.shown) == true
+end
+
+local function mmMiningOn()
+  local d = ns.Mining_DB and ns.Mining_DB()
+  if type(d) ~= "table" and ns.Mining_InitDB then
+    pcall(ns.Mining_InitDB)
+    d = ns.Mining_DB and ns.Mining_DB()
+  end
+  if type(d) ~= "table" then return true end
+  return d.enabled ~= false
 end
 
 function ns.BGTracker_IsShown()
@@ -1250,6 +1263,11 @@ local function mmItems()
   return {
     { id = "bgtracker", label = "BG Tracker: " .. (mmShown() and "On" or "Off"), on = mmShown() },
     { id = "bgedit", label = "Edit BG Tracker..." },
+    { id = "quests", label = "Quests" },
+    { id = "bis", label = "BIS" },
+    { id = "mining", label = "Mining route: " .. (mmMiningOn() and "On" or "Off"), on = mmMiningOn() },
+    { id = "errors", label = "Errors" },
+    { id = "settings", label = "Settings" },
     { id = "hide", label = "Hide minimap button" },
   }
 end
@@ -1257,13 +1275,15 @@ end
 local function mmPaint()
   for i, it in ipairs(mmItems()) do
     local row = mmRows[i]
-    row.fpnId = it.id
-    row.fs:SetText(it.label)
-    if row.fs.SetTextColor then
-      if it.id == "bgtracker" and it.on then
-        pcall(row.fs.SetTextColor, row.fs, 0.3, 1, 0.3)
-      else
-        pcall(row.fs.SetTextColor, row.fs, 1, 1, 1)
+    if row then
+      row.fpnId = it.id
+      row.fs:SetText(it.label)
+      if row.fs.SetTextColor then
+        if (it.id == "bgtracker" or it.id == "mining") and it.on then
+          pcall(row.fs.SetTextColor, row.fs, 0.3, 1, 0.3)
+        else
+          pcall(row.fs.SetTextColor, row.fs, 1, 1, 1)
+        end
       end
     end
   end
@@ -1279,6 +1299,22 @@ local function mmPick(id)
     if ns.BGTracker_OpenEditor then ns.BGTracker_OpenEditor() end
   elseif id == "hide" then
     if owner and owner.fpnHideSelf then owner.fpnHideSelf() end
+  elseif id == "quests" then
+    -- Quests_Open uses the tab's showWindow hook, which exists after the Notes
+    -- window is built. Build/show Notes first so a minimap jump works even if
+    -- the window was never opened this session.
+    if ns.Notes_ShowWindow then ns.Notes_ShowWindow("quests") end
+    if ns.Quests_Open then ns.Quests_Open() end
+  elseif id == "bis" then
+    if ns.BIS_Show then ns.BIS_Show() end
+  elseif id == "mining" then
+    -- Same on/off path as /fmine on|off (and the Settings mining route row).
+    if ns.Mining_Slash then ns.Mining_Slash(mmMiningOn() and "off" or "on") end
+  elseif id == "errors" then
+    if ns.Notes_ShowWindow then ns.Notes_ShowWindow("errors") end
+    if ns.Errors_Open then ns.Errors_Open() end
+  elseif id == "settings" then
+    if ns.Settings_Open then ns.Settings_Open() end
   end
 end
 

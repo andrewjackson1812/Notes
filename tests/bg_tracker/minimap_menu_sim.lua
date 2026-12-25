@@ -120,8 +120,10 @@ ok("hide_option", label("hide") == "Hide minimap button", "old right-click actio
 ok("edit_option", label("bgedit") == "Edit BG Tracker...", "Edit BG Tracker... option missing: " .. tostring(label("bgedit")))
 local ids = {}
 for _, r in ipairs(rows()) do ids[#ids + 1] = tostring(r.fpnId) end
-ok("three_rows", #rows() == 3 and ids[1] == "bgtracker" and ids[2] == "bgedit" and ids[3] == "hide", "menu rows are " .. table.concat(ids, ","))
-ok("menu_height", menu() and menu():GetHeight() == 72, "3-row menu height is " .. tostring(menu() and menu():GetHeight()) .. ", expected 72")
+ok("eight_rows", #rows() == 8 and ids[1] == "bgtracker" and ids[2] == "bgedit" and ids[3] == "quests"
+  and ids[4] == "bis" and ids[5] == "mining" and ids[6] == "errors" and ids[7] == "settings" and ids[8] == "hide",
+  "menu rows are " .. table.concat(ids, ","))
+ok("menu_height", menu() and menu():GetHeight() == 172, "8-row menu height is " .. tostring(menu() and menu():GetHeight()) .. ", expected 172")
 ok("strata", menu() and menu()._strata == "FULLSCREEN_DIALOG", "menu not on FULLSCREEN_DIALOG")
 local special = 0
 for _, v in ipairs(_G.UISpecialFrames or {}) do if v == "ForeverPriceNotesMinimapMenu" then special = special + 1 end end
@@ -223,8 +225,8 @@ end
 local function setMenuRect()
   local m = menu()
   if not m then return end
-  -- Menu is placed at the open cursor (1500, 900) as TOPLEFT; height is 72 (3 rows since the BG Tracker editor).
-  m.GetRect = function() return 1500, 828, 176, m:GetHeight() or 72 end
+  -- Menu is placed at the open cursor (1500, 900) as TOPLEFT; height is 172 (8 rows in 0.20.0).
+  m.GetRect = function() return 1500, 728, 176, m:GetHeight() or 172 end
 end
 local function clickToggle(kind, setup)
   if not menuShown() then rightClick() end

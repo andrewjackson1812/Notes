@@ -1,5 +1,15 @@
 # Changelog
 
+## 0.20.0 (25 Dec 2026): PR A UI and safety
+
+- Settings tab groups are reordered most-used first. All 60 switches and slash commands stay. Calculator gold options stay on Quest options; Settings intro names `/pnotes questopts` and the Calc Gold options button.
+- Calc panel has a Gold options button that opens Quest options without taking keyboard focus.
+- Closing the Notes window (X, Escape, or hide) clears note and calculator EditBox focus. PvP, Professions, and Mining search boxes clear in each panel's OnHide. Hiding Quest options clears the AH cut % EditBox.
+- Loot window and BIS dropdown append to UISpecialFrames instead of inserting at the front.
+- Restoring a saved window size clamps to the screen minus 40, caps resize bounds, and keeps the title bar on screen.
+- Minimap right-click menu keeps BG Tracker, Edit BG Tracker..., and Hide minimap button, and adds Quests, BIS, Mining route On/Off, Errors, and Settings. Hide minimap button is last.
+- Version 0.20.0 in the TOC and `Logic.lua` (`ns.VERSION`). `db.version` is unchanged. Targeted tests: `tests/ui_safety_0200.lua`, `tests/minimap_menu_0200.lua`. Checksums: `ForeverPriceNotes_v0.20.0.FILES.SHA256SUMS`. Not installed or checked in game yet. PR B (runtime efficiency) is separate.
+
 ## 0.19.8 (25 Dec 2026): PvP tab scroll bars no longer call SetVerticalScroll on the panel
 
 - Opening the PvP tab no longer errors with `attempt to call a nil value` from `UIPanelScrollBarTemplate`. `listBar` and `gridBar` are parented to the PvP panel, a plain Frame, and previously called `SetValue` before replacing the template's default `OnValueChanged`, which calls `GetParent():SetVerticalScroll`.

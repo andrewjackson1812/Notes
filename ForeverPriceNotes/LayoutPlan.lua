@@ -209,7 +209,7 @@ end
 -- 0.7.0 (mockup 070_5): the fixed tabs (right to left: Gold sessions ... Gear Plan, Tier) chain left from
 -- + (offset 34 from the right edge). When they do not all fit (left edge under 8 px), a More... button
 -- takes the first place next to + and the tabs that do not fit go into its menu. Kept first: the tab of
--- the view showing, then Tier, then Gear Plan, then the rest in chain order.
+-- the view showing, then PvP, then Tier, then Gear Plan, then the rest in chain order.
 -- tabs = { { w = width, view = name }, ... }. Returns { overflow, offsets[i] (nil = in More...), moreOffset, used }.
 ns.FIXED_TABS_START = 34
 ns.FIXED_TABS_LEFT_MIN = 8

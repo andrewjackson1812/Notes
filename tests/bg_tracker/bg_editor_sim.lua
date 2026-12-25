@@ -3,7 +3,7 @@
 -- holiday are 150 35"; edit from both the slash command and the minimap right-click menu).
 -- Usage: lua5.1 bg_editor_sim.lua --addon <ForeverPriceNotes dir>
 -- Loads the whole addon from its TOC with the bg_tracker stub, then drives the slash command and the
--- Edit popup. Also checks the popup geometry and that the 3-row minimap menu stays on screen.
+-- Edit popup. Also checks the popup geometry and that the minimap menu stays on screen.
 local function kitSim()
   local roots = { os.getenv("WOW_ADDON_CHECKS_ROOT"), "/workspace/wow_addon_checks" }
   for i = 1, 2 do
@@ -450,7 +450,7 @@ end
 ok("geom_overlap", overlaps == 0, overlaps .. " overlapping widget pair(s) in the popup")
 ok("geom_counted", #rects >= 12, "only " .. #rects .. " popup widgets measured")
 
--- 3-row minimap menu stays on screen at the corners
+-- Minimap menu stays on screen at the corners
 for _, cur in ipairs({ { 1915, 5 }, { 5, 5 }, { 1915, 1075 }, { 5, 1075 } }) do
   _G.GetCursorPosition = function() return cur[1], cur[2] end
   if menu() and menu():IsShown() then ns.MinimapMenu_Close() end
@@ -460,8 +460,8 @@ for _, cur in ipairs({ { 1915, 5 }, { 5, 5 }, { 1915, 1075 }, { 5, 1075 } }) do
   local p = m and m._points and m._points[1]
   local x, y = p and tonumber(p[4]), p and tonumber(p[5])
   local mw, mh = m and m:GetWidth() or 0, m and m:GetHeight() or 0
-  ok("menu_on_screen", m and m:IsShown() and mh == 72 and x and y and x >= 0 and x + mw <= screen[1] and y <= screen[2] and y - mh >= 0,
-    "3-row menu off screen at cursor " .. cur[1] .. "," .. cur[2] .. ": " .. tostring(x) .. "," .. tostring(y) .. " " .. mw .. "x" .. mh)
+  ok("menu_on_screen", m and m:IsShown() and mh == 172 and x and y and x >= 0 and x + mw <= screen[1] and y <= screen[2] and y - mh >= 0,
+    "minimap menu off screen at cursor " .. cur[1] .. "," .. cur[2] .. ": " .. tostring(x) .. "," .. tostring(y) .. " " .. mw .. "x" .. mh)
   ns.MinimapMenu_Close()
 end
 

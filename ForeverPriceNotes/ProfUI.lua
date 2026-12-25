@@ -523,6 +523,10 @@ local function BuildPanel()
     if widgets.layoutBusy or not shown then return end
     UI.Layout()
   end)
+  panel:SetScript("OnHide", function()
+    local box = widgets.search
+    if box and box.HasFocus and box:HasFocus() then box:ClearFocus() end
+  end)
 
   widgets.status = panel:CreateFontString(nil, "OVERLAY")
   fontObject(widgets.status, "GameFontHighlightSmall")

@@ -952,6 +952,10 @@ local function BuildPanel()
     UI.scaleLabel, UI.alphaLabel = scaleLabel, alphaLabel
     UI.optionChecks = optionChecks
     UI.panel = panel
+    panel:SetScript("OnHide", function()
+        local box = W.search
+        if box and box.HasFocus and box:HasFocus() then box:ClearFocus() end
+    end)
     built = true
     UI.PaintOptions()
     return panel

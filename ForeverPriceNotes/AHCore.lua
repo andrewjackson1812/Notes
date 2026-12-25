@@ -2661,8 +2661,9 @@ local PRELOAD_STEPS = {
   -- 0.20.0 C1: QuestDB (1.93 MB) and SpawnDB (3.29 MB, the biggest) are not preloaded
   -- with !item. They load once, a few seconds after entering the world, out of combat
   -- and outside instances, when a quest map, minimap, or tracker layer is on. Opening
-  -- the Quests tab or the world map still loads at once. Never from a whisper or a
-  -- tooltip. !item still names quests: RewardDB.q carries each reward quest's title.
+  -- the Quests tab still loads at once. Opening the world map loads at once when the
+  -- world map quest layer is on. Never from a whisper or a tooltip. !item still names
+  -- quests: RewardDB.q carries each reward quest's title.
 }
 
 local preloadSchedule

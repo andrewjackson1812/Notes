@@ -466,7 +466,6 @@ function Map.RefreshMinimap()
         idleMini(frame)
         return
     end
-    miniIdle = false
     local left = minimap:GetLeft()
     local bottom = minimap:GetBottom()
     local width = minimap:GetWidth()
@@ -478,21 +477,14 @@ function Map.RefreshMinimap()
     width = Plain(width)
     height = Plain(height)
     if type(left) ~= "number" or type(bottom) ~= "number" or type(width) ~= "number" then
-        frame:SetAlpha(0)
-        HideMiniKids()
+        idleMini(frame)
         return
     end
-    -- Position our overlay over the minimap in UIParent space.
-    local factor = scale / uiScale
-    frame:ClearAllPoints()
-    frame:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", left * factor, bottom * factor)
-    frame:SetSize(width * factor, height * factor)
-    frame:SetAlpha(1)
 
     local mapID = route.zone
     local px, py = Map.PlayerMapPos(mapID)
     if not px then
-        HideMiniKids()
+        idleMini(frame)
         return
     end
     local zw, zh = route.width, route.height
@@ -507,9 +499,16 @@ function Map.RefreshMinimap()
         end
     end
     if type(view) ~= "number" or view <= 0 then
-        HideMiniKids()
+        idleMini(frame)
         return
     end
+    -- Position our overlay over the minimap in UIParent space.
+    local factor = scale / uiScale
+    frame:ClearAllPoints()
+    frame:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", left * factor, bottom * factor)
+    frame:SetSize(width * factor, height * factor)
+    frame:SetAlpha(1)
+    miniIdle = false
     local rotate = false
     local facing = 0
     if type(_G.GetCVar) == "function" then

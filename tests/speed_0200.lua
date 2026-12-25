@@ -165,6 +165,7 @@ local function installClient()
   _G.C_Map = {
     GetBestMapForUnit = function() return _G.__map or 1429 end,
     GetPlayerMapPosition = function()
+      if _G.__noPos then return nil end
       return { x = _G.__px or 0.50, y = _G.__py or 0.50, GetXY = function(self) return self.x, self.y end }
     end,
     GetMapWorldSize = function() return 1000, 1000 end,
@@ -196,6 +197,7 @@ local function installClient()
   _G.__log = {}
   _G.__combat = false
   _G.__instance = false
+  _G.__noPos = false
   _G.__map = 1429
   _G.__px, _G.__py = 0.50, 0.50
   _G.__facing = 0
@@ -314,6 +316,26 @@ do
   local after = _G.__loadCalls
   ns.QWUI_OnEvent("PLAYER_REGEN_ENABLED")
   check("C1 combat retry is once", _G.__loadCalls == after, tostring(_G.__loadCalls))
+end
+
+-- S1: turning the minimap layer on mid-session loads data out of combat
+installClient()
+do
+  ForeverPriceNotesDB.questWorld = { worldMap = false, minimap = false, tracker = false }
+  local ns = {}
+  loadAddon("ForeverPriceNotes/Logic.lua", ns)
+  loadAddon("ForeverPriceNotes/QuestLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/QuestWorldLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/QuestWorld.lua", ns)
+  ns.QWUI_Init({ getDB = function() return ForeverPriceNotesDB end, say = function() end })
+  ns.QWUI_OnEvent("PLAYER_ENTERING_WORLD")
+  fireTimers()
+  check("S1 all load layers off at login skips delayed LoadAddOn", _G.__loadCalls == 0, tostring(_G.__loadCalls))
+  check("S1 data still unloaded before the toggle", ns.Quest_IsLoaded() ~= true and ns.QW.SpawnData() == nil)
+  ns.QWUI_SetOption("minimap", true)
+  check("S1 turning minimap on mid-session loads out of combat", _G.__loadCalls >= 1, tostring(_G.__loadCalls))
+  check("S1 quest data loaded after minimap toggle", ns.Quest_IsLoaded() == true)
+  check("S1 spawn data loaded after minimap toggle", ns.QW.SpawnData() ~= nil)
 end
 
 -- C1 missing child addon latch + Quests tab retry
@@ -560,6 +582,18 @@ do
   Map.RefreshMinimap()
   check("C5 adding a route clears the latch and draws", overlay:GetAlpha() == 1, tostring(overlay:GetAlpha()))
   check("C5 overlay not hidden when drawing", overlay:IsShown() == true)
+
+  -- S2: route set, player in another zone (no map position)
+  _G.__noPos = true
+  hideCalls = 0
+  Map.RefreshMinimap()
+  local zoneHide = hideCalls
+  check("S2 first other-zone tick hides kids", zoneHide > 0, tostring(zoneHide))
+  hideCalls = 0
+  Map.RefreshMinimap()
+  check("S2 second other-zone idle tick makes 0 Hide calls", hideCalls == 0, tostring(hideCalls))
+  check("S2 overlay stays shown in another zone", overlay:IsShown() == true)
+  _G.__noPos = false
 end
 
 -- stale help text

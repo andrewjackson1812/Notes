@@ -440,11 +440,12 @@ end
 -- One place for every add/remove/on/off path (UI, slash, Settings, import).
 local function syncEvents()
   if not eventFrame then return end
+  local failed = {}
   for i = 1, #ALWAYS_EVENTS do
     local e = ALWAYS_EVENTS[i]
     if not registered[e] then
       local ok = pcall(eventFrame.RegisterEvent, eventFrame, e)
-      if ok then registered[e] = true end
+      if ok then registered[e] = true else failed[#failed + 1] = e end
     end
   end
   local wantHot = active()
@@ -452,7 +453,7 @@ local function syncEvents()
     for i = 1, #HOT_EVENTS do
       local e = HOT_EVENTS[i]
       local ok = pcall(eventFrame.RegisterEvent, eventFrame, e)
-      if ok then registered[e] = true end
+      if ok then registered[e] = true else failed[#failed + 1] = e end
     end
     hotOn = true
     seedPlates()
@@ -464,7 +465,10 @@ local function syncEvents()
     end
     hotOn = false
     for token in pairs(K.plates) do K.plates[token] = nil end
+    K.watches = {}
+    K.lastNoGuidDeath = {}
   end
+  if #failed > 0 then klog("registerFailed", table.concat(failed, ",")) end
 end
 K.syncEvents = syncEvents
 

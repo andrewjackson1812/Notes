@@ -747,6 +747,11 @@ function ns.QWUI_SetOption(key, value)
     end
   end
   if U.opts and U.opts:IsShown() then U.PaintOptions() end
+  -- 0.20.0 S1: turning a map/minimap/tracker layer on mid-session loads data
+  -- with the same combat, instance, and failure-latch rules as the delayed load.
+  if value == true and (key == "worldMap" or key == "minimap" or key == "tracker") then
+    tryScheduledLoad()
+  end
   applyAll()
   return true
 end

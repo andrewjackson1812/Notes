@@ -8,11 +8,11 @@
 - Loot window and BIS dropdown append to UISpecialFrames instead of inserting at the front.
 - Restoring a saved window size clamps to the screen minus 40, caps resize bounds, and keeps the title bar on screen.
 - Minimap right-click menu keeps BG Tracker, Edit BG Tracker..., and Hide minimap button, and adds Quests, BIS, Mining route On/Off, Errors, and Settings. Hide minimap button is last.
-- QuestDB and SpawnDB load once, a few seconds after entering the world, out of combat and outside instances, when a quest map, minimap, or tracker layer is on. Minimap, tracker, and tooltip ticks stay read-only. A missing child addon is latched until `/reload` or the Quests tab retries once.
+- QuestDB and SpawnDB load once, a few seconds after entering the world, out of combat and outside instances, when a quest map, minimap, or tracker layer is on. Turning one of those layers on mid-session uses the same safe load. Minimap, tracker, and tooltip ticks stay read-only. A missing child addon is latched until `/reload` or the Quests tab retries once.
 - Quest minimap pins compare scalar inputs before rebuilding. `UNIT_QUEST_LOG_CHANGED` ignores other units. Rapid `QUEST_LOG_UPDATE` bursts coalesce to one re-plan.
 - Once the completed quest list is in, `QUEST_LOG_UPDATE` rebuilds only the in-log set. The gap list builds when the Quests tab or `/pnotes` diagnostics asks.
 - Kill tracker hot events register only while the tracker is on and at least one row exists. Existing nameplates are seeded on activate.
-- Mining minimap overlay stays shown. Idle ticks hide route kids once, then skip until the route, setting, or minimap visibility changes.
+- Mining minimap overlay stays shown. Idle ticks hide route kids once, then skip until the route, setting, minimap visibility, or zone changes.
 - Version 0.20.0 in the TOC and `Logic.lua` (`ns.VERSION`). `db.version` is unchanged. Targeted tests: `tests/ui_safety_0200.lua`, `tests/minimap_menu_0200.lua`, `tests/speed_0200.lua`. Checksums: `ForeverPriceNotes_v0.20.0.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.19.8 (25 Dec 2026): PvP tab scroll bars no longer call SetVerticalScroll on the panel

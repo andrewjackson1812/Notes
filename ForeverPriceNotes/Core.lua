@@ -558,12 +558,13 @@ local function loadTabIntoEdit()
     local ok, newText, changed = pcall(ns.Enchant_RefreshNoteBlocks, text)
     if ok and changed == true and type(newText) == "string" and newText ~= text then
       if not (issecretvalue and issecretvalue(newText)) then
+        local prevText = text
         text = newText
         if tab then
           -- Refresh can rebuild tab records, so fetch the live tab before writing.
           tab = currentTab() or tab
           local oldLines, newLines = 1, 1
-          for _ in text:gmatch("\n") do oldLines = oldLines + 1 end
+          for _ in prevText:gmatch("\n") do oldLines = oldLines + 1 end
           for _ in newText:gmatch("\n") do newLines = newLines + 1 end
           tab.text = newText
           if oldLines ~= newLines then tab.matTrackSelection = nil end

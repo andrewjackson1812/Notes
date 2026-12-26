@@ -294,7 +294,7 @@ end
 
 loadAddon("ForeverPriceNotes/PvP.lua", ns)
 
-check("addon version", ns.VERSION == "0.20.1")
+check("addon version", ns.VERSION == "0.20.2")
 
 if ns.PvP_ResetUI then ns.PvP_ResetUI() end
 local win = CreateFrame("Frame", "ForeverPriceNotesWindow")

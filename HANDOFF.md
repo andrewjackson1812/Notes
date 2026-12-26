@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.20.1: handoff notes
+# Notes (ForeverPriceNotes) 0.20.2: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.1** (Interface 16001). This branch is 0.20.1 (profession-link hover, Track mats scroll, selective Track mats), based on `main` at 0.20.0.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.1 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), and #20 (0.20.0 PR B) are merged into `main`.
+- Version **0.20.2** (Interface 16001). This branch is 0.20.2 (Track mats Off label, selection while tracking, right-click highlight), based on `main` at 0.20.1.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.2 are not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), and #21 (0.20.1) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,17 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.20.2
+
+Track mats Off label, selection while Track mats is already on, and right-click highlight. Branch `cursor/fpn-0202-track-mats-743e`, based on `main` at 0.20.1. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **Off label.** `MatTrack.lua` paint passes a real boolean or `"sel"`. `Layout_MatTrackLabel` treats `"off"` as Off, so the gray button reads **Track mats: Off**.
+- **Selection while tracking.** `MatTrack_Toggle` while already On or Sel with a current highlight stores that line range and stays in Sel mode. Toggle with no selection still turns tracking Off. The remembered highlight is consumed after the click.
+- **Right-click.** A right-click with a real selection re-applies `HighlightText` now and on the next frame. The note EditBox and scroll backdrop open the Notes menu unless an item-share menu actually opened. `GLOBAL_MOUSE_DOWN` from the opening click does not dismiss the menu. A leftover `itemShareAteRight` flag is cleared on mouse-down. A plain left-click still clears `S.selA` / `S.selB`. Clearing a selection also clears `S.dragAnchor`, `S.dragNat`, and `S.dragLast`, so a later right-click cannot resurrect the old drag range.
+- Targeted tests: `tests/notes_0202.lua`. Checksums: `ForeverPriceNotes_v0.20.2.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/Core.lua`, `MatTrack.lua`, `LayoutPlan.lua`, `NotesEdit.lua`, `Logic.lua`, TOC, docs, `tests/notes_0202.lua`.
 
 ## 0.20.1
 

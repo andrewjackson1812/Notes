@@ -324,6 +324,13 @@ local function currentTab()
   return ns.currentTab(db)
 end
 
+-- 0.20.2: drop the remembered highlight and the last drag range together.
+-- A later right-click must not refill S.selA / S.selB from a stale drag.
+local function clearNoteSelection()
+  S.selA, S.selB = nil, nil
+  S.dragAnchor, S.dragNat, S.dragLast = nil, nil, nil
+end
+
 -- 0.20.1: last non-empty note highlight (0-based EditBox bytes). Survives
 -- focus loss so Track mats / the right-click menu can still read it.
 function ns.Notes_GetSelection()
@@ -338,7 +345,7 @@ end
 function ns.Notes_SetSelection(a, b)
   a, b = tonumber(a), tonumber(b)
   if not a or not b or a == b then
-    S.selA, S.selB = nil, nil
+    clearNoteSelection()
     return
   end
   if b < a then a, b = b, a end
@@ -357,6 +364,47 @@ function ns.Notes_SnapshotSelection()
       if hi < lo then lo, hi = hi, lo end
       S.selA, S.selB = lo, hi
     end
+  end
+end
+
+-- 0.20.2: WoW 1.60.1 right-click collapses the EditBox highlight and moves
+-- the caret. Re-apply the remembered range now and on the next frame.
+local function restoreNoteHighlight()
+  local a, b = S.selA, S.selB
+  if type(a) ~= "number" or type(b) ~= "number" or a >= b then return end
+  local function apply()
+    local sa, sb = S.selA, S.selB
+    if type(sa) ~= "number" or type(sb) ~= "number" or sa == sb then return end
+    if sb < sa then sa, sb = sb, sa end
+    local edit = S.edit
+    if not edit or not edit.HighlightText then return end
+    S.dragWriting = true
+    pcall(edit.HighlightText, edit, sa, sb)
+    S.dragWriting = false
+  end
+  apply()
+  local timer = rawget(_G, "C_Timer")
+  if timer and timer.After then
+    timer.After(0, apply)
+  end
+end
+
+-- Right-click in the note box or scroll backdrop. Keep the highlight and
+-- open the Notes menu unless an item-share menu actually opened.
+local function noteRightUp(box, button)
+  if button ~= "RightButton" then return end
+  if ns.Notes_SnapshotSelection then ns.Notes_SnapshotSelection() end
+  restoreNoteHighlight()
+  local ate = S.itemShareAteRight
+  S.itemShareAteRight = nil
+  local shareShown = false
+  if ate and ns.ItemShare_MenuState then
+    local ok, st = pcall(ns.ItemShare_MenuState)
+    shareShown = ok and type(st) == "table" and st.shown == true
+  end
+  if shareShown then return end
+  if ns.NotesEdit_OnRightUp then
+    ns.NotesEdit_OnRightUp(box or S.edit, button)
   end
 end
 
@@ -576,7 +624,7 @@ local function loadTabIntoEdit()
   S.loadedTabId = nil
   S.padBase = nil
   S.autoPad = false
-  S.selA, S.selB = nil, nil
+  clearNoteSelection()
   if S.edit and S.edit.SetText then
     S.edit:SetText(text)
     S.loadedTabId = tab and tab.id or nil
@@ -1976,11 +2024,11 @@ placeCursorAtClick = function(button)
   local add = ns.clickPadding(text, offset, textH, lineH)
   if add <= 0 then
     placeOnClickedLine(edit, text, offset, cx, cy, scale, lineH)
-    S.selA, S.selB = nil, nil
+    clearNoteSelection()
     S.downX, S.downY, S.downAt = nil, nil, nil
     return
   end
-  S.selA, S.selB = nil, nil
+  clearNoteSelection()
   S.downX, S.downY, S.downAt = nil, nil, nil
   -- Remember the text before the padding: blank lines alone are not saved
   -- (0.2.9: without the kept blank line below, which is never saved).
@@ -2171,7 +2219,7 @@ local function buildWindow()
     if ns.NotesEdit_CloseMenu then ns.NotesEdit_CloseMenu("owner") end
     -- X, Escape, hideWindow, and any parent hide all land here. Clear focus so
     -- movement keys work after the window closes (lesson 19).
-    S.selA, S.selB = nil, nil
+    clearNoteSelection()
     local noteBox = S.edit
     if noteBox and noteBox.HasFocus and noteBox:HasFocus() then noteBox:ClearFocus() end
     local calcBox = S.calcEdit
@@ -2858,7 +2906,7 @@ local function buildWindow()
     if same and not user then return end
     if user then
       S.dragSel = nil
-      S.selA, S.selB = nil, nil
+      clearNoteSelection()
       -- 0.20.1: editing the note drops a selected-line Track mats filter.
       local tabNow = currentTab()
       if tabNow then tabNow.matTrackSelection = nil end
@@ -2908,7 +2956,7 @@ local function buildWindow()
     end
     -- 0.3.4: Escape only clears focus so movement keys work again; the
     -- window stays open. UISpecialFrames still closes it once unfocused.
-    S.selA, S.selB = nil, nil
+    clearNoteSelection()
     if self.ClearFocus then self:ClearFocus() end
   end)
   edit:SetScript("OnEditFocusLost", function(self)
@@ -2950,6 +2998,8 @@ local function buildWindow()
   edit:SetScript("OnMouseDown", function(_, button)
     keylog("MouseDown", "b=" .. keyName(button))
     S.topWant = nil -- 0.3.5: a click places the cursor; stop the top reset
+    -- A leftover item-share flag must not eat this click's Notes menu.
+    S.itemShareAteRight = nil
     noteMouseDown(button)
   end)
   edit:SetScript("OnMouseUp", function(self, button)
@@ -2959,12 +3009,7 @@ local function buildWindow()
     keylog("MouseUp", "b=" .. keyName(button) .. " mx=" .. fmtv(mx) .. " my=" .. fmtv(my)
       .. " drag=" .. fmtv(S.dragMoved) .. " sel=" .. fmtv(S.dragSel and true or false))
     if button == "RightButton" then
-      if ns.Notes_SnapshotSelection then ns.Notes_SnapshotSelection() end
-      if S.itemShareAteRight then
-        S.itemShareAteRight = nil
-      elseif ns.NotesEdit_OnRightUp then
-        ns.NotesEdit_OnRightUp(self, button)
-      end
+      noteRightUp(self, button)
     else
       wantLineBelow("mouseup")
     end
@@ -3135,11 +3180,15 @@ local function buildWindow()
   -- visible area, so the whole area is the box itself.
   scroll:EnableMouse(true)
   scroll:SetScript("OnMouseDown", function(_, button)
+    S.itemShareAteRight = nil
     noteMouseDown(button)
     if edit.SetFocus then edit:SetFocus() end
   end)
   scroll:SetScript("OnMouseUp", function(_, button)
     placeCursorAtClick(button)
+    if button == "RightButton" then
+      noteRightUp(edit, button)
+    end
   end)
   scroll:SetScript("OnSizeChanged", function()
     updateEditHeight()

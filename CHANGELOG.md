@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.2 (26 Dec 2026): Track mats Off label, selection while tracking, right-click highlight
+
+- Track mats Off now labels the button **Track mats: Off**. The Off path no longer treats the Lua string `"off"` as On.
+- Highlighting lines while Track mats is already On or Sel switches tracking to that selection. Track mats turns Off only when it is already on and there is no current selection.
+- Right-clicking highlighted note text keeps the selection highlighted and opens the Notes menu with **Track mats (selection)** enabled. The scroll backdrop also opens that menu. The opening right-click does not dismiss the menu. A leftover item-share flag no longer swallows the Notes menu when no item-share menu opened. A plain left-click still clears the selection.
+- After Track mats, Escape, typing, a tab load, or hiding the window clears a selection, a later right-click no longer restores the old highlight from the last drag.
+- Version 0.20.2 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/notes_0202.lua`. Checksums: `ForeverPriceNotes_v0.20.2.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.20.1 (26 Dec 2026): profession-link hover, Track mats scroll, selective Track mats
 
 - Hovering `[Enchanting]` or another `trade:` link no longer opens the profession window. The hover tooltip says "Profession link" and "Click to open". Item, spell, enchant, quest, achievement, talent, and glyph links still show their usual tooltips. Map location links keep their own hover text.

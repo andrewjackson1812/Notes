@@ -247,6 +247,9 @@ local function ensureMenu()
   local dismiss = CreateFrame("Frame")
   dismiss:SetScript("OnEvent", function(_, event)
     if event ~= "GLOBAL_MOUSE_DOWN" or not f:IsShown() then return end
+    -- 0.20.2: the right-click that opened the menu can still deliver
+    -- GLOBAL_MOUSE_DOWN after Show. Ignore that same click.
+    if f.ignoreDismiss then return end
     local over = false
     if type(MouseIsOver) == "function" then
       local ok, v = pcall(MouseIsOver, f)
@@ -262,6 +265,7 @@ local function ensureMenu()
     end
   end)
   f:SetScript("OnHide", function()
+    f.ignoreDismiss = false
     if f.dismissOn then
       pcall(dismiss.UnregisterEvent, dismiss, "GLOBAL_MOUSE_DOWN")
       f.dismissOn = false
@@ -340,6 +344,16 @@ function ns.NotesEdit_OpenMenu(box, cursorX, cursorY)
   end
   f:Show()
   if ns.RaiseMenu then ns.RaiseMenu(f) end
+  -- Hold dismiss until the opening click has finished.
+  f.ignoreDismiss = true
+  local timer = rawget(_G, "C_Timer")
+  if timer and timer.After then
+    timer.After(0, function()
+      if menu then menu.ignoreDismiss = false end
+    end)
+  else
+    f.ignoreDismiss = false
+  end
 end
 
 -- Right-button mouse-up on an attached box. Call after left-click placement

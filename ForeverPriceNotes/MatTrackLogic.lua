@@ -805,7 +805,69 @@ function ns.matTrackCalcMatsFrozenLines(lines)
   return frozen
 end
 
-function ns.matTrackColorNote(text, bags)
+-- 0.20.1: 0-based EditBox byte range [a, b] -> inclusive 1-based line range.
+-- Any line touched by the selection is included.
+function ns.matTrackByteRangeToLines(text, a, b)
+  if type(text) ~= "string" then return 1, 1 end
+  a = tonumber(a) or 0
+  b = tonumber(b) or 0
+  if b < a then a, b = b, a end
+  if a < 0 then a = 0 end
+  if b < 0 then b = 0 end
+  if a > #text then a = #text end
+  if b > #text then b = #text end
+  local function lineAt(pos0)
+    local line = 1
+    local n = pos0
+    if n > #text then n = #text end
+    for i = 1, n do
+      if text:sub(i, i) == "\n" then line = line + 1 end
+    end
+    return line
+  end
+  local startLine = lineAt(a)
+  local endPos = a
+  if b > a then endPos = b - 1 end
+  local endLine = lineAt(endPos)
+  if endLine < startLine then endLine = startLine end
+  return startLine, endLine
+end
+
+-- Line-count floor when GetStringHeight is 0 or stale (hidden overlay, or
+-- the same frame before layout). Counts newline lines and estimated wraps.
+function ns.matTrackEstimateOverlayHeight(colored, wrap, fontH)
+  fontH = tonumber(fontH) or 14
+  wrap = tonumber(wrap) or 80
+  if wrap < 8 then wrap = 8 end
+  local charW = 7
+  local per = math.max(1, math.floor(wrap / charW))
+  if type(colored) ~= "string" or colored == "" then
+    return fontH
+  end
+  local total = 0
+  local src = colored
+  if src:sub(-1) ~= "\n" then src = src .. "\n" end
+  for line in src:gmatch("(.-)\n") do
+    local plain = line
+    plain = plain:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|r", "")
+    plain = plain:gsub("|H.-|h", ""):gsub("|h", "")
+    local n = math.ceil(#plain / per)
+    if n < 1 then n = 1 end
+    total = total + n
+  end
+  if total < 1 then total = 1 end
+  return total * fontH
+end
+
+local function lineInRange(i, opts)
+  if type(opts) ~= "table" or type(opts.lineRange) ~= "table" then return true end
+  local sl = tonumber(opts.lineRange.startLine)
+  local el = tonumber(opts.lineRange.endLine)
+  if not sl or not el then return true end
+  return i >= sl and i <= el
+end
+
+function ns.matTrackColorNote(text, bags, opts)
   local blocks, lines = ns.matTrackFindBlocks(text)
   if #blocks == 0 then
     return text, blocks, lines
@@ -816,6 +878,7 @@ function ns.matTrackColorNote(text, bags)
     local b = blocks[i]
     local function skipExpand(lineIndex)
       if frozen[lineIndex] then return true end
+      if not lineInRange(lineIndex, opts) then return true end
       return ns.matTrackCalcMatsBlockEnd and ns.matTrackCalcMatsBlockEnd(lines, lineIndex + 1) ~= nil
     end
     -- A heading that already has a written Calc mats block keeps its saved
@@ -851,7 +914,9 @@ function ns.matTrackColorNote(text, bags)
     -- Lines inside a marked Calc mats block are already the written
     -- snapshot (have/need, prices, total, age). Do not reformat or
     -- expand them, so focused and unfocused text stay identical.
-    if frozen[i] then
+    -- 0.20.1: a line-range filter leaves every line outside the selection
+    -- as the original note text (no color, no expand).
+    if frozen[i] or not lineInRange(i, opts) then
       out[i] = lines[i]
     else
       local painted = paint[i] or lines[i]

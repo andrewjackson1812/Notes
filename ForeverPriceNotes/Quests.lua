@@ -671,9 +671,22 @@ local function setScrollText(box, text)
     local h = renderDetail(s)
     local th = math.max(40, h + 8)
     if Q.dChild.SetHeight then Q.dChild:SetHeight(th) end
+    -- 0.20.1 audit: refresh the scroll range after the detail child grows.
+    if Q.dScroll and Q.dScroll.UpdateScrollChildRect then
+      pcall(Q.dScroll.UpdateScrollChildRect, Q.dScroll)
+    end
+    local view = 0
+    if Q.dScroll and Q.dScroll.GetHeight then view = tonumber(Q.dScroll:GetHeight()) or 0 end
+    local range = th - view
+    if range < 0 then range = 0 end
+    if Q.dSlider and Q.dSlider.SetMinMaxValues then
+      Q.dSlider:SetMinMaxValues(0, range)
+      if range <= 0 then Q.dSlider:Hide() else Q.dSlider:Show() end
+    end
     if Q.dScroll and Q.dScroll.SetVerticalScroll then
       pcall(Q.dScroll.SetVerticalScroll, Q.dScroll, 0)
     end
+    if Q.dSlider and Q.dSlider.SetValue then Q.dSlider:SetValue(0) end
     return
   end
   if not box then return end
@@ -3582,7 +3595,17 @@ local function questsBuildBody(D, win, hooks)
     local cur = self.GetVerticalScroll and (self:GetVerticalScroll() or 0) or 0
     cur = cur - (delta or 0) * 28
     if cur < 0 then cur = 0 end
+    local maxV = 0
+    if self.GetVerticalScrollRange then
+      maxV = tonumber(self:GetVerticalScrollRange()) or 0
+    end
+    if maxV <= 0 and Q.dChild and Q.dChild.GetHeight and self.GetHeight then
+      maxV = (tonumber(Q.dChild:GetHeight()) or 0) - (tonumber(self:GetHeight()) or 0)
+      if maxV < 0 then maxV = 0 end
+    end
+    if cur > maxV then cur = maxV end
     if self.SetVerticalScroll then self:SetVerticalScroll(cur) end
+    if Q.dSlider and Q.dSlider.SetValue then Q.dSlider:SetValue(cur) end
   end)
   D.Q.dScroll, D.Q.dChild, D.Q.dText = dScroll, dChild, dText
   local dSlider = CreateFrame("Slider", "ForeverPriceNotesQuestDetailSlider", mid, "UIPanelScrollBarTemplate")
@@ -3878,7 +3901,10 @@ function ns.Quests_Layout(top)
       if Q.dSlider.SetWidth then Q.dSlider:SetWidth(trackW) end
       Q.dSlider:SetPoint("TOPRIGHT", Q.dScroll, "TOPRIGHT", inset, -btnH)
       Q.dSlider:SetPoint("BOTTOMRIGHT", Q.dScroll, "BOTTOMRIGHT", inset, btnH)
-      Q.dSlider:Show()
+      -- setScrollText hides the slider when there is nothing to scroll.
+      local view = Q.dScroll and Q.dScroll.GetHeight and (tonumber(Q.dScroll:GetHeight()) or 0) or 0
+      local childH = Q.dChild and Q.dChild.GetHeight and (tonumber(Q.dChild:GetHeight()) or 0) or 0
+      if childH > view + 1 then Q.dSlider:Show() else Q.dSlider:Hide() end
     end
   end
   if by.chain then

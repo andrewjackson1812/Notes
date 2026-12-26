@@ -45,6 +45,22 @@ local function trackingOn()
   return t and t.trackMats == true
 end
 
+local function selectionRange()
+  local t = tab()
+  if not t or t.trackMats ~= true then return nil end
+  local r = t.matTrackSelection
+  if type(r) ~= "table" then return nil end
+  local sl, el = tonumber(r.startLine), tonumber(r.endLine)
+  if not sl or not el or sl < 1 or el < sl then return nil end
+  return { startLine = sl, endLine = el }
+end
+
+function ns.MatTrack_Mode()
+  if not trackingOn() then return "off" end
+  if selectionRange() then return "sel" end
+  return "on"
+end
+
 -- 0.8.0: per tab. On unless this tab turned the right-hand price list off.
 local function pricesOn()
   return ns.tabPricesOn(tab())
@@ -166,6 +182,13 @@ end
 local function collectTokens(text)
   local seen, list = {}, {}
   local blocks = ns.matTrackFindBlocks(text)
+  local range = selectionRange()
+  local function inRange(line)
+    if not range then return true end
+    line = tonumber(line)
+    if not line then return true end
+    return line >= range.startLine and line <= range.endLine
+  end
   local function take(tokens)
     if type(tokens) ~= "table" then return end
     for i = 1, #tokens do
@@ -178,9 +201,11 @@ local function collectTokens(text)
     end
   end
   for i = 1, #blocks do
-    if blocks[i].allMats then take(blocks[i].allMats.tokens) end
+    if blocks[i].allMats and inRange(blocks[i].allMats.line) then take(blocks[i].allMats.tokens) end
     for p = 1, #blocks[i].parts do
-      take(blocks[i].parts[p].tokens)
+      if inRange(blocks[i].parts[p].line) then
+        take(blocks[i].parts[p].tokens)
+      end
     end
   end
   return list
@@ -257,15 +282,36 @@ local function syncOverlayWrap()
   if overlayText.SetWidth then overlayText:SetWidth(wrap) end
 end
 
-local function paintOverlay()
+local measureGen = 0
+local lastColored = ""
+
+local function overlayWrapWidth()
+  local edit = editBox()
+  local ew = 0
+  if edit and edit.GetWidth then ew = tonumber(edit:GetWidth()) or 0 end
+  local wrap = ew - EDIT_INSET * 2
+  if wrap < 8 then wrap = 8 end
+  return wrap
+end
+
+local function paintOverlay(fromTimer)
   if not overlayText or not overlayText.SetText then return end
   local edit = editBox()
   local text = ""
   if edit and edit.GetText then text = edit:GetText() or "" end
-  local colored = ns.matTrackColorNote(text, bagsCache)
+  local opts = nil
+  local range = selectionRange()
+  if range then opts = { lineRange = range } end
+  local colored = ns.matTrackColorNote(text, bagsCache, opts)
+  lastColored = colored or ""
   syncOverlayWrap()
-  if overlayText.SetText then overlayText:SetText(colored or "") end
+  if overlayText.SetText then overlayText:SetText(lastColored) end
   if api and api.updateEditHeight then api.updateEditHeight() end
+  -- 0.20.1: one next-frame remeasure. Generation + editSetH guard (lesson 13)
+  -- so a stale GetStringHeight cannot loop.
+  if not fromTimer then
+    ns.MatTrack_ScheduleRemeasure()
+  end
 end
 
 -- Visible height of the colored overlay, including the same insets as the
@@ -273,12 +319,32 @@ end
 function ns.MatTrack_ContentHeight()
   if not overlayOn or not overlayText then return 0 end
   syncOverlayWrap()
-  local h = 0
+  local measured = 0
   if overlayText.GetStringHeight then
-    h = tonumber(overlayText:GetStringHeight()) or 0
+    measured = tonumber(overlayText:GetStringHeight()) or 0
   end
+  local floorH = 0
+  if ns.matTrackEstimateOverlayHeight then
+    floorH = tonumber(ns.matTrackEstimateOverlayHeight(lastColored, overlayWrapWidth(), 14)) or 0
+  end
+  local h = measured
+  if floorH > h then h = floorH end
   if h <= 0 then return 0 end
   return h + EDIT_INSET * 2 + 4
+end
+
+function ns.MatTrack_ScheduleRemeasure()
+  measureGen = measureGen + 1
+  local gen = measureGen
+  local function again()
+    if gen ~= measureGen then return end
+    if not overlayOn then return end
+    paintOverlay(true)
+  end
+  local timer = rawget(_G, "C_Timer")
+  if type(timer) == "table" and type(timer.After) == "function" then
+    pcall(timer.After, 0, again)
+  end
 end
 
 -- 0.8.0: how many 22 px rows the toolbar uses now (more than one only when the buttons cannot fit one row).
@@ -305,6 +371,8 @@ end
 
 local function hideOverlay()
   overlayOn = false
+  measureGen = measureGen + 1
+  lastColored = ""
   if overlayFrame then overlayFrame:Hide() end
   setEditHidden(false)
   if api and api.updateEditHeight then api.updateEditHeight() end
@@ -313,8 +381,9 @@ end
 local function showOverlay()
   if not overlayFrame then return end
   overlayOn = true
-  paintOverlay()
+  -- Show first so GetStringHeight is not 0 / stale while hidden.
   overlayFrame:Show()
+  paintOverlay()
   setEditHidden(true)
 end
 
@@ -428,6 +497,96 @@ end
 -- 0.8.0: kit hook (price_toggle check): the toolbar frame with its six buttons.
 function ns.MatTrack_ForTest() return controlFrame end
 
+function ns.MatTrack_OverlayForTest()
+  return overlayFrame, overlayText, overlayOn
+end
+
+local function noteText()
+  local edit = editBox()
+  local text = ""
+  if edit and edit.GetText then
+    text = edit:GetText() or ""
+    if api and api.safe then text = api.safe(text) or "" end
+  else
+    local d = db()
+    local cur = d and ns.getTab and ns.getTab(d, d.lastTab)
+    if cur and type(cur.text) == "string" then text = cur.text end
+  end
+  if type(text) ~= "string" then return "" end
+  return text
+end
+
+-- Turn tracking on for the current selection, or for the whole note.
+-- If tracking is already on, turn it off. Never SetFocus.
+function ns.MatTrack_Toggle()
+  -- currentTab() rebuilds tab records, so read state first and fetch last.
+  local wasOn = trackingOn()
+  local a, b
+  if ns.Notes_GetSelection then a, b = ns.Notes_GetSelection() end
+  -- S1: consume the remembered highlight so a later Track mats click
+  -- cannot reuse an old selection.
+  if ns.Notes_SetSelection then ns.Notes_SetSelection(nil) end
+  local text = noteText()
+  local t = tab()
+  if not t then return end
+  if wasOn then
+    t.trackMats = false
+    t.matTrackSelection = nil
+    refresh()
+    return
+  end
+  t.trackMats = true
+  t.matTrackSelection = nil
+  if a and b and a ~= b and ns.matTrackByteRangeToLines then
+    local sl, el = ns.matTrackByteRangeToLines(text, a, b)
+    t.matTrackSelection = { startLine = sl, endLine = el }
+  end
+  refresh()
+end
+
+function ns.MatTrack_TrackSelection()
+  local a, b
+  if ns.Notes_GetSelection then a, b = ns.Notes_GetSelection() end
+  if ns.Notes_SetSelection then ns.Notes_SetSelection(nil) end
+  if not a or not b or a == b then return end
+  local text = noteText()
+  local t = tab()
+  if not t then return end
+  t.trackMats = true
+  local sl, el = ns.matTrackByteRangeToLines(text, a, b)
+  t.matTrackSelection = { startLine = sl, endLine = el }
+  refresh()
+end
+
+function ns.MatTrack_TrackAll()
+  local t = tab()
+  if not t then return end
+  t.trackMats = true
+  t.matTrackSelection = nil
+  refresh()
+end
+
+function ns.MatTrack_MenuItems()
+  local items = {}
+  local a, b
+  if ns.Notes_GetSelection then a, b = ns.Notes_GetSelection() end
+  if a and b and a ~= b then
+    items[#items + 1] = { id = "trackmats_sel", label = "Track mats (selection)", kind = "action", enabled = true }
+  end
+  if selectionRange() then
+    items[#items + 1] = { id = "trackmats_all", label = "Track all mats", kind = "action", enabled = true }
+  end
+  return items
+end
+
+function ns.MatTrack_MenuAction(id)
+  if id == "trackmats_sel" then
+    ns.MatTrack_TrackSelection()
+  elseif id == "trackmats_all" then
+    ns.MatTrack_TrackAll()
+  end
+end
+
 function ns.MatTrack_Layout()
   local win = api and api.getWin and api.getWin()
   local scroll = api and api.getScroll and api.getScroll()
@@ -517,8 +676,9 @@ function ns.MatTrack_Build(handle)
   if overlayText.SetWordWrap then overlayText:SetWordWrap(true) end
   if overlayText.SetNonSpaceWrap then overlayText:SetNonSpaceWrap(true) end
   if overlayText.SetTextColor then overlayText:SetTextColor(1, 1, 1, 1) end
+  -- TOPLEFT only: a BOTTOM or TOPRIGHT+BOTTOM pair would clamp GetStringHeight
+  -- to the old edit height instead of the full wrapped overlay.
   overlayText:SetPoint("TOPLEFT", overlayFrame, "TOPLEFT", EDIT_INSET, -EDIT_INSET)
-  overlayText:SetPoint("TOPRIGHT", overlayFrame, "TOPRIGHT", -EDIT_INSET, -EDIT_INSET)
   syncOverlayWrap()
 
   -- Controls live on the window, in the reserved row above the notes scroll
@@ -544,8 +704,18 @@ function ns.MatTrack_Build(handle)
   controlFrame.measureFS = controlFrame:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
   controlFrame.measureFS:Hide()
   local trackBtn = makeBtn(controlFrame, ns.LAYOUT_MAT_TRACK_TOGGLE_W or 114, 18, function()
-    return { trackingOn() and "Track mats: On" or "Track mats: Off",
-      "Color the item lines in this note by how many you have." }
+    local mode = ns.MatTrack_Mode()
+    if mode == "sel" then
+      local r = selectionRange() or { startLine = 1, endLine = 1 }
+      return { "Track mats: Sel",
+        string.format("Tracking selected lines (lines %d to %d). Click to turn off.", r.startLine, r.endLine) }
+    end
+    if mode == "on" then
+      return { "Track mats: On",
+        "Color the item lines in this note by how many you have." }
+    end
+    return { "Track mats: Off",
+      "Color the item lines in this note by how many you have. Drag to highlight lines first to track only that selection." }
   end)
   trackBtn:SetPoint("LEFT", bankBtn, "RIGHT", 8, 0)
   local calcBtn = makeBtn(controlFrame, ns.LAYOUT_MAT_TRACK_CALC_W or 84, 18,
@@ -574,7 +744,7 @@ function ns.MatTrack_Build(handle)
     else
       colorTex(trackBtn.bg, 0.18, 0.22, 0.3, 1)
     end
-    fitLabel(trackBtn, "track", trackingOn())
+    fitLabel(trackBtn, "track", ns.MatTrack_Mode() == "off" and false or ns.MatTrack_Mode())
     if includeBank() then
       colorTex(bankBtn.bg, 0.12, 0.42, 0.2, 1)
     else
@@ -607,10 +777,8 @@ function ns.MatTrack_Build(handle)
   applyControlSizes()
 
   trackBtn:SetScript("OnClick", function()
-    local t = tab()
-    if not t then return end
-    t.trackMats = t.trackMats ~= true
-    refresh()
+    -- Never SetFocus from this toolbar click (lesson 19).
+    ns.MatTrack_Toggle()
   end)
   bankBtn:SetScript("OnClick", function()
     local d = db()

@@ -608,7 +608,7 @@ do
     ah:find("They load when Tim opens the Quests window or its map layer", 1, true) == nil)
   check("C1 AHCore comment describes delayed load",
     ah:find("a few seconds after entering the world", 1, true) ~= nil)
-  check("version stays 0.20.0", readFile("ForeverPriceNotes/Logic.lua"):find('ns.VERSION = "0.20.0"', 1, true) ~= nil)
+  check("version is 0.20.1", readFile("ForeverPriceNotes/Logic.lua"):find('ns.VERSION = "0.20.1"', 1, true) ~= nil)
 end
 
 if failed > 0 then

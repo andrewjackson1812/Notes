@@ -324,6 +324,42 @@ local function currentTab()
   return ns.currentTab(db)
 end
 
+-- 0.20.1: last non-empty note highlight (0-based EditBox bytes). Survives
+-- focus loss so Track mats / the right-click menu can still read it.
+function ns.Notes_GetSelection()
+  local a, b = S.selA, S.selB
+  if type(a) == "number" and type(b) == "number" and a ~= b then
+    if b < a then a, b = b, a end
+    return a, b
+  end
+  return nil
+end
+
+function ns.Notes_SetSelection(a, b)
+  a, b = tonumber(a), tonumber(b)
+  if not a or not b or a == b then
+    S.selA, S.selB = nil, nil
+    return
+  end
+  if b < a then a, b = b, a end
+  S.selA, S.selB = a, b
+end
+
+function ns.Notes_SnapshotSelection()
+  local a, b = S.selA, S.selB
+  if type(a) == "number" and type(b) == "number" and a ~= b then
+    if b < a then S.selA, S.selB = b, a end
+    return
+  end
+  if S.dragAnchor and (S.dragNat or S.dragAnchor) then
+    local lo, hi = S.dragAnchor, S.dragNat or S.dragAnchor
+    if type(lo) == "number" and type(hi) == "number" and lo ~= hi then
+      if hi < lo then lo, hi = hi, lo end
+      S.selA, S.selB = lo, hi
+    end
+  end
+end
+
 -- 0.2.4: only save the box into the tab it was loaded from. Before 0.2.4,
 -- building the window ended with win:Hide(); the client fires OnHide, and
 -- OnHide saved the still-empty box over the note restored from
@@ -392,6 +428,41 @@ local function refreshPrices()
   end
   if S.footer.SetText then
     S.footer:SetText(footer)
+  end
+  -- 0.20.1 audit: the price list child stayed 200 px tall, so a long list
+  -- could not scroll. Size it from the wrapped text, then refresh the range.
+  if S.costChild and S.costScroll and S.costText then
+    local measured = 0
+    if S.costText.GetStringHeight then
+      measured = tonumber(safe(S.costText:GetStringHeight())) or 0
+    end
+    local body = ""
+    if S.costText.GetText then body = safe(S.costText:GetText()) or "" end
+    local nLines = 1
+    if type(body) == "string" and body ~= "" then
+      for _ in body:gmatch("\n") do nLines = nLines + 1 end
+    end
+    local floorH = nLines * 14
+    local textH = measured
+    if floorH > textH then textH = floorH end
+    local view = tonumber(safe(S.costScroll.GetHeight and S.costScroll:GetHeight())) or 200
+    local childH = math.max(view, math.ceil(textH) + 8)
+    local curH = tonumber(safe(S.costChild.GetHeight and S.costChild:GetHeight())) or 0
+    if curH ~= childH then S.costChild:SetHeight(childH) end
+    if S.costScroll.UpdateScrollChildRect then
+      pcall(S.costScroll.UpdateScrollChildRect, S.costScroll)
+    end
+    if S.costScroll.GetVerticalScroll and S.costScroll.SetVerticalScroll then
+      local cur = tonumber(safe(S.costScroll:GetVerticalScroll())) or 0
+      local range
+      if S.costScroll.GetVerticalScrollRange then
+        range = tonumber(safe(S.costScroll:GetVerticalScrollRange())) or 0
+      else
+        range = childH - view
+        if range < 0 then range = 0 end
+      end
+      if cur > range then S.costScroll:SetVerticalScroll(range) end
+    end
   end
 end
 
@@ -469,8 +540,16 @@ local function loadTabIntoEdit()
     local ok, newText, _, changed = pcall(ns.MatTrack_RefreshTextOnOpen, text)
     if ok and changed == true and type(newText) == "string" and newText ~= text then
       if not (issecretvalue and issecretvalue(newText)) then
+        -- Refresh can rebuild tab records, so fetch the live tab before writing.
+        tab = currentTab() or tab
+        if tab then
+          local oldLines, newLines = 1, 1
+          for _ in text:gmatch("\n") do oldLines = oldLines + 1 end
+          for _ in newText:gmatch("\n") do newLines = newLines + 1 end
+          tab.text = newText
+          if oldLines ~= newLines then tab.matTrackSelection = nil end
+        end
         text = newText
-        if tab then tab.text = newText end
       end
     end
   end
@@ -479,8 +558,17 @@ local function loadTabIntoEdit()
     local ok, newText, changed = pcall(ns.Enchant_RefreshNoteBlocks, text)
     if ok and changed == true and type(newText) == "string" and newText ~= text then
       if not (issecretvalue and issecretvalue(newText)) then
+        local prevText = text
         text = newText
-        if tab then tab.text = newText end
+        if tab then
+          -- Refresh can rebuild tab records, so fetch the live tab before writing.
+          tab = currentTab() or tab
+          local oldLines, newLines = 1, 1
+          for _ in prevText:gmatch("\n") do oldLines = oldLines + 1 end
+          for _ in newText:gmatch("\n") do newLines = newLines + 1 end
+          tab.text = newText
+          if oldLines ~= newLines then tab.matTrackSelection = nil end
+        end
       end
     end
   end
@@ -488,6 +576,7 @@ local function loadTabIntoEdit()
   S.loadedTabId = nil
   S.padBase = nil
   S.autoPad = false
+  S.selA, S.selB = nil, nil
   if S.edit and S.edit.SetText then
     S.edit:SetText(text)
     S.loadedTabId = tab and tab.id or nil
@@ -721,9 +810,10 @@ local function updateEditHeight()
   -- 0.3.20: colored overlay can wrap taller than the plaintext (have/need
   -- and PART n READY). The scroll child must be at least that tall or the
   -- overlay is clipped mid-note or, if parented wrong, draws off the window.
+  local overlayH = 0
   if ns.MatTrack_ContentHeight then
-    local oh = tonumber(ns.MatTrack_ContentHeight()) or 0
-    if oh > h then h = oh end
+    overlayH = tonumber(ns.MatTrack_ContentHeight()) or 0
+    if overlayH > h then h = overlayH end
   end
   -- 0.2.9: only when the size really changes. Setting a multi-line box's
   -- size (even to the same value) made the client fire OnTextChanged on the
@@ -748,6 +838,32 @@ local function updateEditHeight()
     S.editSetW = inner
     edit:SetWidth(inner)
     wrote = true
+  end
+  -- 0.20.1: after the scroll child grows or shrinks (Track mats overlay),
+  -- refresh the scroll range so the thumb covers the last overlay line.
+  -- Clamp so turning Track mats Off cannot leave a blank void below.
+  if wrote or overlayH ~= (S.lastOverlayH or 0) then
+    S.lastOverlayH = overlayH
+    if scroll.UpdateScrollChildRect then
+      pcall(scroll.UpdateScrollChildRect, scroll)
+    end
+    if scroll.GetVerticalScroll and scroll.SetVerticalScroll then
+      local cur = tonumber(safe(scroll:GetVerticalScroll())) or 0
+      local range
+      if scroll.GetVerticalScrollRange then
+        range = tonumber(safe(scroll:GetVerticalScrollRange())) or 0
+      else
+        local view = tonumber(safe(scroll:GetHeight())) or 0
+        local childH = tonumber(safe(edit:GetHeight())) or 0
+        range = childH - view
+        if range < 0 then range = 0 end
+      end
+      if cur > range then
+        scroll:SetVerticalScroll(range)
+        local slider = S.scrollSlider
+        if slider and slider.SetValue then slider:SetValue(range) end
+      end
+    end
   end
   if ns.ApplyNotesScrollBar then ns.ApplyNotesScrollBar() end
   if wrote and S.keylog then S.keylog("resize", "h=" .. tostring(h) .. " w=" .. tostring(S.editSetW)) end
@@ -800,6 +916,9 @@ function ns.Note_InsertAtCursor(piece)
   local room = math.max(0, limit - #text)
   if #text + #padded > limit then
     return false, room
+  end
+  if padded:find("\n", 1, true) and tab then
+    tab.matTrackSelection = nil
   end
   local usedInsert = false
   if edit.SetCursorPosition and edit.Insert then
@@ -1747,6 +1866,11 @@ local function applyDragSelection(final)
   if key == S.dragLast and not final then return end
   S.dragLast = key
   S.dragAnchorPending = false
+  -- 0.20.1: keep the last non-empty highlight so Track mats can still read
+  -- it after the toolbar click clears EditBox focus.
+  if a ~= b then
+    S.selA, S.selB = a, b
+  end
   if final and ns.Share_NoteSelection then
     local t = edit.GetText and safe(edit:GetText())
     ns.Share_NoteSelection(type(t) == "string" and t or nil, a, b)
@@ -1852,9 +1976,11 @@ placeCursorAtClick = function(button)
   local add = ns.clickPadding(text, offset, textH, lineH)
   if add <= 0 then
     placeOnClickedLine(edit, text, offset, cx, cy, scale, lineH)
+    S.selA, S.selB = nil, nil
     S.downX, S.downY, S.downAt = nil, nil, nil
     return
   end
+  S.selA, S.selB = nil, nil
   S.downX, S.downY, S.downAt = nil, nil, nil
   -- Remember the text before the padding: blank lines alone are not saved
   -- (0.2.9: without the kept blank line below, which is never saved).
@@ -2045,6 +2171,7 @@ local function buildWindow()
     if ns.NotesEdit_CloseMenu then ns.NotesEdit_CloseMenu("owner") end
     -- X, Escape, hideWindow, and any parent hide all land here. Clear focus so
     -- movement keys work after the window closes (lesson 19).
+    S.selA, S.selB = nil, nil
     local noteBox = S.edit
     if noteBox and noteBox.HasFocus and noteBox:HasFocus() then noteBox:ClearFocus() end
     local calcBox = S.calcEdit
@@ -2729,7 +2856,13 @@ local function buildWindow()
     S.lastSeenText = type(text) == "string" and text or nil
     keylog("TextChanged", "user=" .. fmtv(userInput) .. " busy=" .. fmtv(S.padBusy) .. " same=" .. fmtv(same))
     if same and not user then return end
-    if user then S.dragSel = nil end
+    if user then
+      S.dragSel = nil
+      S.selA, S.selB = nil, nil
+      -- 0.20.1: editing the note drops a selected-line Track mats filter.
+      local tabNow = currentTab()
+      if tabNow then tabNow.matTrackSelection = nil end
+    end
     if S.suppressSave then return end
     -- 0.3.34: a user change (typing, Cmd+V, Cmd+X) only notes old/new here;
     -- relinkPaste acts on the next frame. Links in removed text (Cmd+X) are
@@ -2775,9 +2908,12 @@ local function buildWindow()
     end
     -- 0.3.4: Escape only clears focus so movement keys work again; the
     -- window stays open. UISpecialFrames still closes it once unfocused.
+    S.selA, S.selB = nil, nil
     if self.ClearFocus then self:ClearFocus() end
   end)
   edit:SetScript("OnEditFocusLost", function(self)
+    -- Keep S.selA / S.selB: clicking Track mats or the right-click menu
+    -- clears focus, and those actions still need the last highlight.
     S.dragSel, S.dragging = nil, false
     S.lineBelowWant = nil
     keylog("FocusLost", "ticks=" .. tostring(S.tickCount or 0))
@@ -2823,6 +2959,7 @@ local function buildWindow()
     keylog("MouseUp", "b=" .. keyName(button) .. " mx=" .. fmtv(mx) .. " my=" .. fmtv(my)
       .. " drag=" .. fmtv(S.dragMoved) .. " sel=" .. fmtv(S.dragSel and true or false))
     if button == "RightButton" then
+      if ns.Notes_SnapshotSelection then ns.Notes_SnapshotSelection() end
       if S.itemShareAteRight then
         S.itemShareAteRight = nil
       elseif ns.NotesEdit_OnRightUp then
@@ -2885,18 +3022,33 @@ local function buildWindow()
     link = safe(link)
     if type(link) ~= "string" or not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
-    if GameTooltip.SetHyperlink then
-      if pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
-        GameTooltip:Show()
-        return
-      end
-    end
+    -- 0.20.1: location links keep their own hover text. Never SetHyperlink.
     if ns.isLocationLink and ns.isLocationLink(link) then
       local parsed = ns.parseLocationLink(link)
       if parsed then
         if GameTooltip.SetText then
           GameTooltip:SetText(parsed.label or "Map location")
         end
+        GameTooltip:Show()
+        return
+      end
+    end
+    -- 0.20.1: hovering a shifted profession link must not call SetHyperlink
+    -- (that opens the TradeSkill window). Click still opens it.
+    if ns.hyperlinkIsTrade and ns.hyperlinkIsTrade(link) then
+      if GameTooltip.SetText then
+        GameTooltip:SetText("Profession link")
+      end
+      if GameTooltip.AddLine then
+        GameTooltip:AddLine("Click to open", 0.9, 0.9, 0.9, true)
+      end
+      GameTooltip:Show()
+      return
+    end
+    -- Only tooltip-safe types: item, spell, enchant, quest, achievement,
+    -- talent, glyph. Raw "item:..." and "|Hitem:..." both count.
+    if ns.hyperlinkTooltipSafe and ns.hyperlinkTooltipSafe(link) and GameTooltip.SetHyperlink then
+      if pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
         GameTooltip:Show()
         return
       end
@@ -3014,6 +3166,11 @@ local function buildWindow()
     local cur = self.GetVerticalScroll and (self:GetVerticalScroll() or 0) or 0
     cur = cur - (delta or 0) * 20
     if cur < 0 then cur = 0 end
+    local maxV = 0
+    if self.GetVerticalScrollRange then
+      maxV = tonumber(safe(self:GetVerticalScrollRange())) or 0
+    end
+    if cur > maxV then cur = maxV end
     if self.SetVerticalScroll then self:SetVerticalScroll(cur) end
   end)
   S.costScroll = costScroll
@@ -3541,12 +3698,15 @@ local function buildWindow()
         if not edit or not edit.SetText then
           local tab = currentTab()
           if tab and S.loadedTabId ~= nil and tab.id == S.loadedTabId then
+            if tab.text ~= text then tab.matTrackSelection = nil end
             tab.text = text
           end
           return
         end
         local cur = safe(edit:GetText())
         if cur ~= text then
+          local tabNow = currentTab()
+          if tabNow then tabNow.matTrackSelection = nil end
           edit:SetText(text)
           S.lastSeenText = text
         end

@@ -579,6 +579,29 @@ function ns.Calc_Build(win, S, hookTable)
   if input.SetAltArrowKeyMode then pcall(input.SetAltArrowKeyMode, input, false) end
   if input.SetMultiLine then input:SetMultiLine(false) end
   if input.SetHyperlinksEnabled then pcall(input.SetHyperlinksEnabled, input, true) end
+  -- 0.20.1 audit: same hover filter as the note box. A trade: link must not
+  -- open the profession window on hover.
+  input:SetScript("OnHyperlinkEnter", function(self, link)
+    link = safe(link)
+    if type(link) ~= "string" or not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
+    if ns.hyperlinkIsTrade and ns.hyperlinkIsTrade(link) then
+      -- Calc has no OnHyperlinkClick, so do not say "Click to open".
+      if GameTooltip.SetText then GameTooltip:SetText("Profession link") end
+      GameTooltip:Show()
+      return
+    end
+    if ns.hyperlinkTooltipSafe and ns.hyperlinkTooltipSafe(link) and GameTooltip.SetHyperlink then
+      if pcall(GameTooltip.SetHyperlink, GameTooltip, link) then
+        GameTooltip:Show()
+        return
+      end
+    end
+    GameTooltip:Hide()
+  end)
+  input:SetScript("OnHyperlinkLeave", function()
+    if GameTooltip then GameTooltip:Hide() end
+  end)
   local ibg = input:CreateTexture(nil, "BACKGROUND")
   ibg:SetAllPoints(input)
   fillColor(ibg, 0.05, 0.05, 0.06, 1)
@@ -717,6 +740,18 @@ function ns.Calc_Build(win, S, hookTable)
   local breakScroll = CreateFrame("ScrollFrame", "ForeverPriceNotesCalcBreakScroll", panel)
   local breakChild = CreateFrame("Frame", nil, breakScroll)
   breakScroll:SetScrollChild(breakChild)
+  breakScroll:EnableMouseWheel(true)
+  breakScroll:SetScript("OnMouseWheel", function(self, delta)
+    local cur = self.GetVerticalScroll and (tonumber(safe(self:GetVerticalScroll())) or 0) or 0
+    cur = cur - (tonumber(safe(delta)) or 0) * 20
+    if cur < 0 then cur = 0 end
+    local maxV = 0
+    if self.GetVerticalScrollRange then
+      maxV = tonumber(safe(self:GetVerticalScrollRange())) or 0
+    end
+    if cur > maxV then cur = maxV end
+    if self.SetVerticalScroll then self:SetVerticalScroll(cur) end
+  end)
   local breakFS = breakChild:CreateFontString(nil, "OVERLAY")
   fontObject(breakFS, "GameFontHighlightSmall")
   breakFS:SetJustifyH("LEFT")
@@ -919,8 +954,31 @@ function ns.Calc_Build(win, S, hookTable)
     breakScroll:SetWidth(leftW)
     breakScroll:SetHeight(brH)
     breakChild:SetWidth(leftW)
-    breakChild:SetHeight(math.max(brH, 20))
     if breakFS.SetWidth then breakFS:SetWidth(leftW) end
+    -- 0.20.1 audit: child height used to stay at the view height, so a long
+    -- breakdown was clipped. Measure after the wrap width is set.
+    local textH = 20
+    if breakFS.GetStringHeight then
+      textH = tonumber(safe(breakFS:GetStringHeight())) or 0
+    end
+    local body = breakFS.GetText and safe(breakFS:GetText()) or ""
+    local lines = 1
+    if type(body) == "string" and body ~= "" then
+      for _ in body:gmatch("\n") do lines = lines + 1 end
+    end
+    local floorH = lines * 12
+    if floorH > textH then textH = floorH end
+    local childH = math.max(brH, math.ceil(textH) + 4)
+    breakChild:SetHeight(childH)
+    if breakScroll.UpdateScrollChildRect then
+      pcall(breakScroll.UpdateScrollChildRect, breakScroll)
+    end
+    if breakScroll.GetVerticalScroll and breakScroll.SetVerticalScroll then
+      local cur = tonumber(safe(breakScroll:GetVerticalScroll())) or 0
+      local range = childH - brH
+      if range < 0 then range = 0 end
+      if cur > range then breakScroll:SetVerticalScroll(range) end
+    end
 
     histFS:ClearAllPoints()
     histFS:SetPoint("TOPLEFT", panel, "TOPLEFT", k.leftX, -(k.brY + brH + 2))

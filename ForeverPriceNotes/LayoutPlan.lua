@@ -1002,7 +1002,11 @@ ns.LAYOUT_MAT_TRACK_QUEST_W = 84
 ns.LAYOUT_MAT_TRACK_MIN_W = 36
 ns.MAT_TRACK_LABELS = {
   bank = { on = { "Include bank: On", "Bank: On", "Bank" }, off = { "Include bank: Off", "Bank: Off", "Bank" } },
-  track = { on = { "Track mats: On", "Mats: On", "Mats" }, off = { "Track mats: Off", "Mats: Off", "Mats" } },
+  track = {
+    on = { "Track mats: On", "Mats: On", "Mats" },
+    off = { "Track mats: Off", "Mats: Off", "Mats" },
+    sel = { "Track mats: Sel", "Mats: Sel", "Mats" },
+  },
   calc = { on = { "Calc mats", "Calc" }, off = { "Calc mats", "Calc" } },
   ah = { on = { "AH prices: On", "AH: On", "AH" }, off = { "AH prices: Off", "AH: Off", "AH" } },
   quest = { on = { "Track quest", "Quests", "Quest" }, off = { "Track quest", "Quests", "Quest" } },
@@ -1012,7 +1016,14 @@ ns.MAT_TRACK_LABELS = {
 function ns.Layout_MatTrackLabel(kind, on, w, measure)
   local set = ns.MAT_TRACK_LABELS[kind]
   if not set then return "" end
-  local list = on and set.on or set.off
+  local list
+  if on == "sel" and set.sel then
+    list = set.sel
+  elseif on then
+    list = set.on
+  else
+    list = set.off
+  end
   measure = measure or function(t) return ns.Layout_TextWidth(t, 6) end
   w = tonumber(w) or 0
   for i = 1, #list do

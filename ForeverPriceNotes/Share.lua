@@ -340,7 +340,19 @@ paint = function()
     D.preview:SetText(table.concat(st.parts, "\n\n"))
   end
   if D.previewChild and D.preview.GetStringHeight then
-    D.previewChild:SetHeight(math.max(20, (tonumber(D.preview:GetStringHeight()) or 20) + 8))
+    local measured = tonumber(D.preview:GetStringHeight()) or 0
+    local body = D.preview.GetText and D.preview:GetText() or ""
+    local lines = 1
+    if type(body) == "string" and body ~= "" then
+      for _ in body:gmatch("\n") do lines = lines + 1 end
+    end
+    local floorH = lines * 12
+    if floorH > measured then measured = floorH end
+    D.previewChild:SetHeight(math.max(20, measured + 8))
+    -- 0.20.1 audit: refresh the preview scroll range after the child grows.
+    if D.pv and D.pv.UpdateScrollChildRect then
+      pcall(D.pv.UpdateScrollChildRect, D.pv)
+    end
   end
   D.send:SetText(btnLabel())
   if D.send.SetEnabled then D.send:SetEnabled(not st.sending and n2 > 0 and d ~= nil and d.enabled == true) end

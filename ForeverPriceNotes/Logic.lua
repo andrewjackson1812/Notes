@@ -3,7 +3,7 @@
 
 local _, ns = ...
 
-ns.VERSION = "0.20.0"
+ns.VERSION = "0.20.1"
 
 -- True when a protected LoadAddOn must not run.
 -- A missing InCombatLockdown (unit tests, or a client without that API) is
@@ -464,6 +464,14 @@ function ns.normalizeDB(db)
         if linked then rec.linkedQuests = linked end
         -- 0.3.19: per-tab mat tracking. Must be copied or normalizeDB drops it.
         if t.trackMats == true then rec.trackMats = true end
+        -- 0.20.1: optional selected-line filter while Track mats is on.
+        if t.trackMats == true and type(t.matTrackSelection) == "table" then
+          local sl = tonumber(t.matTrackSelection.startLine)
+          local el = tonumber(t.matTrackSelection.endLine)
+          if sl and el and sl >= 1 and el >= sl then
+            rec.matTrackSelection = { startLine = math.floor(sl), endLine = math.floor(el) }
+          end
+        end
         -- 0.8.0: per-tab price list switch. Only "off" is stored; a missing key is on, so older saves look the same.
         if t.pricesOff == true then rec.pricesOff = true end
         tabs[#tabs + 1] = rec
@@ -913,6 +921,35 @@ end
 
 function ns.isLocationLink(s)
   return ns.parseLocationLink(s) ~= nil
+end
+
+-- 0.20.1: GameTooltip:SetHyperlink("trade:...") opens the profession window
+-- on hover. Only these types are safe to pass through on hover.
+ns.TOOLTIP_SAFE_LINK_TYPES = {
+  item = true,
+  spell = true,
+  enchant = true,
+  quest = true,
+  achievement = true,
+  talent = true,
+  glyph = true,
+}
+
+-- Raw "item:123" and full "|c...|Hitem:123|h[Name]|h|r" both yield "item".
+function ns.hyperlinkType(link)
+  if type(link) ~= "string" or link == "" then return nil end
+  local t = link:match("|H([%a][%w]*):") or link:match("^([%a][%w]*):")
+  if type(t) ~= "string" or t == "" then return nil end
+  return string.lower(t)
+end
+
+function ns.hyperlinkTooltipSafe(link)
+  local t = ns.hyperlinkType(link)
+  return t ~= nil and ns.TOOLTIP_SAFE_LINK_TYPES[t] == true
+end
+
+function ns.hyperlinkIsTrade(link)
+  return ns.hyperlinkType(link) == "trade"
 end
 
 -- Plain text for chat. Custom |Hfpnmap: links must never be sent as hyperlinks.

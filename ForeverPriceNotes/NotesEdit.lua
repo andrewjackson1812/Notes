@@ -125,6 +125,10 @@ function ns.NotesEdit_DoSelectAll(box)
     local t = box.GetText and box:GetText()
     if type(t) == "string" then ns.Share_NoteSelection(t, 0, #t) end
   end
+  if ok and ns.Notes_SetSelection and box.GetName and box:GetName() == "ForeverPriceNotesEdit" then
+    local t = box.GetText and box:GetText()
+    if type(t) == "string" then ns.Notes_SetSelection(0, #t) end
+  end
   return ok and true or false
 end
 
@@ -201,16 +205,20 @@ local function ensureMenu()
     if not box then return end
     -- Restore focus from this mouse-up so Cmd+C still works after Select All
     -- (lesson 19: SetFocus only from OnMouseDown / OnMouseUp).
-    if box.SetFocus then pcall(box.SetFocus, box) end
+    -- Track mats actions must not take focus: the overlay hides while focused.
+    local trackAction = (id == "trackmats_sel" or id == "trackmats_all")
+    if not trackAction and box.SetFocus then pcall(box.SetFocus, box) end
     if id == "selectall" then
       ns.NotesEdit_DoSelectAll(box)
     elseif id == "undo" then
       ns.NotesEdit_DoUndo(box)
     elseif id == "redo" then
       ns.NotesEdit_DoRedo(box)
+    elseif trackAction and ns.MatTrack_MenuAction then
+      ns.MatTrack_MenuAction(id)
     end
   end
-  for i = 1, 4 do
+  for i = 1, 6 do
     local row = CreateFrame("Button", nil, f)
     row:SetHeight(20)
     row:SetPoint("TOPLEFT", f, "TOPLEFT", 6, -4 - (i - 1) * 22)
@@ -274,7 +282,12 @@ local function paintMenu()
   local f = ensureMenu()
   local box = menuOwner
   local h = box and hist(box)
-  local items = ns.NotesEdit_MenuItems(ns.NotesEdit_CanUndo(h), ns.NotesEdit_CanRedo(h))
+  local extra = nil
+  if ns.MatTrack_MenuItems then
+    local ok, got = pcall(ns.MatTrack_MenuItems)
+    if ok then extra = got end
+  end
+  local items = ns.NotesEdit_MenuItems(ns.NotesEdit_CanUndo(h), ns.NotesEdit_CanRedo(h), extra)
   local y, height = 4, 8
   for i = 1, #f.rows do
     local row = f.rows[i]

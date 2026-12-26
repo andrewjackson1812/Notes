@@ -127,18 +127,27 @@ function ns.NotesEdit_Chord(mods)
 end
 
 -- Menu entries that can really be done. No copy/cut/paste actions.
-function ns.NotesEdit_MenuItems(canUndo, canRedo)
-  return {
+function ns.NotesEdit_MenuItems(canUndo, canRedo, extra)
+  local items = {
     { id = "selectall", label = "Select All", kind = "action", enabled = true },
     { id = "undo", label = "Undo", kind = "action", enabled = canUndo and true or false },
     { id = "redo", label = "Redo", kind = "action", enabled = canRedo and true or false },
-    {
-      id = "hint",
-      label = "Copy, cut, and paste use the game's shortcuts: Cmd+C, Cmd+X, and Cmd+V on a Mac, or Ctrl+C, Ctrl+X, and Ctrl+V on Windows.",
-      kind = "hint",
-      enabled = false,
-    },
   }
+  if type(extra) == "table" then
+    for i = 1, #extra do
+      local it = extra[i]
+      if type(it) == "table" and type(it.id) == "string" then
+        items[#items + 1] = it
+      end
+    end
+  end
+  items[#items + 1] = {
+    id = "hint",
+    label = "Copy, cut, and paste use the game's shortcuts: Cmd+C, Cmd+X, and Cmd+V on a Mac, or Ctrl+C, Ctrl+X, and Ctrl+V on Windows.",
+    kind = "hint",
+    enabled = false,
+  }
+  return items
 end
 
 function ns.NotesEdit_IsClipboardAction(id)

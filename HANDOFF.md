@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.20.0: handoff notes
+# Notes (ForeverPriceNotes) 0.20.1: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.0** (Interface 16001). `main` includes merged PR A (`5dad3f5`). This branch is PR B (runtime efficiency: C1, C2b, C2, C6, C4, C5).
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.0 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), and #19 (0.20.0 PR A) are merged into `main`.
+- Version **0.20.1** (Interface 16001). This branch is 0.20.1 (profession-link hover, Track mats scroll, selective Track mats), based on `main` at 0.20.0.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.1 are not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), and #20 (0.20.0 PR B) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,17 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.20.1
+
+Profession-link hover, Track mats overlay scroll, and selective Track mats. Branch `cursor/fpn-0201-track-mats-0a42`, based on `main` at 0.20.0. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **Profession links.** `OnHyperlinkEnter` no longer calls `GameTooltip:SetHyperlink` for `trade:` links (raw or `|Htrade:`). Hover shows "Profession link" / "Click to open". Click still uses the existing `OnHyperlinkClick` path. Tooltip-safe types remain `item`, `spell`, `enchant`, `quest`, `achievement`, `talent`, and `glyph`. `fpnmap:` hover is unchanged.
+- **Track mats scroll.** `showOverlay` shows the overlay before measuring. `overlayText` is TOPLEFT only with wrap width. Height uses `GetStringHeight` or a line-count floor, then one next-frame remeasure guarded by a generation counter. `updateEditHeight` calls `UpdateScrollChildRect` and clamps scroll when the child shrinks.
+- **Selective Track mats.** `ns.Notes_GetSelection()` keeps the last non-empty highlight across toolbar clicks. Track mats with a selection stores `tab.matTrackSelection = { startLine, endLine }` and `matTrackColorNote` colors only those lines. Button labels: Off / On / Sel. Right-click adds Track mats (selection) and Track all mats. `tab.text` is never rewritten. Toolbar clicks never `SetFocus`.
+- Targeted tests: `tests/notes_0201.lua`. Checksums: `ForeverPriceNotes_v0.20.1.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/Core.lua`, `MatTrack.lua`, `MatTrackLogic.lua`, `Logic.lua`, `LayoutPlan.lua`, `NotesEdit.lua`, `NotesEditLogic.lua`, TOC, docs, `tests/notes_0201.lua`.
 
 ## 0.20.0 PR B
 

@@ -458,7 +458,7 @@ fire("ADDON_LOADED", name)
 fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD", true, false)
 
-check("addon version", ns.VERSION == "0.20.0", ns.VERSION)
+check("addon version", ns.VERSION == "0.20.1", ns.VERSION)
 
 local function rectsOverlap(a, b)
   if not a or not b then return false end

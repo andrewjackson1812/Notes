@@ -1,4 +1,11 @@
-# Notes 0.20.0
+# Notes 0.20.1
+
+## 0.20.1 (26 Dec 2026): profession-link hover, Track mats scroll, selective Track mats
+
+- Hovering a shifted profession link (`trade:` / `[Enchanting]`) shows "Profession link" / "Click to open" and does not call `GameTooltip:SetHyperlink`, so the TradeSkill window stays closed until the link is clicked. `item:`, `spell:`, `enchant:`, `quest:`, `achievement:`, `talent:`, and `glyph:` still use `SetHyperlink`. Location (`fpnmap:`) hover is unchanged.
+- Track mats shows the overlay before measuring, anchors overlay text at TOPLEFT only, uses a line-count floor when `GetStringHeight` is 0, and remeasures once on the next frame. After the note EditBox resizes, the scroll child rect and scroll bar refresh so the last overlay line is reachable. Turning Track mats Off shrinks the note and clamps the scroll.
+- Select lines in the note, then click **Track mats** or choose **Track mats (selection)** to color only those lines. The button reads `Track mats: Sel`. **Track all mats** tracks the whole note. Saved `tab.text` is never rewritten.
+- Version 0.20.1 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/notes_0201.lua`. Checksums: `ForeverPriceNotes_v0.20.1.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.0 (25 Dec 2026): PR A UI and safety, PR B runtime efficiency
 

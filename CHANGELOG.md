@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.1 (26 Dec 2026): profession-link hover, Track mats scroll, selective Track mats
+
+- Hovering `[Enchanting]` or another `trade:` link no longer opens the profession window. The hover tooltip says "Profession link" and "Click to open". Item, spell, enchant, quest, achievement, talent, and glyph links still show their usual tooltips. Map location links keep their own hover text.
+- Track mats no longer clips the bottom of a long note. The overlay is shown before its height is measured, overlay text is anchored at the top left only, and the scroll range is refreshed after the note grows. Turning Track mats Off shrinks the note and clamps the scroll so no blank space remains.
+- Select lines in a note and click **Track mats**, or right-click and choose **Track mats (selection)**, to track only those lines. The button reads **Track mats: Sel**. **Track all mats** tracks the whole note again. Editing the note or turning Track mats Off clears the selection filter. Saved note text is not rewritten.
+- Version 0.20.1 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/notes_0201.lua`. Checksums: `ForeverPriceNotes_v0.20.1.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.20.0 (25 Dec 2026): PR A UI and safety, PR B runtime efficiency
 
 - Settings tab groups are reordered most-used first. All 60 switches and slash commands stay. Calculator gold options stay on Quest options; Settings intro names `/pnotes questopts` and the Calc Gold options button.

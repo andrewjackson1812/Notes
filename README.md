@@ -1,6 +1,12 @@
-# Notes 0.20.0 (ForeverPriceNotes)
+# Notes 0.20.1 (ForeverPriceNotes)
 
 Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), and a waypoint arrow. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+
+## 0.20.1
+
+- Hovering a profession link such as `[Enchanting]` no longer opens the TradeSkill window. Item, spell, enchant, and quest links still show their tooltips.
+- Track mats overlay height is measured after the overlay is shown, so a long note can scroll to the last line. Turning Track mats Off shrinks the note and clamps the scroll.
+- Select lines in a note, then click Track mats (or Track mats (selection) in the right-click menu) to track only those lines. Track all mats restores the full note.
 
 ## 0.20.0
 

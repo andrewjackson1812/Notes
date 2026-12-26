@@ -953,12 +953,45 @@ local function build()
     if ns.Enchant_HandleEscape and ns.Enchant_HandleEscape() then return end
     self:ClearFocus()
   end)
+  local function fitNotes()
+    if not G.notes or not G.notesFrame then return end
+    local text = G.notes.GetText and G.notes:GetText() or ""
+    if type(text) ~= "string" then text = "" end
+    local lines = 1
+    for _ in text:gmatch("\n") do lines = lines + 1 end
+    local floorH = lines * 14 + 8
+    local measured = 0
+    if G.notes.GetStringHeight then
+      measured = tonumber(G.notes:GetStringHeight()) or 0
+    end
+    local textH = measured
+    if floorH > textH then textH = floorH end
+    local view = tonumber(G.notesFrame.GetHeight and G.notesFrame:GetHeight()) or 40
+    local want = math.max(view, math.ceil(textH))
+    local cur = tonumber(G.notes.GetHeight and G.notes:GetHeight()) or 0
+    if cur ~= want then G.notes:SetHeight(want) end
+    if G.notesFrame.UpdateScrollChildRect then
+      pcall(G.notesFrame.UpdateScrollChildRect, G.notesFrame)
+    end
+  end
+  G.fitNotes = fitNotes
   eb:SetScript("OnTextChanged", function(self)
     if G.notesSetting then return end
     if G.plan and not G.plan.readOnly then GP.SetNotes(G.plan, self:GetText()) end
+    fitNotes()
   end)
   nf:SetScrollChild(eb)
   nf:EnableMouse(true)
+  nf:EnableMouseWheel(true)
+  nf:SetScript("OnMouseWheel", function(self, delta)
+    local cur = self.GetVerticalScroll and (tonumber(self:GetVerticalScroll()) or 0) or 0
+    cur = cur - (tonumber(delta) or 0) * 20
+    if cur < 0 then cur = 0 end
+    local maxV = 0
+    if self.GetVerticalScrollRange then maxV = tonumber(self:GetVerticalScrollRange()) or 0 end
+    if cur > maxV then cur = maxV end
+    if self.SetVerticalScroll then self:SetVerticalScroll(cur) end
+  end)
   nf:SetScript("OnMouseDown", function() eb:SetFocus() end)
   G.notes, G.notesFrame = eb, nf
   -- 0.8.0: Sources list frame, its switch (medium) and button (narrow).
@@ -1117,7 +1150,7 @@ placeAll = function(plan)
     end
   end
   local notesR = by.gpNotes or (G.overlay == "Notes" and by.gpOverlay) or nil
-  if notesR and not plan.readOnly then at(G.notesFrame, notesR, ox, oy); G.notes:SetWidth(notesR.w - 8); G.notesFrame:Show() else G.notesFrame:Hide() end
+  if notesR and not plan.readOnly then at(G.notesFrame, notesR, ox, oy); G.notes:SetWidth(notesR.w - 8); G.notesFrame:Show(); if G.fitNotes then G.fitNotes() end else G.notesFrame:Hide() end
   if by.gpStatsBtn then
     at(G.statsBtn, by.gpStatsBtn, ox, oy); G.statsBtn:Show()
     if by.gpNotesBtn then at(G.notesBtn, by.gpNotesBtn, ox, oy); G.notesBtn:Show() else G.notesBtn:Hide() end

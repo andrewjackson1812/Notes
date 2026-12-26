@@ -429,6 +429,41 @@ local function refreshPrices()
   if S.footer.SetText then
     S.footer:SetText(footer)
   end
+  -- 0.20.1 audit: the price list child stayed 200 px tall, so a long list
+  -- could not scroll. Size it from the wrapped text, then refresh the range.
+  if S.costChild and S.costScroll and S.costText then
+    local measured = 0
+    if S.costText.GetStringHeight then
+      measured = tonumber(safe(S.costText:GetStringHeight())) or 0
+    end
+    local body = ""
+    if S.costText.GetText then body = safe(S.costText:GetText()) or "" end
+    local nLines = 1
+    if type(body) == "string" and body ~= "" then
+      for _ in body:gmatch("\n") do nLines = nLines + 1 end
+    end
+    local floorH = nLines * 14
+    local textH = measured
+    if floorH > textH then textH = floorH end
+    local view = tonumber(safe(S.costScroll.GetHeight and S.costScroll:GetHeight())) or 200
+    local childH = math.max(view, math.ceil(textH) + 8)
+    local curH = tonumber(safe(S.costChild.GetHeight and S.costChild:GetHeight())) or 0
+    if curH ~= childH then S.costChild:SetHeight(childH) end
+    if S.costScroll.UpdateScrollChildRect then
+      pcall(S.costScroll.UpdateScrollChildRect, S.costScroll)
+    end
+    if S.costScroll.GetVerticalScroll and S.costScroll.SetVerticalScroll then
+      local cur = tonumber(safe(S.costScroll:GetVerticalScroll())) or 0
+      local range
+      if S.costScroll.GetVerticalScrollRange then
+        range = tonumber(safe(S.costScroll:GetVerticalScrollRange())) or 0
+      else
+        range = childH - view
+        if range < 0 then range = 0 end
+      end
+      if cur > range then S.costScroll:SetVerticalScroll(range) end
+    end
+  end
 end
 
 -- 0.3.5: every note opens at the top (Tim, Nov 22 2026 23:38 EST: "when i
@@ -3109,6 +3144,11 @@ local function buildWindow()
     local cur = self.GetVerticalScroll and (self:GetVerticalScroll() or 0) or 0
     cur = cur - (delta or 0) * 20
     if cur < 0 then cur = 0 end
+    local maxV = 0
+    if self.GetVerticalScrollRange then
+      maxV = tonumber(safe(self:GetVerticalScrollRange())) or 0
+    end
+    if cur > maxV then cur = maxV end
     if self.SetVerticalScroll then self:SetVerticalScroll(cur) end
   end)
   S.costScroll = costScroll

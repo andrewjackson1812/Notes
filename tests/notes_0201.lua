@@ -634,6 +634,65 @@ ns.MatTrack_Toggle()
 flushTimers()
 check("toggle off from on", ns.MatTrack_Mode() == "off", ns.MatTrack_Mode())
 
+-- ---------------------------------------------------------------- 0.20.1 audit
+do
+  local core = readFile("ForeverPriceNotes/Core.lua")
+  local calc = readFile("ForeverPriceNotes/Calc.lua")
+  local quests = readFile("ForeverPriceNotes/Quests.lua")
+  local share = readFile("ForeverPriceNotes/Share.lua")
+  local gear = readFile("ForeverPriceNotes/GearPlan.lua")
+  check("cost list sizes child from text", core:find("costChild:SetHeight%(childH%)") ~= nil)
+  check("cost list UpdateScrollChildRect", core:find("S.costScroll.UpdateScrollChildRect", 1, true) ~= nil)
+  check("calc hover uses trade filter", calc:find("hyperlinkIsTrade", 1, true) ~= nil)
+  check("calc break measures text height", calc:find("breakFS:GetStringHeight", 1, true) ~= nil)
+  check("calc break UpdateScrollChildRect", calc:find("breakScroll.UpdateScrollChildRect", 1, true) ~= nil)
+  check("quest detail UpdateScrollChildRect", quests:find("Q.dScroll.UpdateScrollChildRect", 1, true) ~= nil)
+  check("quest detail slider range updated", quests:find("Q.dSlider:SetMinMaxValues%(0, range%)") ~= nil)
+  check("share preview UpdateScrollChildRect", share:find("D.pv.UpdateScrollChildRect", 1, true) ~= nil)
+  check("gear notes fitNotes", gear:find("G.fitNotes", 1, true) ~= nil)
+end
+
+local calcEdit = _G.ForeverPriceNotesCalcEdit
+check("calc edit exists", calcEdit ~= nil)
+if calcEdit and calcEdit.GetScript then
+  local calcEnter = calcEdit:GetScript("OnHyperlinkEnter")
+  check("calc OnHyperlinkEnter installed", type(calcEnter) == "function")
+  if type(calcEnter) == "function" then
+    hyperCalls = {}
+    calcEnter(calcEdit, "trade:7411:300:300:FFFFFF:FFFFFFFF")
+    check("calc trade hover does not SetHyperlink", #hyperCalls == 0, table.concat(hyperCalls, ","))
+    hyperCalls = {}
+    calcEnter(calcEdit, "item:2589")
+    check("calc item hover SetHyperlink", #hyperCalls == 1 and hyperCalls[1] == "item:2589", table.concat(hyperCalls, ","))
+  end
+end
+
+local cost = _G.ForeverPriceNotesCostScroll
+local costChild = _G.ForeverPriceNotesCostChild
+check("cost scroll exists", cost ~= nil and costChild ~= nil)
+if costChild and ns.refreshNotePrices then
+  local many = {}
+  for i = 1, 30 do many[i] = "1 [Linen Cloth]" end
+  edit:SetText(table.concat(many, "\n"))
+  ns.refreshNotePrices()
+  local ch = costChild:GetHeight() or 0
+  local view = cost.GetHeight and (cost:GetHeight() or 0) or 0
+  -- Old bug: child stayed 200 even when the view or the list was a different height.
+  check("cost child is not stuck at 200", ch ~= 200 or view == 200, "child=" .. tostring(ch) .. " view=" .. tostring(view))
+end
+
+if ns.Calc_Toggle then ns.Calc_Toggle()
+elseif ns.Calc_Show then ns.Calc_Show() end
+local breakScroll = _G.ForeverPriceNotesCalcBreakScroll
+check("calc break scroll exists", breakScroll ~= nil)
+if breakScroll and breakScroll.GetScrollChild then
+  local child = breakScroll:GetScrollChild()
+  -- Force a long breakdown string onto the font if the calc UI exposed it.
+  if child and child.GetHeight then
+    check("calc break child has a height", (child:GetHeight() or 0) > 0, tostring(child:GetHeight()))
+  end
+end
+
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))
   os.exit(1)

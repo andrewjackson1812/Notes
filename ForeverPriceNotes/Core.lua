@@ -336,16 +336,19 @@ local function rightButtonDown()
   local isDown = rawget(_G, "IsMouseButtonDown")
   if type(isDown) ~= "function" then return false end
   local ok, down = pcall(isDown, "RightButton")
-  return ok and safe(down) == true
+  if not ok then return false end
+  local d = safe(down)
+  -- Forever 1.60.1 may return 1 instead of true.
+  return d ~= nil and d ~= false and d ~= 0
 end
 
 -- Keyboard caret moves (arrows, Home/End, Shift+arrows) drop a remembered
--- drag selection. Right-click OnCursorChanged while RightButton is down,
--- and our own HighlightText restore, must keep the range.
+-- drag selection. Right-click OnCursorChanged, including the moment the
+-- button is released, and our own HighlightText restore, must keep the range.
 local function maybeClearSelectionOnCaretMove(edit)
   if not S.selA or not S.selB or S.selA == S.selB then return end
   if S.dragging or S.dragWriting or S.padBusy then return end
-  if rightButtonDown() then return end
+  if S.rightClicking or rightButtonDown() then return end
   if not edit or not edit.GetCursorPosition then return end
   local cur = tonumber(safe(edit:GetCursorPosition()))
   if not cur then return end
@@ -426,6 +429,11 @@ local function noteRightUp(box, button)
   if button ~= "RightButton" then return end
   if ns.Notes_SnapshotSelection then ns.Notes_SnapshotSelection() end
   restoreNoteHighlight()
+  local edit = box or S.edit
+  if edit and edit.GetCursorPosition then
+    local cur = tonumber(safe(edit:GetCursorPosition()))
+    if cur then S.noteSelCaret = cur end
+  end
   local ate = S.itemShareAteRight
   S.itemShareAteRight = nil
   local shareShown = false
@@ -433,10 +441,10 @@ local function noteRightUp(box, button)
     local ok, st = pcall(ns.ItemShare_MenuState)
     shareShown = ok and type(st) == "table" and st.shown == true
   end
-  if shareShown then return end
-  if ns.NotesEdit_OnRightUp then
-    ns.NotesEdit_OnRightUp(box or S.edit, button)
+  if not shareShown and ns.NotesEdit_OnRightUp then
+    ns.NotesEdit_OnRightUp(edit, button)
   end
+  S.rightClicking = false
 end
 
 -- 0.2.4: only save the box into the tab it was loaded from. Before 0.2.4,
@@ -2989,11 +2997,13 @@ local function buildWindow()
     -- 0.3.4: Escape only clears focus so movement keys work again; the
     -- window stays open. UISpecialFrames still closes it once unfocused.
     clearNoteSelection()
+    S.rightClicking = false
     if self.ClearFocus then self:ClearFocus() end
   end)
   edit:SetScript("OnEditFocusLost", function(self)
     -- Keep S.selA / S.selB: clicking Track mats or the right-click menu
     -- clears focus, and those actions still need the last highlight.
+    S.rightClicking = false
     S.dragSel, S.dragging = nil, false
     S.lineBelowWant = nil
     keylog("FocusLost", "ticks=" .. tostring(S.tickCount or 0))
@@ -3032,6 +3042,11 @@ local function buildWindow()
     S.topWant = nil -- 0.3.5: a click places the cursor; stop the top reset
     -- A leftover item-share flag must not eat this click's Notes menu.
     S.itemShareAteRight = nil
+    if button == "RightButton" then
+      S.rightClicking = true
+    else
+      S.rightClicking = false
+    end
     noteMouseDown(button)
   end)
   edit:SetScript("OnMouseUp", function(self, button)
@@ -3217,6 +3232,11 @@ local function buildWindow()
   scroll:EnableMouse(true)
   scroll:SetScript("OnMouseDown", function(_, button)
     S.itemShareAteRight = nil
+    if button == "RightButton" then
+      S.rightClicking = true
+    else
+      S.rightClicking = false
+    end
     noteMouseDown(button)
     if edit.SetFocus then edit:SetFocus() end
   end)

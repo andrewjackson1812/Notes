@@ -743,6 +743,61 @@ check("Track mats (selection) stays enabled after caret move", keepSelEnabled)
 if ns.NotesEdit_CloseMenu then ns.NotesEdit_CloseMenu("test") end
 flushTimers()
 
+-- IsMouseButtonDown("RightButton") may return 1 instead of true.
+edit:SetText(note)
+if edit.SetFocus then edit:SetFocus() end
+dragSelect(17, 32)
+local numA, numB = ns.Notes_GetSelection()
+check("drag select before numeric RightButton", numA ~= nil and numB ~= nil)
+_G.IsMouseButtonDown = function(btn)
+  if btn == "RightButton" then return 1 end
+  return false
+end
+fireMouse(edit, true, "RightButton")
+edit._cursor = 4
+if type(cursorChanged) == "function" then
+  cursorChanged(edit, 0, 0, 0, 14, "mouse")
+end
+check("numeric RightButton keeps selection on caret move", ns.Notes_GetSelection() ~= nil)
+fireMouse(edit, false, "RightButton")
+local numKeptA, numKeptB = ns.Notes_GetSelection()
+check("numeric RightButton preserves selection", numKeptA == numA and numKeptB == numB,
+  tostring(numKeptA) .. "-" .. tostring(numKeptB))
+flushTimers()
+if ns.NotesEdit_CloseMenu then ns.NotesEdit_CloseMenu("test") end
+flushTimers()
+
+-- OnCursorChanged can fire after RightButton is released but before MouseUp.
+_G.IsMouseButtonDown = function() return false end
+edit:SetText(note)
+if edit.SetFocus then edit:SetFocus() end
+dragSelect(17, 32)
+local relA, relB = ns.Notes_GetSelection()
+check("drag select before released RightButton caret", relA ~= nil and relB ~= nil)
+edit._hlA, edit._hlB = relB, relB
+hlA, hlB = relB, relB
+hlCalls = 0
+fireMouse(edit, true, "RightButton")
+edit._cursor = 4
+if type(cursorChanged) == "function" then
+  cursorChanged(edit, 0, 0, 0, 14, "mouse")
+end
+check("released RightButton caret move keeps selection", ns.Notes_GetSelection() ~= nil)
+fireMouse(edit, false, "RightButton")
+local relKeptA, relKeptB = ns.Notes_GetSelection()
+check("released RightButton preserves selection", relKeptA == relA and relKeptB == relB,
+  tostring(relKeptA) .. "-" .. tostring(relKeptB))
+check("released RightButton re-applies HighlightText", hlA == relA and hlB == relB,
+  tostring(hlA) .. "-" .. tostring(hlB))
+flushTimers()
+check("released RightButton opens notes menu",
+  ns.NotesEdit_MenuIsShown and ns.NotesEdit_MenuIsShown() == true)
+local sawRelSel, relSelEnabled = menuHasSel()
+check("released RightButton shows Track mats (selection)", sawRelSel)
+check("Track mats (selection) stays enabled after release", relSelEnabled)
+if ns.NotesEdit_CloseMenu then ns.NotesEdit_CloseMenu("test") end
+flushTimers()
+
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))
   os.exit(1)

@@ -59,7 +59,7 @@ Track mats Off label, selection while Track mats is already on, and right-click 
 
 - **Off label.** `MatTrack.lua` paint passes a real boolean or `"sel"`. `Layout_MatTrackLabel` treats `"off"` as Off, so the gray button reads **Track mats: Off**.
 - **Selection while tracking.** `MatTrack_Toggle` while already On or Sel with a current highlight stores that line range and stays in Sel mode. Toggle with no selection still turns tracking Off. The remembered highlight is consumed after the click.
-- **Right-click.** A right-click with a real selection re-applies `HighlightText` now and on the next frame. The note EditBox and scroll backdrop open the Notes menu unless an item-share menu actually opened. `GLOBAL_MOUSE_DOWN` from the opening click does not dismiss the menu. A leftover `itemShareAteRight` flag is cleared on mouse-down. A plain left-click still clears `S.selA` / `S.selB`.
+- **Right-click.** A right-click with a real selection re-applies `HighlightText` now and on the next frame. The note EditBox and scroll backdrop open the Notes menu unless an item-share menu actually opened. `GLOBAL_MOUSE_DOWN` from the opening click does not dismiss the menu. A leftover `itemShareAteRight` flag is cleared on mouse-down. A plain left-click still clears `S.selA` / `S.selB`. Clearing a selection also clears `S.dragAnchor`, `S.dragNat`, and `S.dragLast`, so a later right-click cannot resurrect the old drag range.
 - Targeted tests: `tests/notes_0202.lua`. Checksums: `ForeverPriceNotes_v0.20.2.FILES.SHA256SUMS`.
 
 Files: `ForeverPriceNotes/Core.lua`, `MatTrack.lua`, `LayoutPlan.lua`, `NotesEdit.lua`, `Logic.lua`, TOC, docs, `tests/notes_0202.lua`.

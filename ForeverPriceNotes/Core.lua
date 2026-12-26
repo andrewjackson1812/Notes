@@ -324,6 +324,13 @@ local function currentTab()
   return ns.currentTab(db)
 end
 
+-- 0.20.2: drop the remembered highlight and the last drag range together.
+-- A later right-click must not refill S.selA / S.selB from a stale drag.
+local function clearNoteSelection()
+  S.selA, S.selB = nil, nil
+  S.dragAnchor, S.dragNat, S.dragLast = nil, nil, nil
+end
+
 -- 0.20.1: last non-empty note highlight (0-based EditBox bytes). Survives
 -- focus loss so Track mats / the right-click menu can still read it.
 function ns.Notes_GetSelection()
@@ -338,7 +345,7 @@ end
 function ns.Notes_SetSelection(a, b)
   a, b = tonumber(a), tonumber(b)
   if not a or not b or a == b then
-    S.selA, S.selB = nil, nil
+    clearNoteSelection()
     return
   end
   if b < a then a, b = b, a end
@@ -617,7 +624,7 @@ local function loadTabIntoEdit()
   S.loadedTabId = nil
   S.padBase = nil
   S.autoPad = false
-  S.selA, S.selB = nil, nil
+  clearNoteSelection()
   if S.edit and S.edit.SetText then
     S.edit:SetText(text)
     S.loadedTabId = tab and tab.id or nil
@@ -2017,11 +2024,11 @@ placeCursorAtClick = function(button)
   local add = ns.clickPadding(text, offset, textH, lineH)
   if add <= 0 then
     placeOnClickedLine(edit, text, offset, cx, cy, scale, lineH)
-    S.selA, S.selB = nil, nil
+    clearNoteSelection()
     S.downX, S.downY, S.downAt = nil, nil, nil
     return
   end
-  S.selA, S.selB = nil, nil
+  clearNoteSelection()
   S.downX, S.downY, S.downAt = nil, nil, nil
   -- Remember the text before the padding: blank lines alone are not saved
   -- (0.2.9: without the kept blank line below, which is never saved).
@@ -2212,7 +2219,7 @@ local function buildWindow()
     if ns.NotesEdit_CloseMenu then ns.NotesEdit_CloseMenu("owner") end
     -- X, Escape, hideWindow, and any parent hide all land here. Clear focus so
     -- movement keys work after the window closes (lesson 19).
-    S.selA, S.selB = nil, nil
+    clearNoteSelection()
     local noteBox = S.edit
     if noteBox and noteBox.HasFocus and noteBox:HasFocus() then noteBox:ClearFocus() end
     local calcBox = S.calcEdit
@@ -2899,7 +2906,7 @@ local function buildWindow()
     if same and not user then return end
     if user then
       S.dragSel = nil
-      S.selA, S.selB = nil, nil
+      clearNoteSelection()
       -- 0.20.1: editing the note drops a selected-line Track mats filter.
       local tabNow = currentTab()
       if tabNow then tabNow.matTrackSelection = nil end
@@ -2949,7 +2956,7 @@ local function buildWindow()
     end
     -- 0.3.4: Escape only clears focus so movement keys work again; the
     -- window stays open. UISpecialFrames still closes it once unfocused.
-    S.selA, S.selB = nil, nil
+    clearNoteSelection()
     if self.ClearFocus then self:ClearFocus() end
   end)
   edit:SetScript("OnEditFocusLost", function(self)

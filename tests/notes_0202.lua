@@ -32,8 +32,9 @@ do
   if not chunk then error(err) end
   chunk("ForeverPriceNotes", ns)
   check("version 0.20.2", ns.VERSION == "0.20.2", ns.VERSION)
-  check("toc version 0.20.2", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.2", 1, true) ~= nil)
-  check("toc interface 16001", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Interface: 16001", 1, true) ~= nil)
+  local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
+  check("toc version 0.20.2", toc:find("## Version: 0.20.2", 1, true) ~= nil)
+  check("toc interface 16001", toc:find("## Interface: 16001", 1, true) ~= nil)
 end
 
 do
@@ -441,7 +442,8 @@ fire("PLAYER_ENTERING_WORLD", true, false)
 
 check("loaded version", ns.VERSION == "0.20.2", ns.VERSION)
 
-_G.GetCursorPosition = function() return 120, 420 end
+local mouseX, mouseY = 120, 420
+_G.GetCursorPosition = function() return mouseX, mouseY end
 _G.MouseIsOver = function() return false end
 
 ns.Notes_ShowWindow()
@@ -450,7 +452,8 @@ local scroll = _G.ForeverPriceNotesScroll
 check("note edit exists", edit ~= nil)
 check("scroll exists", scroll ~= nil)
 
-local hlA, hlB, hlCalls = nil, nil, 0
+local hlA, hlB
+local hlCalls = 0
 if edit then
   function edit:HighlightText(a, b)
     hlCalls = hlCalls + 1
@@ -489,6 +492,19 @@ local function fireMouse(frame, down, button)
   if type(script) == "function" then script(frame, button) end
 end
 
+local function dragSelect(a, b)
+  mouseX, mouseY = 120, 420
+  edit._cursor = a
+  fireMouse(edit, true, "LeftButton")
+  edit._cursor = b
+  mouseX, mouseY = 140, 400
+  local cursorChanged = edit:GetScript("OnCursorChanged")
+  if type(cursorChanged) == "function" then
+    cursorChanged(edit, 0, 0, 0, 14, "mouse")
+  end
+  fireMouse(edit, false, "LeftButton")
+end
+
 local function fireGlobalMouse(button)
   for i = 1, #frames do
     local f = frames[i]
@@ -523,7 +539,8 @@ ns.MatTrack_Toggle()
 flushTimers()
 check("toggle while On with selection is Sel", ns.MatTrack_Mode() == "sel", ns.MatTrack_Mode())
 local tab = ns.currentTab(_G.ForeverPriceNotesDB)
-check("sel range is line 2", tab and tab.matTrackSelection and tab.matTrackSelection.startLine == 2, tab and tab.matTrackSelection and tab.matTrackSelection.startLine)
+local selStart = tab and tab.matTrackSelection and tab.matTrackSelection.startLine
+check("sel range is line 2", selStart == 2, selStart)
 check("selection consumed after sel switch", ns.Notes_GetSelection() == nil)
 local labelSel = trackLabel()
 check("sel button label is Track mats: Sel", labelSel == "Track mats: Sel", labelSel)
@@ -535,7 +552,9 @@ ns.MatTrack_Toggle()
 flushTimers()
 check("toggle while Sel with new selection stays Sel", ns.MatTrack_Mode() == "sel", ns.MatTrack_Mode())
 tab = ns.currentTab(_G.ForeverPriceNotesDB)
-check("sel range switched to line 4", tab and tab.matTrackSelection and tab.matTrackSelection.startLine == 4, tab and tab.matTrackSelection and tostring(tab.matTrackSelection.startLine) .. "-" .. tostring(tab.matTrackSelection.endLine))
+local switched = tab and tab.matTrackSelection
+local switchedDetail = switched and (tostring(switched.startLine) .. "-" .. tostring(switched.endLine))
+check("sel range switched to line 4", switched and switched.startLine == 4, switchedDetail)
 
 -- Toggle with no selection turns tracking off
 ns.MatTrack_Toggle()
@@ -559,7 +578,8 @@ fireMouse(edit, true, "RightButton")
 fireMouse(edit, false, "RightButton")
 local sa, sb = ns.Notes_GetSelection()
 check("right-click preserves selection", sa == 17 and sb == 32, tostring(sa) .. "-" .. tostring(sb))
-check("right-click re-applies HighlightText immediately", hlA == 17 and hlB == 32, tostring(hlA) .. "-" .. tostring(hlB))
+local hlNow = tostring(hlA) .. "-" .. tostring(hlB)
+check("right-click re-applies HighlightText immediately", hlA == 17 and hlB == 32, hlNow)
 check("right-click opens notes menu", ns.NotesEdit_MenuIsShown and ns.NotesEdit_MenuIsShown() == true)
 local sawSel, selEnabled = menuHasSel()
 check("menu shows Track mats (selection)", sawSel)
@@ -599,7 +619,8 @@ end
 fireMouse(edit, true, "RightButton")
 fireMouse(edit, false, "RightButton")
 flushTimers()
-check("right-click after non-item hyperlink still opens menu", ns.NotesEdit_MenuIsShown and ns.NotesEdit_MenuIsShown() == true)
+local menuAfterLink = ns.NotesEdit_MenuIsShown and ns.NotesEdit_MenuIsShown()
+check("right-click after non-item hyperlink still opens menu", menuAfterLink == true)
 if ns.NotesEdit_CloseMenu then ns.NotesEdit_CloseMenu("test") end
 flushTimers()
 
@@ -610,6 +631,56 @@ fireMouse(edit, true, "LeftButton")
 fireMouse(edit, false, "LeftButton")
 check("plain left-click clears selection", ns.Notes_GetSelection() == nil)
 check("plain left-click does not open notes menu", ns.NotesEdit_MenuIsShown and ns.NotesEdit_MenuIsShown() ~= true)
+
+-- After a drag, clearing the selection must not let a later right-click
+-- resurrect the old range from S.dragAnchor / S.dragNat.
+local function assertNoResurrect(label)
+  hlCalls = 0
+  fireMouse(edit, true, "RightButton")
+  fireMouse(edit, false, "RightButton")
+  check(label .. " keeps selection nil", ns.Notes_GetSelection() == nil)
+  check(label .. " does not re-apply HighlightText", hlCalls == 0, tostring(hlCalls))
+  flushTimers()
+  check(label .. " next frame still no HighlightText", hlCalls == 0, tostring(hlCalls))
+  local sawClearedSel = menuHasSel()
+  check(label .. " menu has no Track mats (selection)", not sawClearedSel)
+  if ns.NotesEdit_CloseMenu then ns.NotesEdit_CloseMenu("test") end
+  flushTimers()
+end
+
+if ns.MatTrack_Mode() ~= "off" then ns.MatTrack_Toggle() end
+flushTimers()
+edit:SetText(note)
+if edit.ClearFocus then edit:ClearFocus() end
+dragSelect(17, 32)
+local dragA, dragB = ns.Notes_GetSelection()
+local dragDetail = tostring(dragA) .. "-" .. tostring(dragB)
+check("drag select stores a range", dragA ~= nil and dragB ~= nil and dragA ~= dragB, dragDetail)
+ns.MatTrack_Toggle()
+flushTimers()
+check("Track mats click consumed drag selection", ns.Notes_GetSelection() == nil)
+assertNoResurrect("after Track mats click")
+if ns.MatTrack_Mode() ~= "off" then ns.MatTrack_Toggle() end
+flushTimers()
+
+edit:SetText(note)
+if edit.ClearFocus then edit:ClearFocus() end
+dragSelect(17, 32)
+check("drag select before Escape", ns.Notes_GetSelection() ~= nil)
+local esc = edit:GetScript("OnEscapePressed")
+if type(esc) == "function" then esc(edit) end
+check("Escape cleared drag selection", ns.Notes_GetSelection() == nil)
+assertNoResurrect("after Escape")
+
+edit:SetText(note)
+if edit.SetFocus then edit:SetFocus() end
+dragSelect(17, 32)
+check("drag select before typing", ns.Notes_GetSelection() ~= nil)
+edit:SetText(note .. "x")
+local textChanged = edit:GetScript("OnTextChanged")
+if type(textChanged) == "function" then textChanged(edit, true) end
+check("typing cleared drag selection", ns.Notes_GetSelection() == nil)
+assertNoResurrect("after typing")
 
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))

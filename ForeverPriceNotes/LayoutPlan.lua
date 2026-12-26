@@ -1019,9 +1019,10 @@ function ns.Layout_MatTrackLabel(kind, on, w, measure)
   local list
   if on == "sel" and set.sel then
     list = set.sel
-  elseif on then
+  elseif on == true or on == "on" then
     list = set.on
   else
+    -- false, nil, "off", and any other value are Off. "off" is truthy in Lua.
     list = set.off
   end
   measure = measure or function(t) return ns.Layout_TextWidth(t, 6) end

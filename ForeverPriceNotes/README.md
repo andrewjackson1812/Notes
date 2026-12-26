@@ -1,4 +1,11 @@
-# Notes 0.20.1
+# Notes 0.20.2
+
+## 0.20.2 (26 Dec 2026): Track mats Off label, selection while tracking, right-click highlight
+
+- Track mats Off labels the button `Track mats: Off`. The layout helper treats `"off"` as Off.
+- Highlighting lines while Track mats is already On or Sel tracks that selection. Track mats turns Off only when there is no current selection.
+- Right-clicking highlighted note text keeps the highlight and opens the Notes menu with Track mats (selection) enabled. A plain left-click still clears the selection.
+- Version 0.20.2 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/notes_0202.lua`. Checksums: `ForeverPriceNotes_v0.20.2.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.1 (26 Dec 2026): profession-link hover, Track mats scroll, selective Track mats
 

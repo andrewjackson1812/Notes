@@ -517,7 +517,9 @@ local function noteText()
 end
 
 -- Turn tracking on for the current selection, or for the whole note.
--- If tracking is already on, turn it off. Never SetFocus.
+-- If tracking is already on and a new selection exists, switch to that
+-- selection. If tracking is already on and there is no selection, turn it
+-- off. Never SetFocus.
 function ns.MatTrack_Toggle()
   -- currentTab() rebuilds tab records, so read state first and fetch last.
   local wasOn = trackingOn()
@@ -529,7 +531,17 @@ function ns.MatTrack_Toggle()
   local text = noteText()
   local t = tab()
   if not t then return end
+  local hasSel = a and b and a ~= b and ns.matTrackByteRangeToLines
   if wasOn then
+    -- 0.20.2: a highlight while Track mats is already On/Sel tracks that
+    -- range instead of turning tracking off.
+    if hasSel then
+      local sl, el = ns.matTrackByteRangeToLines(text, a, b)
+      t.trackMats = true
+      t.matTrackSelection = { startLine = sl, endLine = el }
+      refresh()
+      return
+    end
     t.trackMats = false
     t.matTrackSelection = nil
     refresh()
@@ -537,7 +549,7 @@ function ns.MatTrack_Toggle()
   end
   t.trackMats = true
   t.matTrackSelection = nil
-  if a and b and a ~= b and ns.matTrackByteRangeToLines then
+  if hasSel then
     local sl, el = ns.matTrackByteRangeToLines(text, a, b)
     t.matTrackSelection = { startLine = sl, endLine = el }
   end
@@ -708,11 +720,15 @@ function ns.MatTrack_Build(handle)
     if mode == "sel" then
       local r = selectionRange() or { startLine = 1, endLine = 1 }
       return { "Track mats: Sel",
-        string.format("Tracking selected lines (lines %d to %d). Click to turn off.", r.startLine, r.endLine) }
+        string.format(
+          "Tracking selected lines (lines %d to %d). "
+            .. "Click to turn off, or highlight other lines and click to track those.",
+          r.startLine, r.endLine) }
     end
     if mode == "on" then
       return { "Track mats: On",
-        "Color the item lines in this note by how many you have." }
+        "Color the item lines in this note by how many you have. "
+          .. "Highlight lines and click to track those." }
     end
     return { "Track mats: Off",
       "Color the item lines in this note by how many you have. Drag to highlight lines first to track only that selection." }
@@ -744,7 +760,8 @@ function ns.MatTrack_Build(handle)
     else
       colorTex(trackBtn.bg, 0.18, 0.22, 0.3, 1)
     end
-    fitLabel(trackBtn, "track", ns.MatTrack_Mode() == "off" and false or ns.MatTrack_Mode())
+    local mode = ns.MatTrack_Mode()
+    fitLabel(trackBtn, "track", mode == "sel" and "sel" or mode == "on")
     if includeBank() then
       colorTex(bankBtn.bg, 0.12, 0.42, 0.2, 1)
     else

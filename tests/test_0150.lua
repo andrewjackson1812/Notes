@@ -26,7 +26,7 @@ end
 
 local data = ForeverPriceNotes_PvPDB
 check("db version", data and data.version == "0.15.0")
-check("addon version", ns.VERSION == "0.20.1")
+check("addon version", ns.VERSION == "0.20.2")
 check("28 specs", data.specs and #data.specs == 28)
 
 local loads = 0

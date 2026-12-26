@@ -31,8 +31,8 @@ do
   local chunk, err = loadfile(root .. "/ForeverPriceNotes/Logic.lua")
   if not chunk then error(err) end
   chunk("ForeverPriceNotes", ns)
-  check("version 0.20.1", ns.VERSION == "0.20.1", ns.VERSION)
-  check("toc version 0.20.1", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.1", 1, true) ~= nil)
+  check("version 0.20.2", ns.VERSION == "0.20.2", ns.VERSION)
+  check("toc version 0.20.2", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.2", 1, true) ~= nil)
   check("toc interface 16001", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Interface: 16001", 1, true) ~= nil)
 
   check("raw item type", ns.hyperlinkType("item:2589") == "item")
@@ -470,7 +470,7 @@ fire("ADDON_LOADED", name)
 fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD", true, false)
 
-check("loaded version", ns.VERSION == "0.20.1", ns.VERSION)
+check("loaded version", ns.VERSION == "0.20.2", ns.VERSION)
 
 ns.Notes_ShowWindow()
 local edit = _G.ForeverPriceNotesEdit
@@ -701,7 +701,7 @@ do
   local gear = readFile("ForeverPriceNotes/GearPlan.lua")
   local quests = readFile("ForeverPriceNotes/Quests.lua")
   check("S1 toggle clears remembered selection", mats:find("Notes_SetSelection%(nil%)") ~= nil)
-  check("S1 escape clears selection", core:find("S.selA, S.selB = nil, nil", 1, true) ~= nil)
+  check("S1 escape clears selection", core:find("clearNoteSelection()", 1, true) ~= nil)
   check("S2 applyNoteText clears matTrackSelection", core:find("if tabNow then tabNow.matTrackSelection = nil end", 1, true) ~= nil)
   check("N1 off tooltip mentions drag", mats:find("Drag to highlight lines first", 1, true) ~= nil)
   check("N7 sel tooltip uses to not en dash", mats:find("lines %d to %d", 1, true) ~= nil)

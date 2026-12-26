@@ -720,11 +720,15 @@ function ns.MatTrack_Build(handle)
     if mode == "sel" then
       local r = selectionRange() or { startLine = 1, endLine = 1 }
       return { "Track mats: Sel",
-        string.format("Tracking selected lines (lines %d to %d). Click to turn off.", r.startLine, r.endLine) }
+        string.format(
+          "Tracking selected lines (lines %d to %d). "
+            .. "Click to turn off, or highlight other lines and click to track those.",
+          r.startLine, r.endLine) }
     end
     if mode == "on" then
       return { "Track mats: On",
-        "Color the item lines in this note by how many you have." }
+        "Color the item lines in this note by how many you have. "
+          .. "Highlight lines and click to track those." }
     end
     return { "Track mats: Off",
       "Color the item lines in this note by how many you have. Drag to highlight lines first to track only that selection." }

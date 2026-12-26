@@ -701,7 +701,7 @@ do
   local gear = readFile("ForeverPriceNotes/GearPlan.lua")
   local quests = readFile("ForeverPriceNotes/Quests.lua")
   check("S1 toggle clears remembered selection", mats:find("Notes_SetSelection%(nil%)") ~= nil)
-  check("S1 escape clears selection", core:find("S.selA, S.selB = nil, nil", 1, true) ~= nil)
+  check("S1 escape clears selection", core:find("clearNoteSelection()", 1, true) ~= nil)
   check("S2 applyNoteText clears matTrackSelection", core:find("if tabNow then tabNow.matTrackSelection = nil end", 1, true) ~= nil)
   check("N1 off tooltip mentions drag", mats:find("Drag to highlight lines first", 1, true) ~= nil)
   check("N7 sel tooltip uses to not en dash", mats:find("lines %d to %d", 1, true) ~= nil)

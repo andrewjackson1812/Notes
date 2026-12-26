@@ -329,6 +329,31 @@ end
 local function clearNoteSelection()
   S.selA, S.selB = nil, nil
   S.dragAnchor, S.dragNat, S.dragLast = nil, nil, nil
+  S.noteSelCaret = nil
+end
+
+local function rightButtonDown()
+  local isDown = rawget(_G, "IsMouseButtonDown")
+  if type(isDown) ~= "function" then return false end
+  local ok, down = pcall(isDown, "RightButton")
+  return ok and safe(down) == true
+end
+
+-- Keyboard caret moves (arrows, Home/End, Shift+arrows) drop a remembered
+-- drag selection. Right-click OnCursorChanged while RightButton is down,
+-- and our own HighlightText restore, must keep the range.
+local function maybeClearSelectionOnCaretMove(edit)
+  if not S.selA or not S.selB or S.selA == S.selB then return end
+  if S.dragging or S.dragWriting or S.padBusy then return end
+  if rightButtonDown() then return end
+  if not edit or not edit.GetCursorPosition then return end
+  local cur = tonumber(safe(edit:GetCursorPosition()))
+  if not cur then return end
+  if S.noteSelCaret and cur ~= S.noteSelCaret then
+    clearNoteSelection()
+    return
+  end
+  S.noteSelCaret = cur
 end
 
 -- 0.20.1: last non-empty note highlight (0-based EditBox bytes). Survives
@@ -350,6 +375,12 @@ function ns.Notes_SetSelection(a, b)
   end
   if b < a then a, b = b, a end
   S.selA, S.selB = a, b
+  local edit = S.edit
+  if edit and edit.GetCursorPosition then
+    S.noteSelCaret = tonumber(safe(edit:GetCursorPosition())) or b
+  else
+    S.noteSelCaret = b
+  end
 end
 
 function ns.Notes_SnapshotSelection()
@@ -1918,6 +1949,7 @@ local function applyDragSelection(final)
   -- it after the toolbar click clears EditBox focus.
   if a ~= b then
     S.selA, S.selB = a, b
+    S.noteSelCaret = nat
   end
   if final and ns.Share_NoteSelection then
     local t = edit.GetText and safe(edit:GetText())
@@ -3041,6 +3073,10 @@ local function buildWindow()
       local now = GetTime and tonumber(safe(GetTime()))
       if now and now - S.dragSel > 0.3 then S.dragSel = nil end
     end
+    -- 0.20.2: arrow keys / Home / End move the caret and must drop the
+    -- remembered drag range. Skip while RightButton is down so a right-click
+    -- can still restore the highlight on mouse-up.
+    maybeClearSelectionOnCaretMove(self)
     -- Never write to the box from here (Blizzard only records the cursor in
     -- OnCursorChanged, InputBoxTemplates.lua:36-39): the kept line is added
     -- on our next frame, and only if the cursor is on the last line.

@@ -682,6 +682,67 @@ if type(textChanged) == "function" then textChanged(edit, true) end
 check("typing cleared drag selection", ns.Notes_GetSelection() == nil)
 assertNoResurrect("after typing")
 
+-- Keyboard caret move after a drag clears the remembered selection.
+local rightHeld = false
+_G.IsMouseButtonDown = function(btn)
+  if btn == "RightButton" then return rightHeld end
+  return false
+end
+
+if ns.MatTrack_Mode() ~= "off" then ns.MatTrack_Toggle() end
+flushTimers()
+edit:SetText(note)
+if edit.SetFocus then edit:SetFocus() end
+ns.MatTrack_Toggle()
+flushTimers()
+check("track On before keyboard caret test", ns.MatTrack_Mode() == "on", ns.MatTrack_Mode())
+dragSelect(17, 32)
+check("drag select before arrow key", ns.Notes_GetSelection() ~= nil)
+edit._cursor = 4
+rightHeld = false
+local cursorChanged = edit:GetScript("OnCursorChanged")
+if type(cursorChanged) == "function" then
+  cursorChanged(edit, 0, 0, 0, 14, "keyboard")
+end
+check("arrow key clears remembered selection", ns.Notes_GetSelection() == nil)
+ns.MatTrack_Toggle()
+flushTimers()
+check("Track mats after arrow key turns Off", ns.MatTrack_Mode() == "off", ns.MatTrack_Mode())
+assertNoResurrect("after arrow key")
+
+-- Right-click still keeps the drag selection if OnCursorChanged fires
+-- while RightButton is down.
+edit:SetText(note)
+if edit.SetFocus then edit:SetFocus() end
+dragSelect(17, 32)
+local keepA, keepB = ns.Notes_GetSelection()
+check("drag select before right-click caret move", keepA ~= nil and keepB ~= nil)
+edit._hlA, edit._hlB = keepB, keepB
+hlA, hlB = keepB, keepB
+hlCalls = 0
+rightHeld = true
+fireMouse(edit, true, "RightButton")
+edit._cursor = 4
+if type(cursorChanged) == "function" then
+  cursorChanged(edit, 0, 0, 0, 14, "mouse")
+end
+check("right-click caret move keeps selection", ns.Notes_GetSelection() ~= nil)
+fireMouse(edit, false, "RightButton")
+rightHeld = false
+local keptA, keptB = ns.Notes_GetSelection()
+check("right-click after caret move preserves selection", keptA == keepA and keptB == keepB,
+  tostring(keptA) .. "-" .. tostring(keptB))
+check("right-click after caret move re-applies HighlightText", hlA == keepA and hlB == keepB,
+  tostring(hlA) .. "-" .. tostring(hlB))
+flushTimers()
+check("right-click after caret move opens notes menu",
+  ns.NotesEdit_MenuIsShown and ns.NotesEdit_MenuIsShown() == true)
+local sawKeepSel, keepSelEnabled = menuHasSel()
+check("right-click after caret move shows Track mats (selection)", sawKeepSel)
+check("Track mats (selection) stays enabled after caret move", keepSelEnabled)
+if ns.NotesEdit_CloseMenu then ns.NotesEdit_CloseMenu("test") end
+flushTimers()
+
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))
   os.exit(1)

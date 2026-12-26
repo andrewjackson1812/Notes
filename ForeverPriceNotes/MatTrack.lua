@@ -523,6 +523,9 @@ function ns.MatTrack_Toggle()
   local wasOn = trackingOn()
   local a, b
   if ns.Notes_GetSelection then a, b = ns.Notes_GetSelection() end
+  -- S1: consume the remembered highlight so a later Track mats click
+  -- cannot reuse an old selection.
+  if ns.Notes_SetSelection then ns.Notes_SetSelection(nil) end
   local text = noteText()
   local t = tab()
   if not t then return end
@@ -544,6 +547,7 @@ end
 function ns.MatTrack_TrackSelection()
   local a, b
   if ns.Notes_GetSelection then a, b = ns.Notes_GetSelection() end
+  if ns.Notes_SetSelection then ns.Notes_SetSelection(nil) end
   if not a or not b or a == b then return end
   local text = noteText()
   local t = tab()
@@ -704,14 +708,14 @@ function ns.MatTrack_Build(handle)
     if mode == "sel" then
       local r = selectionRange() or { startLine = 1, endLine = 1 }
       return { "Track mats: Sel",
-        string.format("Tracking selected lines (lines %d–%d). Click to turn off.", r.startLine, r.endLine) }
+        string.format("Tracking selected lines (lines %d to %d). Click to turn off.", r.startLine, r.endLine) }
     end
     if mode == "on" then
       return { "Track mats: On",
         "Color the item lines in this note by how many you have." }
     end
     return { "Track mats: Off",
-      "Color the item lines in this note by how many you have. Select lines first to track only that selection." }
+      "Color the item lines in this note by how many you have. Drag to highlight lines first to track only that selection." }
   end)
   trackBtn:SetPoint("LEFT", bankBtn, "RIGHT", 8, 0)
   local calcBtn = makeBtn(controlFrame, ns.LAYOUT_MAT_TRACK_CALC_W or 84, 18,

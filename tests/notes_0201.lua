@@ -693,6 +693,126 @@ if breakScroll and breakScroll.GetScrollChild then
   end
 end
 
+-- ---------------------------------------------------------------- S1 / S2 review fixes
+do
+  local core = readFile("ForeverPriceNotes/Core.lua")
+  local mats = readFile("ForeverPriceNotes/MatTrack.lua")
+  local calc = readFile("ForeverPriceNotes/Calc.lua")
+  local gear = readFile("ForeverPriceNotes/GearPlan.lua")
+  local quests = readFile("ForeverPriceNotes/Quests.lua")
+  check("S1 toggle clears remembered selection", mats:find("Notes_SetSelection%(nil%)") ~= nil)
+  check("S1 escape clears selection", core:find("S.selA, S.selB = nil, nil", 1, true) ~= nil)
+  check("S2 applyNoteText clears matTrackSelection", core:find("if tabNow then tabNow.matTrackSelection = nil end", 1, true) ~= nil)
+  check("N1 off tooltip mentions drag", mats:find("Drag to highlight lines first", 1, true) ~= nil)
+  check("N7 sel tooltip uses to not en dash", mats:find("lines %d to %d", 1, true) ~= nil)
+  check("N5 calc trade hover has no Click to open", calc:find("Calc has no OnHyperlinkClick", 1, true) ~= nil)
+  check("N4 gear notes measure FontString", gear:find("G.notesMeasure", 1, true) ~= nil)
+  check("N6 quest slider not always shown", quests:find("childH > view + 1", 1, true) ~= nil)
+end
+
+local win = _G.ForeverPriceNotesFrame
+if not (win and win:IsShown()) then ns.Notes_ShowWindow() end
+edit:SetText("Keep this header\n2 [Linen Cloth]\nKeep this footer")
+if edit.ClearFocus then edit:ClearFocus() end
+
+-- S1: highlight -> Sel -> Off -> Track mats again is On, not Sel
+ns.Notes_SetSelection(17, 32)
+ns.MatTrack_Toggle()
+flushTimers()
+check("S1 first toggle is Sel", ns.MatTrack_Mode() == "sel", ns.MatTrack_Mode())
+check("S1 selection consumed after toggle", ns.Notes_GetSelection() == nil)
+ns.MatTrack_Toggle()
+flushTimers()
+check("S1 second toggle is Off", ns.MatTrack_Mode() == "off", ns.MatTrack_Mode())
+ns.MatTrack_Toggle()
+flushTimers()
+check("S1 third toggle is On not Sel", ns.MatTrack_Mode() == "on", ns.MatTrack_Mode())
+ns.MatTrack_Toggle()
+flushTimers()
+
+-- S1: highlight -> Escape -> Track mats is On
+ns.Notes_SetSelection(17, 32)
+local esc = edit:GetScript("OnEscapePressed")
+if type(esc) == "function" then esc(edit) end
+check("S1 escape cleared selection", ns.Notes_GetSelection() == nil)
+ns.MatTrack_Toggle()
+flushTimers()
+check("S1 after escape Track mats is On", ns.MatTrack_Mode() == "on", ns.MatTrack_Mode())
+ns.MatTrack_Toggle()
+flushTimers()
+
+-- S1: right-click with nothing highlighted has no Track mats (selection)
+ns.Notes_SetSelection(nil)
+local items = ns.MatTrack_MenuItems()
+local sawSel = false
+for i = 1, #items do if items[i].id == "trackmats_sel" then sawSel = true end end
+check("S1 no selection menu item when nothing highlighted", not sawSel)
+
+-- S1: window hide clears selection
+ns.Notes_SetSelection(0, 4)
+check("S1 selection set before hide", ns.Notes_GetSelection() ~= nil)
+if win then win:Hide() end
+check("S1 hide cleared selection", ns.Notes_GetSelection() == nil)
+ns.Notes_ShowWindow()
+
+-- S2: applyNoteText clears matTrackSelection
+edit:SetText("Keep this header\n2 [Linen Cloth]\nKeep this footer")
+if edit.ClearFocus then edit:ClearFocus() end
+ns.Notes_SetSelection(17, 32)
+ns.MatTrack_Toggle()
+flushTimers()
+check("S2 sel before applyNoteText", ns.MatTrack_Mode() == "sel", ns.MatTrack_Mode())
+if ns.MatTrack_NoteAPI and ns.MatTrack_NoteAPI.setText then
+  ns.MatTrack_NoteAPI.setText("rewritten note\nsecond line")
+end
+tab = ns.currentTab(ForeverPriceNotesDB)
+check("S2 applyNoteText cleared matTrackSelection", tab and tab.matTrackSelection == nil)
+ns.MatTrack_Toggle()
+flushTimers()
+
+-- S2: Note_InsertAtCursor with newline clears matTrackSelection
+edit:SetText("Keep this header\n2 [Linen Cloth]\nKeep this footer")
+if edit.ClearFocus then edit:ClearFocus() end
+ns.Notes_SetSelection(17, 32)
+ns.MatTrack_Toggle()
+flushTimers()
+check("S2 sel before insert", ns.MatTrack_Mode() == "sel", ns.MatTrack_Mode())
+ns.Note_InsertAtCursor("extra\nline")
+tab = ns.currentTab(ForeverPriceNotesDB)
+check("S2 insert newline cleared matTrackSelection", tab and tab.matTrackSelection == nil)
+ns.MatTrack_Toggle()
+flushTimers()
+
+-- S2: loadTabIntoEdit line-count change clears matTrackSelection
+local block = "1 [Linen Cloth]\n  -- Calc mats\n  stale one\n  stale two\n  -- end Calc mats"
+edit:SetText(block)
+tab = ns.currentTab(ForeverPriceNotesDB)
+if tab then
+  tab.text = block
+  tab.trackMats = true
+  tab.matTrackSelection = { startLine = 1, endLine = 2 }
+end
+if win then win:Hide() end
+ns.Notes_ShowWindow()
+tab = ns.currentTab(ForeverPriceNotesDB)
+local refreshed = ns.MatTrack_RefreshTextOnOpen and select(1, ns.MatTrack_RefreshTextOnOpen(block)) or block
+local function lineCount(s)
+  local n = 1
+  if type(s) == "string" then for _ in s:gmatch("\n") do n = n + 1 end end
+  return n
+end
+check("S2 refresh changes line count", lineCount(refreshed) ~= lineCount(block), tostring(lineCount(block)) .. " -> " .. tostring(lineCount(refreshed)))
+check("S2 loadTabIntoEdit cleared matTrackSelection", tab and tab.matTrackSelection == nil, tab and tab.matTrackSelection and tostring(tab.matTrackSelection.startLine))
+
+if calcEdit and calcEdit.GetScript then
+  local calcEnter = calcEdit:GetScript("OnHyperlinkEnter")
+  if type(calcEnter) == "function" then
+    _G.GameTooltip._lines = {}
+    calcEnter(calcEdit, "trade:7411:300:300:FFFFFF:FFFFFFFF")
+    check("N5 calc trade tooltip has no second line", not (_G.GameTooltip._lines and _G.GameTooltip._lines[1]), _G.GameTooltip._lines and _G.GameTooltip._lines[1])
+  end
+end
+
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))
   os.exit(1)

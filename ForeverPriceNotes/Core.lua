@@ -540,8 +540,16 @@ local function loadTabIntoEdit()
     local ok, newText, _, changed = pcall(ns.MatTrack_RefreshTextOnOpen, text)
     if ok and changed == true and type(newText) == "string" and newText ~= text then
       if not (issecretvalue and issecretvalue(newText)) then
+        -- Refresh can rebuild tab records, so fetch the live tab before writing.
+        tab = currentTab() or tab
+        if tab then
+          local oldLines, newLines = 1, 1
+          for _ in text:gmatch("\n") do oldLines = oldLines + 1 end
+          for _ in newText:gmatch("\n") do newLines = newLines + 1 end
+          tab.text = newText
+          if oldLines ~= newLines then tab.matTrackSelection = nil end
+        end
         text = newText
-        if tab then tab.text = newText end
       end
     end
   end
@@ -899,6 +907,9 @@ function ns.Note_InsertAtCursor(piece)
   local room = math.max(0, limit - #text)
   if #text + #padded > limit then
     return false, room
+  end
+  if piece:find("\n", 1, true) and tab then
+    tab.matTrackSelection = nil
   end
   local usedInsert = false
   if edit.SetCursorPosition and edit.Insert then
@@ -2151,6 +2162,7 @@ local function buildWindow()
     if ns.NotesEdit_CloseMenu then ns.NotesEdit_CloseMenu("owner") end
     -- X, Escape, hideWindow, and any parent hide all land here. Clear focus so
     -- movement keys work after the window closes (lesson 19).
+    S.selA, S.selB = nil, nil
     local noteBox = S.edit
     if noteBox and noteBox.HasFocus and noteBox:HasFocus() then noteBox:ClearFocus() end
     local calcBox = S.calcEdit
@@ -2887,6 +2899,7 @@ local function buildWindow()
     end
     -- 0.3.4: Escape only clears focus so movement keys work again; the
     -- window stays open. UISpecialFrames still closes it once unfocused.
+    S.selA, S.selB = nil, nil
     if self.ClearFocus then self:ClearFocus() end
   end)
   edit:SetScript("OnEditFocusLost", function(self)
@@ -3682,6 +3695,8 @@ local function buildWindow()
         end
         local cur = safe(edit:GetText())
         if cur ~= text then
+          local tabNow = currentTab()
+          if tabNow then tabNow.matTrackSelection = nil end
           edit:SetText(text)
           S.lastSeenText = text
         end

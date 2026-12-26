@@ -3901,7 +3901,10 @@ function ns.Quests_Layout(top)
       if Q.dSlider.SetWidth then Q.dSlider:SetWidth(trackW) end
       Q.dSlider:SetPoint("TOPRIGHT", Q.dScroll, "TOPRIGHT", inset, -btnH)
       Q.dSlider:SetPoint("BOTTOMRIGHT", Q.dScroll, "BOTTOMRIGHT", inset, btnH)
-      Q.dSlider:Show()
+      -- setScrollText hides the slider when there is nothing to scroll.
+      local view = Q.dScroll and Q.dScroll.GetHeight and (tonumber(Q.dScroll:GetHeight()) or 0) or 0
+      local childH = Q.dChild and Q.dChild.GetHeight and (tonumber(Q.dChild:GetHeight()) or 0) or 0
+      if childH > view + 1 then Q.dSlider:Show() else Q.dSlider:Hide() end
     end
   end
   if by.chain then

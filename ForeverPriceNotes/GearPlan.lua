@@ -961,8 +961,22 @@ local function build()
     for _ in text:gmatch("\n") do lines = lines + 1 end
     local floorH = lines * 14 + 8
     local measured = 0
-    if G.notes.GetStringHeight then
-      measured = tonumber(G.notes:GetStringHeight()) or 0
+    -- Measure with a hidden FontString (same idea as Core.lua measureText),
+    -- not EditBox:GetStringHeight.
+    if not G.notesMeasure and G.notesFrame and G.notesFrame.CreateFontString then
+      local fs = G.notesFrame:CreateFontString(nil, "BACKGROUND")
+      if fs.SetFontObject and ChatFontNormal then pcall(fs.SetFontObject, fs, ChatFontNormal) end
+      if fs.SetJustifyH then fs:SetJustifyH("LEFT") end
+      if fs.SetWordWrap then pcall(fs.SetWordWrap, fs, true) end
+      if fs.Hide then fs:Hide() end
+      G.notesMeasure = fs
+    end
+    local m = G.notesMeasure
+    if m and m.SetWidth and m.SetText and m.GetStringHeight then
+      local w = tonumber(G.notes.GetWidth and G.notes:GetWidth()) or 80
+      m:SetWidth(math.max(8, w - 8))
+      m:SetText(text)
+      measured = tonumber(m:GetStringHeight()) or 0
     end
     local textH = measured
     if floorH > textH then textH = floorH end

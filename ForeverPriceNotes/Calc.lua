@@ -586,8 +586,8 @@ function ns.Calc_Build(win, S, hookTable)
     if type(link) ~= "string" or not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_CURSOR")
     if ns.hyperlinkIsTrade and ns.hyperlinkIsTrade(link) then
+      -- Calc has no OnHyperlinkClick, so do not say "Click to open".
       if GameTooltip.SetText then GameTooltip:SetText("Profession link") end
-      if GameTooltip.AddLine then GameTooltip:AddLine("Click to open", 0.9, 0.9, 0.9, true) end
       GameTooltip:Show()
       return
     end

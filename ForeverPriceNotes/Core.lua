@@ -360,6 +360,47 @@ function ns.Notes_SnapshotSelection()
   end
 end
 
+-- 0.20.2: WoW 1.60.1 right-click collapses the EditBox highlight and moves
+-- the caret. Re-apply the remembered range now and on the next frame.
+local function restoreNoteHighlight()
+  local a, b = S.selA, S.selB
+  if type(a) ~= "number" or type(b) ~= "number" or a >= b then return end
+  local function apply()
+    local sa, sb = S.selA, S.selB
+    if type(sa) ~= "number" or type(sb) ~= "number" or sa == sb then return end
+    if sb < sa then sa, sb = sb, sa end
+    local edit = S.edit
+    if not edit or not edit.HighlightText then return end
+    S.dragWriting = true
+    pcall(edit.HighlightText, edit, sa, sb)
+    S.dragWriting = false
+  end
+  apply()
+  local timer = rawget(_G, "C_Timer")
+  if timer and timer.After then
+    timer.After(0, apply)
+  end
+end
+
+-- Right-click in the note box or scroll backdrop. Keep the highlight and
+-- open the Notes menu unless an item-share menu actually opened.
+local function noteRightUp(box, button)
+  if button ~= "RightButton" then return end
+  if ns.Notes_SnapshotSelection then ns.Notes_SnapshotSelection() end
+  restoreNoteHighlight()
+  local ate = S.itemShareAteRight
+  S.itemShareAteRight = nil
+  local shareShown = false
+  if ate and ns.ItemShare_MenuState then
+    local ok, st = pcall(ns.ItemShare_MenuState)
+    shareShown = ok and type(st) == "table" and st.shown == true
+  end
+  if shareShown then return end
+  if ns.NotesEdit_OnRightUp then
+    ns.NotesEdit_OnRightUp(box or S.edit, button)
+  end
+end
+
 -- 0.2.4: only save the box into the tab it was loaded from. Before 0.2.4,
 -- building the window ended with win:Hide(); the client fires OnHide, and
 -- OnHide saved the still-empty box over the note restored from
@@ -2950,6 +2991,8 @@ local function buildWindow()
   edit:SetScript("OnMouseDown", function(_, button)
     keylog("MouseDown", "b=" .. keyName(button))
     S.topWant = nil -- 0.3.5: a click places the cursor; stop the top reset
+    -- A leftover item-share flag must not eat this click's Notes menu.
+    S.itemShareAteRight = nil
     noteMouseDown(button)
   end)
   edit:SetScript("OnMouseUp", function(self, button)
@@ -2959,12 +3002,7 @@ local function buildWindow()
     keylog("MouseUp", "b=" .. keyName(button) .. " mx=" .. fmtv(mx) .. " my=" .. fmtv(my)
       .. " drag=" .. fmtv(S.dragMoved) .. " sel=" .. fmtv(S.dragSel and true or false))
     if button == "RightButton" then
-      if ns.Notes_SnapshotSelection then ns.Notes_SnapshotSelection() end
-      if S.itemShareAteRight then
-        S.itemShareAteRight = nil
-      elseif ns.NotesEdit_OnRightUp then
-        ns.NotesEdit_OnRightUp(self, button)
-      end
+      noteRightUp(self, button)
     else
       wantLineBelow("mouseup")
     end
@@ -3135,11 +3173,15 @@ local function buildWindow()
   -- visible area, so the whole area is the box itself.
   scroll:EnableMouse(true)
   scroll:SetScript("OnMouseDown", function(_, button)
+    S.itemShareAteRight = nil
     noteMouseDown(button)
     if edit.SetFocus then edit:SetFocus() end
   end)
   scroll:SetScript("OnMouseUp", function(_, button)
     placeCursorAtClick(button)
+    if button == "RightButton" then
+      noteRightUp(edit, button)
+    end
   end)
   scroll:SetScript("OnSizeChanged", function()
     updateEditHeight()

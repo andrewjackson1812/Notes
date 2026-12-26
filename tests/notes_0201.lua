@@ -31,8 +31,8 @@ do
   local chunk, err = loadfile(root .. "/ForeverPriceNotes/Logic.lua")
   if not chunk then error(err) end
   chunk("ForeverPriceNotes", ns)
-  check("version 0.20.1", ns.VERSION == "0.20.1", ns.VERSION)
-  check("toc version 0.20.1", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.1", 1, true) ~= nil)
+  check("version 0.20.2", ns.VERSION == "0.20.2", ns.VERSION)
+  check("toc version 0.20.2", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.2", 1, true) ~= nil)
   check("toc interface 16001", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Interface: 16001", 1, true) ~= nil)
 
   check("raw item type", ns.hyperlinkType("item:2589") == "item")
@@ -470,7 +470,7 @@ fire("ADDON_LOADED", name)
 fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD", true, false)
 
-check("loaded version", ns.VERSION == "0.20.1", ns.VERSION)
+check("loaded version", ns.VERSION == "0.20.2", ns.VERSION)
 
 ns.Notes_ShowWindow()
 local edit = _G.ForeverPriceNotesEdit

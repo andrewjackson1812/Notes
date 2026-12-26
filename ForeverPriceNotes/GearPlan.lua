@@ -968,6 +968,7 @@ local function build()
       if fs.SetFontObject and ChatFontNormal then pcall(fs.SetFontObject, fs, ChatFontNormal) end
       if fs.SetJustifyH then fs:SetJustifyH("LEFT") end
       if fs.SetWordWrap then pcall(fs.SetWordWrap, fs, true) end
+      if fs.SetNonSpaceWrap then pcall(fs.SetNonSpaceWrap, fs, true) end
       if fs.Hide then fs:Hide() end
       G.notesMeasure = fs
     end

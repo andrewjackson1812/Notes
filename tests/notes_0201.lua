@@ -193,7 +193,7 @@ local function widget(name, typ, parent)
   local function anchorXY(rel, relPoint)
     local l, b, w, h = relBox(rel)
     relPoint = relPoint or "CENTER"
-    local x, y = l, b
+    local x, y
     if relPoint:find("RIGHT") then x = l + w elseif relPoint:find("LEFT") then x = l else x = l + w / 2 end
     if relPoint:find("TOP") then y = b + h elseif relPoint:find("BOTTOM") then y = b else y = b + h / 2 end
     return x, y
@@ -228,7 +228,7 @@ local function widget(name, typ, parent)
   end
   function t:GetRight() return (self:GetLeft() or 0) + (self:GetWidth() or 0) end
   function t:GetTop() return (self:GetBottom() or 0) + (self:GetHeight() or 0) end
-  function t:GetEffectiveScale() return 1 end
+  function t.GetEffectiveScale() return 1 end
   function t:IsMouseOver() return self._over == true end
   function t:SetFrameStrata(s) self._strata = s end
   function t:GetFrameStrata() return self._strata or "MEDIUM" end
@@ -367,12 +367,12 @@ _G.GetRealmName = function() return "Forever" end
 _G.UIParent = widget("UIParent", "Frame")
 _G.UIParent:SetSize(SCREEN_W, SCREEN_H)
 _G.UIParent:SetPoint("BOTTOMLEFT", nil, "BOTTOMLEFT", 0, 0)
-function _G.UIParent:GetLeft() return 0 end
-function _G.UIParent:GetBottom() return 0 end
-function _G.UIParent:GetRight() return SCREEN_W end
-function _G.UIParent:GetTop() return SCREEN_H end
-function _G.UIParent:GetWidth() return SCREEN_W end
-function _G.UIParent:GetHeight() return SCREEN_H end
+function _G.UIParent.GetLeft() return 0 end
+function _G.UIParent.GetBottom() return 0 end
+function _G.UIParent.GetRight() return SCREEN_W end
+function _G.UIParent.GetTop() return SCREEN_H end
+function _G.UIParent.GetWidth() return SCREEN_W end
+function _G.UIParent.GetHeight() return SCREEN_H end
 _G.Minimap = widget("Minimap", "Frame")
 _G.Minimap:SetSize(140, 140)
 _G.MinimapCluster = widget("MinimapCluster", "Frame")
@@ -422,11 +422,11 @@ _G.LoadAddOn = _G.C_AddOns.LoadAddOn
 _G.IsAddOnLoaded = _G.C_AddOns.IsAddOnLoaded
 
 local hyperCalls = {}
-function _G.GameTooltip:SetHyperlink(link)
+function _G.GameTooltip.SetHyperlink(_, link)
   hyperCalls[#hyperCalls + 1] = link
   return true
 end
-function _G.GameTooltip:SetOwner() end
+function _G.GameTooltip.SetOwner() end
 function _G.GameTooltip:AddLine(s)
   self._lines = self._lines or {}
   self._lines[#self._lines + 1] = s
@@ -606,7 +606,7 @@ check("menu offers Track mats (selection)", sawSel)
 ns.MatTrack_Toggle()
 flushTimers()
 check("track mode sel", ns.MatTrack_Mode() == "sel", ns.MatTrack_Mode())
-local db = ForeverPriceNotesDB
+local db = _G.ForeverPriceNotesDB
 local tab = ns.currentTab(db)
 check("tab stores selection range", tab and tab.matTrackSelection and tab.matTrackSelection.startLine == 2, tab and tab.matTrackSelection and tab.matTrackSelection.startLine)
 check("edit text untouched", edit:GetText() == selNote, edit:GetText())
@@ -627,7 +627,7 @@ check("menu offers Track all mats", sawAll)
 ns.MatTrack_TrackAll()
 flushTimers()
 check("track all mode on", ns.MatTrack_Mode() == "on", ns.MatTrack_Mode())
-tab = ns.currentTab(ForeverPriceNotesDB)
+tab = ns.currentTab(_G.ForeverPriceNotesDB)
 check("track all cleared selection filter", tab and tab.matTrackSelection == nil)
 
 ns.MatTrack_Toggle()
@@ -743,10 +743,10 @@ flushTimers()
 
 -- S1: right-click with nothing highlighted has no Track mats (selection)
 ns.Notes_SetSelection(nil)
-local items = ns.MatTrack_MenuItems()
-local sawSel = false
-for i = 1, #items do if items[i].id == "trackmats_sel" then sawSel = true end end
-check("S1 no selection menu item when nothing highlighted", not sawSel)
+local emptyItems = ns.MatTrack_MenuItems()
+local sawEmptySel = false
+for i = 1, #emptyItems do if emptyItems[i].id == "trackmats_sel" then sawEmptySel = true end end
+check("S1 no selection menu item when nothing highlighted", not sawEmptySel)
 
 -- S1: window hide clears selection
 ns.Notes_SetSelection(0, 4)
@@ -765,7 +765,7 @@ check("S2 sel before applyNoteText", ns.MatTrack_Mode() == "sel", ns.MatTrack_Mo
 if ns.MatTrack_NoteAPI and ns.MatTrack_NoteAPI.setText then
   ns.MatTrack_NoteAPI.setText("rewritten note\nsecond line")
 end
-tab = ns.currentTab(ForeverPriceNotesDB)
+tab = ns.currentTab(_G.ForeverPriceNotesDB)
 check("S2 applyNoteText cleared matTrackSelection", tab and tab.matTrackSelection == nil)
 ns.MatTrack_Toggle()
 flushTimers()
@@ -778,7 +778,7 @@ ns.MatTrack_Toggle()
 flushTimers()
 check("S2 sel before insert", ns.MatTrack_Mode() == "sel", ns.MatTrack_Mode())
 ns.Note_InsertAtCursor("extra\nline")
-tab = ns.currentTab(ForeverPriceNotesDB)
+tab = ns.currentTab(_G.ForeverPriceNotesDB)
 check("S2 insert newline cleared matTrackSelection", tab and tab.matTrackSelection == nil)
 ns.MatTrack_Toggle()
 flushTimers()
@@ -786,7 +786,7 @@ flushTimers()
 -- S2: loadTabIntoEdit line-count change clears matTrackSelection
 local block = "1 [Linen Cloth]\n  -- Calc mats\n  stale one\n  stale two\n  -- end Calc mats"
 edit:SetText(block)
-tab = ns.currentTab(ForeverPriceNotesDB)
+tab = ns.currentTab(_G.ForeverPriceNotesDB)
 if tab then
   tab.text = block
   tab.trackMats = true
@@ -794,7 +794,7 @@ if tab then
 end
 if win then win:Hide() end
 ns.Notes_ShowWindow()
-tab = ns.currentTab(ForeverPriceNotesDB)
+tab = ns.currentTab(_G.ForeverPriceNotesDB)
 local refreshed = ns.MatTrack_RefreshTextOnOpen and select(1, ns.MatTrack_RefreshTextOnOpen(block)) or block
 local function lineCount(s)
   local n = 1
@@ -803,6 +803,26 @@ local function lineCount(s)
 end
 check("S2 refresh changes line count", lineCount(refreshed) ~= lineCount(block), tostring(lineCount(block)) .. " -> " .. tostring(lineCount(refreshed)))
 check("S2 loadTabIntoEdit cleared matTrackSelection", tab and tab.matTrackSelection == nil, tab and tab.matTrackSelection and tostring(tab.matTrackSelection.startLine))
+
+-- S2b: one-line Calc Insert pads with newlines and must clear the saved line filter.
+if ns.MatTrack_Mode() ~= "off" then ns.MatTrack_Toggle() end
+flushTimers()
+edit:SetText("Keep this header\n2 [Linen Cloth]\nKeep this footer")
+if edit.ClearFocus then edit:ClearFocus() end
+ns.Notes_SetSelection(17, 32)
+ns.MatTrack_Toggle()
+flushTimers()
+check("S2b sel before one-line insert", ns.MatTrack_Mode() == "sel", ns.MatTrack_Mode())
+edit._cursor = 8 -- mid line 1 ("Keep this header")
+function edit:GetCursorPosition() return self._cursor or 0 end
+function edit:SetCursorPosition(pos) self._cursor = tonumber(pos) or 0 end
+if edit.SetFocus then edit:SetFocus() end
+ns.Note_InsertAtCursor("one line")
+tab = ns.currentTab(_G.ForeverPriceNotesDB)
+check("S2b one-line insert cleared matTrackSelection", tab and tab.matTrackSelection == nil, tab and tab.matTrackSelection and tostring(tab.matTrackSelection.startLine))
+if edit.ClearFocus then edit:ClearFocus() end
+if ns.MatTrack_Mode() ~= "off" then ns.MatTrack_Toggle() end
+flushTimers()
 
 if calcEdit and calcEdit.GetScript then
   local calcEnter = calcEdit:GetScript("OnHyperlinkEnter")

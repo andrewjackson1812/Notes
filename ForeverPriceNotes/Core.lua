@@ -559,7 +559,15 @@ local function loadTabIntoEdit()
     if ok and changed == true and type(newText) == "string" and newText ~= text then
       if not (issecretvalue and issecretvalue(newText)) then
         text = newText
-        if tab then tab.text = newText end
+        if tab then
+          -- Refresh can rebuild tab records, so fetch the live tab before writing.
+          tab = currentTab() or tab
+          local oldLines, newLines = 1, 1
+          for _ in text:gmatch("\n") do oldLines = oldLines + 1 end
+          for _ in newText:gmatch("\n") do newLines = newLines + 1 end
+          tab.text = newText
+          if oldLines ~= newLines then tab.matTrackSelection = nil end
+        end
       end
     end
   end
@@ -908,7 +916,7 @@ function ns.Note_InsertAtCursor(piece)
   if #text + #padded > limit then
     return false, room
   end
-  if piece:find("\n", 1, true) and tab then
+  if padded:find("\n", 1, true) and tab then
     tab.matTrackSelection = nil
   end
   local usedInsert = false
@@ -3689,6 +3697,7 @@ local function buildWindow()
         if not edit or not edit.SetText then
           local tab = currentTab()
           if tab and S.loadedTabId ~= nil and tab.id == S.loadedTabId then
+            if tab.text ~= text then tab.matTrackSelection = nil end
             tab.text = text
           end
           return

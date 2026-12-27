@@ -394,7 +394,8 @@ function UI.RefreshArrow()
             step = nxt
             cluster = route.clusters[route.order[step]]
             if cluster then
-                yards, heading = Logic.ArrowYardsAndHeading(px, py, cluster.x, cluster.y, route.width, route.height, facing)
+                yards, heading = Logic.ArrowYardsAndHeading(
+                    px, py, cluster.x, cluster.y, route.width, route.height, facing)
             end
             Call("LogArrow", "advance", { from = before, to = step, yards = yards })
         end

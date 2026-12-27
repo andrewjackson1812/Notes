@@ -476,7 +476,7 @@ end
 -- 0.8.0: kit hook (price_toggle check): the live frames and the state of the right-hand price list.
 function ns.Prices_ForTest()
   return { on = ns.Prices_On(), applied = S.pricesApplied, win = S.win, scroll = S.scroll, edit = S.edit,
-    costScroll = S.costScroll, costText = S.costText, footer = S.footer, contentTop = S.contentTop }
+    scrollChild = S.scrollChild, costScroll = S.costScroll, costText = S.costText, footer = S.footer, contentTop = S.contentTop }
 end
 
 local function refreshPrices()
@@ -880,9 +880,16 @@ function ns.ApplyNotesScrollBar()
   bar:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", inset, btnH)
 end
 
+local function overlayFrame()
+  if not ns.MatTrack_OverlayForTest then return nil end
+  local frame = ns.MatTrack_OverlayForTest()
+  return frame
+end
+
 local function updateEditHeight()
   local edit, scroll = S.edit, S.scroll
   if not edit or not scroll then return end
+  local scrollChild = S.scrollChild
   local sh = safe(scroll:GetHeight()) or 120
   sh = tonumber(sh) or 120
   local fontH = 14
@@ -910,10 +917,15 @@ local function updateEditHeight()
   -- itself). Blizzard's own scrolling edit boxes set the width once
   -- (Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.lua:90) and never
   -- from OnTextChanged.
+  -- 0.20.4: size the plain scroll child, the EditBox, and the overlay
+  -- together so they stay the same height while the note scrolls.
   local wrote = false
   if S.editSetH ~= h then
     S.editSetH = h
     edit:SetHeight(h)
+    if scrollChild and scrollChild.SetHeight then scrollChild:SetHeight(h) end
+    local overlay = overlayFrame()
+    if overlay and overlay.SetHeight then overlay:SetHeight(h) end
     wrote = true
   end
   local sw = safe(scroll:GetWidth()) or 200
@@ -924,6 +936,9 @@ local function updateEditHeight()
   if sw > 20 and S.editSetW ~= inner then
     S.editSetW = inner
     edit:SetWidth(inner)
+    if scrollChild and scrollChild.SetWidth then scrollChild:SetWidth(inner) end
+    local overlay = overlayFrame()
+    if overlay and overlay.SetWidth then overlay:SetWidth(inner) end
     wrote = true
   end
   -- 0.20.1: after the scroll child grows or shrinks (Track mats overlay),
@@ -941,7 +956,8 @@ local function updateEditHeight()
         range = tonumber(safe(scroll:GetVerticalScrollRange())) or 0
       else
         local view = tonumber(safe(scroll:GetHeight())) or 0
-        local childH = tonumber(safe(edit:GetHeight())) or 0
+        local child = scrollChild or edit
+        local childH = tonumber(safe(child:GetHeight())) or 0
         range = childH - view
         if range < 0 then range = 0 end
       end
@@ -2869,7 +2885,8 @@ local function buildWindow()
   more:Hide()
   S.moreBtn = more
 
-  -- Scrollable multi-line edit box
+  -- Scrollable multi-line edit box. 0.20.4: a plain Frame is the scroll
+  -- child so the EditBox and the Track mats overlay can scroll as siblings.
   local scroll
   local okScroll, sc = pcall(CreateFrame, "ScrollFrame", "ForeverPriceNotesScroll", win, "UIPanelScrollFrameTemplate")
   if okScroll and sc then
@@ -2910,7 +2927,17 @@ local function buildWindow()
   end
   S.scroll = scroll
 
-  local edit = CreateFrame("EditBox", "ForeverPriceNotesEdit", scroll)
+  -- Plain Frame, no SetClipsChildren: the ScrollFrame clips the viewport.
+  -- An EditBox as the scroll child clips child frames to one viewport
+  -- measured from the top of the box (WoW Forever 1.60.1), which left the
+  -- Track mats overlay blank partway down a scrolled note.
+  local scrollChild = CreateFrame("Frame", "ForeverPriceNotesScrollChild", scroll)
+  scrollChild:SetWidth(380)
+  scrollChild:SetHeight(200)
+  if scrollChild.EnableMouse then scrollChild:EnableMouse(false) end
+  S.scrollChild = scrollChild
+
+  local edit = CreateFrame("EditBox", "ForeverPriceNotesEdit", scrollChild)
   edit:SetMultiLine(true)
   edit:SetAutoFocus(false)
   fontObject(edit, "ChatFontNormal")
@@ -2925,6 +2952,10 @@ local function buildWindow()
   if edit.SetAltArrowKeyMode then pcall(edit.SetAltArrowKeyMode, edit, false) end
   edit:SetWidth(380)
   edit:SetHeight(200)
+  if edit.ClearAllPoints then edit:ClearAllPoints() end
+  edit:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, 0)
+  edit:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, 0)
+  if edit.EnableMouse then edit:EnableMouse(true) end
   if edit.SetHyperlinksEnabled then
     pcall(edit.SetHyperlinksEnabled, edit, true)
   end
@@ -3225,7 +3256,7 @@ local function buildWindow()
       end
     end
   end)
-  scroll:SetScrollChild(edit)
+  scroll:SetScrollChild(scrollChild)
   -- Clicking anywhere in the notes area focuses the box and puts the cursor on
   -- the clicked line (0.2.4). The box is also kept at least as tall as the
   -- visible area, so the whole area is the box itself.
@@ -3767,6 +3798,7 @@ local function buildWindow()
       relayout = function() layoutTabs() end, -- 0.8.0: toolbar row count changed
       getEdit = function() return S.edit end,
       getScroll = function() return S.scroll end,
+      getScrollChild = function() return S.scrollChild end,
       getWin = function() return S.win end,
       getDB = function() return db end,
       getTab = function() return currentTab() end,

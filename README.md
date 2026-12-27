@@ -1,6 +1,11 @@
-# Notes 0.20.3 (ForeverPriceNotes)
+# Notes 0.20.4 (ForeverPriceNotes)
 
 Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), and a waypoint arrow. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+
+## 0.20.4
+
+- Track mats overlay stays visible through the whole scrolled note. The EditBox is hidden with alpha while the overlay is showing, and toggling Track mats keeps the current scroll position.
+- Overlay line 1 uses the same insets as the EditBox and stays below the Track mats button row.
 
 ## 0.20.3
 

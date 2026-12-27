@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.20.3: handoff notes
+# Notes (ForeverPriceNotes) 0.20.4: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.3** (Interface 16001). This branch is 0.20.3 (mining minimap crash, rotating-minimap ZoneSize, arrow Next >, Mount Hyjal road presets), based on `main` at 0.20.2.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.3 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), and #22 (0.20.2) are merged into `main`.
+- Version **0.20.4** (Interface 16001). This branch is 0.20.4 (Track mats overlay scroll child, EditBox alpha hide, scroll restore), based on `main` at 0.20.3.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.4 are not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), and #23 (0.20.3) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,18 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.20.4
+
+Track mats overlay scroll, EditBox hide, and scroll restore. Branch `cursor/fpn-0204-track-mats-scroll-da60`, based on `main` at 0.20.3. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **Plain scroll child.** The notes ScrollFrame uses `ForeverPriceNotesScrollChild`, a plain Frame. The EditBox and Track mats overlay are siblings on that Frame. Neither the scroll child nor the overlay calls `SetClipsChildren(true)`; the ScrollFrame clips the viewport. Parenting the overlay to the EditBox clipped overlay children to one viewport from the top of the box on Forever 1.60.1 and blanked the lower pane when scrolled.
+- **EditBox hide.** Showing the overlay sets `edit:SetAlpha(0)` as well as transparent text color. The EditBox stays mouse-enabled and the overlay stays click-through, so a click focuses the box, hides the overlay, and restores alpha 1. Toggle and open never `SetFocus`.
+- **Scroll restore.** `MatTrack_Toggle` saves `scroll:GetVerticalScroll()` and restores it after refresh and `updateEditHeight`, including the next-frame remeasure, clamped to `[0, GetVerticalScrollRange()]`.
+- **Top inset.** `overlayText` uses the EditBox `GetTextInsets` / `SetTextInsets` values so line 1 matches the EditBox and stays below the Track mats button row.
+- Targeted tests: `tests/notes_0204.lua`. Checksums: `ForeverPriceNotes_v0.20.4.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/Core.lua`, `MatTrack.lua`, `Logic.lua`, TOC, docs, `tests/notes_0204.lua`.
 
 ## 0.20.3
 

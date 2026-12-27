@@ -1,4 +1,4 @@
--- ForeverPriceNotes 0.3.27: bag-count overlay for shopping-list mat lines.
+-- ForeverPriceNotes 0.20.4: bag-count overlay for shopping-list mat lines.
 -- Display-only. Never writes color codes or rewritten text into the EditBox
 -- or SavedVariables. Lesson 9: tab.text is only what the player typed.
 
@@ -262,12 +262,84 @@ end
 
 local function setEditHidden(hidden)
   local edit = editBox()
-  if not edit or not edit.SetTextColor then return end
+  if not edit then return end
   if hidden then
-    -- Keep the stored text plain; only the glyph color is made invisible.
-    pcall(edit.SetTextColor, edit, 1, 1, 1, 0)
+    -- Keep the stored text plain. Alpha 0 hides the EditBox glyphs at the
+    -- box's own scroll, which SetTextColor alone still let bleed through.
+    if edit.SetTextColor then pcall(edit.SetTextColor, edit, 1, 1, 1, 0) end
+    if edit.SetAlpha then pcall(edit.SetAlpha, edit, 0) end
   else
-    pcall(edit.SetTextColor, edit, 1, 1, 1, 1)
+    if edit.SetTextColor then pcall(edit.SetTextColor, edit, 1, 1, 1, 1) end
+    if edit.SetAlpha then pcall(edit.SetAlpha, edit, 1) end
+  end
+  -- Clicks still land on the EditBox so the overlay can hide and editing starts.
+  if edit.EnableMouse then pcall(edit.EnableMouse, edit, true) end
+end
+
+local function editInsets()
+  local left, right, top, bottom = EDIT_INSET, EDIT_INSET, EDIT_INSET, EDIT_INSET
+  local edit = editBox()
+  if edit and edit.GetTextInsets then
+    local ok, l, r, t, b = pcall(edit.GetTextInsets, edit)
+    if ok then
+      left = tonumber(l) or left
+      right = tonumber(r) or right
+      top = tonumber(t) or top
+      bottom = tonumber(b) or bottom
+    end
+  end
+  return left, right, top, bottom
+end
+
+local function scrollChildFrame()
+  if api and api.getScrollChild then
+    local child = api.getScrollChild()
+    if child then return child end
+  end
+  local scroll = api and api.getScroll and api.getScroll()
+  if scroll and scroll.GetScrollChild then
+    local ok, child = pcall(scroll.GetScrollChild, scroll)
+    if ok and child then return child end
+  end
+  local edit = editBox()
+  if edit and edit.GetParent then return edit:GetParent() end
+  return nil
+end
+
+local function captureVerticalScroll()
+  local scroll = api and api.getScroll and api.getScroll()
+  if not scroll or not scroll.GetVerticalScroll then return nil end
+  return tonumber(scroll:GetVerticalScroll()) or 0
+end
+
+local function restoreVerticalScroll(saved)
+  if saved == nil then return end
+  local scroll = api and api.getScroll and api.getScroll()
+  if not scroll or not scroll.SetVerticalScroll then return end
+  local function apply()
+    local range = 0
+    if scroll.GetVerticalScrollRange then
+      range = tonumber(scroll:GetVerticalScrollRange()) or 0
+    else
+      local child = scrollChildFrame()
+      local view = tonumber(scroll.GetHeight and scroll:GetHeight()) or 0
+      local childH = child and child.GetHeight and tonumber(child:GetHeight()) or 0
+      range = childH - view
+      if range < 0 then range = 0 end
+    end
+    local v = saved
+    if v < 0 then v = 0 end
+    if v > range then v = range end
+    scroll:SetVerticalScroll(v)
+    local bar = scroll.ScrollBar
+    if type(bar) ~= "table" then bar = rawget(_G, "ForeverPriceNotesScrollBar") end
+    if type(bar) == "table" and bar.SetValue then pcall(bar.SetValue, bar, v) end
+  end
+  apply()
+  -- Next-frame remeasure can change the range after Track mats toggles.
+  local timer = rawget(_G, "C_Timer")
+  if type(timer) == "table" and type(timer.After) == "function" then
+    pcall(timer.After, 0, apply)
   end
 end
 
@@ -275,9 +347,10 @@ local function syncOverlayWrap()
   local edit = editBox()
   if not edit or not overlayFrame or not overlayText then return end
   -- Same font, same wrap width as the edit box text area (width minus insets).
+  local left, right = editInsets()
   local ew = 0
   if edit.GetWidth then ew = tonumber(edit:GetWidth()) or 0 end
-  local wrap = ew - EDIT_INSET * 2
+  local wrap = ew - left - right
   if wrap < 8 then wrap = 8 end
   if overlayText.SetWidth then overlayText:SetWidth(wrap) end
 end
@@ -287,9 +360,10 @@ local lastColored = ""
 
 local function overlayWrapWidth()
   local edit = editBox()
+  local left, right = editInsets()
   local ew = 0
   if edit and edit.GetWidth then ew = tonumber(edit:GetWidth()) or 0 end
-  local wrap = ew - EDIT_INSET * 2
+  local wrap = ew - left - right
   if wrap < 8 then wrap = 8 end
   return wrap
 end
@@ -330,7 +404,8 @@ function ns.MatTrack_ContentHeight()
   local h = measured
   if floorH > h then h = floorH end
   if h <= 0 then return 0 end
-  return h + EDIT_INSET * 2 + 4
+  local _, _, top, bottom = editInsets()
+  return h + top + bottom + 4
 end
 
 function ns.MatTrack_ScheduleRemeasure()
@@ -382,6 +457,7 @@ local function showOverlay()
   if not overlayFrame then return end
   overlayOn = true
   -- Show first so GetStringHeight is not 0 / stale while hidden.
+  if overlayFrame.SetAlpha then pcall(overlayFrame.SetAlpha, overlayFrame, 1) end
   overlayFrame:Show()
   paintOverlay()
   setEditHidden(true)
@@ -522,6 +598,7 @@ end
 -- off. Never SetFocus.
 function ns.MatTrack_Toggle()
   -- currentTab() rebuilds tab records, so read state first and fetch last.
+  local savedScroll = captureVerticalScroll()
   local wasOn = trackingOn()
   local a, b
   if ns.Notes_GetSelection then a, b = ns.Notes_GetSelection() end
@@ -540,11 +617,13 @@ function ns.MatTrack_Toggle()
       t.trackMats = true
       t.matTrackSelection = { startLine = sl, endLine = el }
       refresh()
+      restoreVerticalScroll(savedScroll)
       return
     end
     t.trackMats = false
     t.matTrackSelection = nil
     refresh()
+    restoreVerticalScroll(savedScroll)
     return
   end
   t.trackMats = true
@@ -554,6 +633,7 @@ function ns.MatTrack_Toggle()
     t.matTrackSelection = { startLine = sl, endLine = el }
   end
   refresh()
+  restoreVerticalScroll(savedScroll)
 end
 
 function ns.MatTrack_TrackSelection()
@@ -663,35 +743,57 @@ function ns.MatTrack_Build(handle)
   local edit = editBox()
   if not scroll or not edit or not CreateFrame then return end
 
-  -- Overlay lives on the edit box (the ScrollFrame's scroll child) so the
-  -- ScrollFrame clips it and it scrolls with the note. Never parent it to
-  -- the ScrollFrame itself: a FontString there is not clipped and can
-  -- paint past the Notes window (Tim, 27 Nov 2026 12:25 EST).
-  overlayFrame = CreateFrame("Frame", nil, edit)
-  overlayFrame:SetPoint("TOPLEFT", edit, "TOPLEFT", 0, 0)
-  overlayFrame:SetPoint("BOTTOMRIGHT", edit, "BOTTOMRIGHT", 0, 0)
-  overlayFrame:EnableMouse(false)
-  if overlayFrame.SetClipsChildren then pcall(overlayFrame.SetClipsChildren, overlayFrame, true) end
-  overlayFrame:Hide()
-  if overlayFrame.SetFrameLevel and edit.GetFrameLevel then
-    overlayFrame:SetFrameLevel((edit:GetFrameLevel() or 0) + 2)
+  -- Overlay is a sibling of the EditBox on the plain scroll child, so both
+  -- scroll together and the ScrollFrame clips the viewport. Never parent it
+  -- to the ScrollFrame itself: a FontString there is not clipped and can
+  -- paint past the Notes window (Tim, 27 Nov 2026 12:25 EST). Never parent
+  -- it to the EditBox: Forever clips EditBox children to one viewport from
+  -- the top of the box, which blanked the lower pane when scrolled.
+  local host = scrollChildFrame()
+  if host == scroll or host == edit then host = nil end
+  if not host and edit.GetParent then
+    local parent = edit:GetParent()
+    if parent and parent ~= scroll and parent ~= edit then host = parent end
   end
+  if host then
+    overlayFrame = CreateFrame("Frame", nil, host)
+    overlayFrame:SetPoint("TOPLEFT", host, "TOPLEFT", 0, 0)
+    overlayFrame:SetPoint("TOPRIGHT", host, "TOPRIGHT", 0, 0)
+    overlayFrame:EnableMouse(false)
+    -- ScrollFrame does all viewport clipping. Do not clip the overlay Frame.
+    if overlayFrame.SetClipsChildren then pcall(overlayFrame.SetClipsChildren, overlayFrame, false) end
+    overlayFrame:Hide()
+    if overlayFrame.SetFrameLevel and edit.GetFrameLevel then
+      overlayFrame:SetFrameLevel((edit:GetFrameLevel() or 0) + 2)
+    end
+    if host.GetHeight and overlayFrame.SetHeight then
+      overlayFrame:SetHeight(tonumber(host:GetHeight()) or 200)
+    end
+    if host.GetWidth and overlayFrame.SetWidth then
+      overlayFrame:SetWidth(tonumber(host:GetWidth()) or 380)
+    end
 
-  overlayText = overlayFrame:CreateFontString(nil, "ARTWORK")
-  if ChatFontNormal then
-    overlayText:SetFontObject(ChatFontNormal)
-  elseif api.fontObject then
-    overlayText:SetFontObject(api.fontObject())
+    overlayText = overlayFrame:CreateFontString(nil, "ARTWORK")
+    if ChatFontNormal then
+      overlayText:SetFontObject(ChatFontNormal)
+    elseif api.fontObject then
+      overlayText:SetFontObject(api.fontObject())
+    elseif edit.GetFontObject then
+      overlayText:SetFontObject(edit:GetFontObject())
+    end
+    overlayText:SetJustifyH("LEFT")
+    overlayText:SetJustifyV("TOP")
+    if overlayText.SetWordWrap then overlayText:SetWordWrap(true) end
+    if overlayText.SetNonSpaceWrap then overlayText:SetNonSpaceWrap(true) end
+    if overlayText.SetTextColor then overlayText:SetTextColor(1, 1, 1, 1) end
+    -- TOPLEFT only: a BOTTOM or TOPRIGHT+BOTTOM pair would clamp GetStringHeight
+    -- to the old edit height instead of the full wrapped overlay.
+    -- Match the EditBox text insets so line 1 sits on the same pixels and
+    -- never shifts up under the Track mats button row.
+    local insetL, _, insetT = editInsets()
+    overlayText:SetPoint("TOPLEFT", overlayFrame, "TOPLEFT", insetL, -insetT)
+    syncOverlayWrap()
   end
-  overlayText:SetJustifyH("LEFT")
-  overlayText:SetJustifyV("TOP")
-  if overlayText.SetWordWrap then overlayText:SetWordWrap(true) end
-  if overlayText.SetNonSpaceWrap then overlayText:SetNonSpaceWrap(true) end
-  if overlayText.SetTextColor then overlayText:SetTextColor(1, 1, 1, 1) end
-  -- TOPLEFT only: a BOTTOM or TOPRIGHT+BOTTOM pair would clamp GetStringHeight
-  -- to the old edit height instead of the full wrapped overlay.
-  overlayText:SetPoint("TOPLEFT", overlayFrame, "TOPLEFT", EDIT_INSET, -EDIT_INSET)
-  syncOverlayWrap()
 
   -- Controls live on the window, in the reserved row above the notes scroll
   -- (never parented to the ScrollFrame, never on the scroll bar).

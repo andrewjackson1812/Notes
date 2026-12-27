@@ -1,6 +1,13 @@
-# Notes 0.20.2 (ForeverPriceNotes)
+# Notes 0.20.3 (ForeverPriceNotes)
 
 Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), and a waypoint arrow. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+
+## 0.20.3
+
+- Mining minimap overlay no longer crashes when some route stops sit outside the minimap radius.
+- Rotating minimap uses East-West / North-South zone size, so the route stays on the terrain.
+- The mining arrow has a **Next >** button: left-click next stop, right-click previous stop. Lock still allows the click. Combat dims the button and lets clicks pass through.
+- Mount Hyjal Heavy/Rich Thorium uses a real-road preset: **Full Zone** (116 stops, open) or **South & West** (63-stop loop). Other zones keep the existing loop.
 
 ## 0.20.2
 

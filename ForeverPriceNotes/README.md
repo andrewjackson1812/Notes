@@ -1,4 +1,12 @@
-# Notes 0.20.2
+# Notes 0.20.3
+
+## 0.20.3 (27 Dec 2026): mining minimap crash, rotating minimap, arrow Next >, Mount Hyjal roads
+
+- Minimap route dots and lines use a dense pool, and `HideMiniKids()` skips a missing kid, so a partial visible route no longer errors with `attempt to index field '?' (a nil value)`.
+- `Map.ZoneSize` returns East-West then North-South yards. Rotating the minimap keeps the route on the terrain.
+- The mining arrow HUD has a **Next >** button (68 x 26). Left-click goes to the next stop. Right-click goes back one stop. The click works while the arrow is locked. In combat the button dims and ignores the mouse.
+- Mount Hyjal with Heavy Thorium and/or Rich Thorium uses a real-road preset. **Full Zone** is 116 open stops from Tainted Foothills to Summit of Eternity, with no closing line across the mountain wall. **South & West** is a 63-stop closed loop. The toggle appears on the Mining tab only for Mount Hyjal and is saved. Other zones keep the existing loop.
+- Version 0.20.3 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/mining_0203.lua`. Checksums: `ForeverPriceNotes_v0.20.3.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.2 (26 Dec 2026): Track mats Off label, selection while tracking, right-click highlight
 

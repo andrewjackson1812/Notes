@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.20.2: handoff notes
+# Notes (ForeverPriceNotes) 0.20.3: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.2** (Interface 16001). This branch is 0.20.2 (Track mats Off label, selection while tracking, right-click highlight), based on `main` at 0.20.1.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.2 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), and #21 (0.20.1) are merged into `main`.
+- Version **0.20.3** (Interface 16001). This branch is 0.20.3 (mining minimap crash, rotating-minimap ZoneSize, arrow Next >, Mount Hyjal road presets), based on `main` at 0.20.2.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.3 are not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), and #22 (0.20.2) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,18 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.20.3
+
+Mining minimap crash, rotating-minimap route drift, arrow Next >, and Mount Hyjal road presets. Branch `cursor/fpn-0203-mining-hyjal-922a`, based on `main` at 0.20.2. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **HideMiniKids crash.** Minimap dots and lines used the sparse stop number as the pool index, so a stop outside the radius left a `nil` hole. `HideMiniKids()` then indexed that hole. Acquisition now uses dense `usedDots` / `usedLines` counters, and `HideMiniKids()` skips a nil kid.
+- **ZoneSize axes.** `C_Map.GetWorldPosFromMapPos` world `x` is North-South and world `y` is East-West. `Map.ZoneSize` now returns `(EW, NS)`, matching `toOffset`, `ArrowOffsetYards`, and route yards. Rotating the minimap no longer slides the overlay off the terrain.
+- **Arrow Next >.** `FPNMiningArrow` has a 68 x 26 gold/dark **Next >** button in the top-right inside the gold border. Left-click calls `UI.SkipArrowStep()`. Right-click steps back one stop. Lock still blocks drag only. In combat the button dims and `EnableMouse(false)` so clicks pass through, then restores on regen. Tooltip: "Left-click: Next stop | Right-click: Previous stop". The button never takes keyboard focus. After Previous, the stepped-back stop is held until the player leaves the 10-yard arrival radius, so a refresh does not auto-advance right back.
+- **Mount Hyjal roads.** When zone `2482` is active and every linked ore is Heavy Thorium or Rich Thorium, the route uses a real-road preset instead of the 2D TSP solver. **Full Zone** is 116 stops, `open = true`, from Tainted Foothills to Summit of Eternity, with no closing segment. **South & West** is 63 stops, `open = false`: stops 1..55 plus return hops 51, 49, 47, 43, 41, 35, 29, 1. The Mining tab shows the toggle only when that preset applies. The choice is saved in `ForeverPriceNotesDB.mining.hyjalPreset` and defaults to Full Zone. Other zones keep the existing loop. Duplicate road coordinates share one overlay label such as `57/60`. Preset road stops hide **Block leg**. Right-clicking a preset road stop with no saved blocked legs does not open an empty menu. The preset stop tooltip omits the right-click hint when no blocked legs are saved, and reads `Right-click: clear blocked legs` when some are saved.
+- Targeted tests: `tests/mining_0203.lua`. Checksums: `ForeverPriceNotes_v0.20.3.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/MiningMap.lua`, `MiningArrow.lua`, `MiningUI.lua`, `MiningCore.lua`, `MiningLogic.lua`, `Map.lua`, `Logic.lua`, TOC, docs, `tests/mining_0203.lua`.
 
 ## 0.20.2
 

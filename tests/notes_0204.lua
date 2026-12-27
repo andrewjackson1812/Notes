@@ -672,10 +672,19 @@ edit:SetHeight(800)
 if editSize then editSize(edit, edit:GetWidth() or 0, 800) end
 check("S3 grow scroll child to 800", (scrollChild and scrollChild:GetHeight() or 0) == 800, scrollChild and scrollChild:GetHeight())
 check("S3 grow overlay to 800", overlayFrame and (overlayFrame:GetHeight() or 0) == 800, overlayFrame and overlayFrame:GetHeight())
+local viewH3 = scroll:GetHeight() or 0
+local rangeGrown = scroll:GetVerticalScrollRange() or 0
+local intoExtra = math.min(rangeGrown, math.max(0, setH - viewH3) + 40)
+if intoExtra <= math.max(0, setH - viewH3) then intoExtra = rangeGrown end
+scroll:SetVerticalScroll(intoExtra)
+check("S3 scrolled into extra height", (scroll:GetVerticalScroll() or 0) == intoExtra, scroll:GetVerticalScroll())
 edit:SetHeight(setH)
 if editSize then editSize(edit, edit:GetWidth() or 0, setH) end
 check("S3 shrink scroll child back to editSetH", (scrollChild and scrollChild:GetHeight() or 0) == setH, "child=" .. tostring(scrollChild and scrollChild:GetHeight()) .. " setH=" .. tostring(setH))
 check("S3 shrink overlay back to editSetH", overlayFrame and (overlayFrame:GetHeight() or 0) == setH, "overlay=" .. tostring(overlayFrame and overlayFrame:GetHeight()) .. " setH=" .. tostring(setH))
+local rangeShrunk = scroll:GetVerticalScrollRange() or 0
+local vShrunk = scroll:GetVerticalScroll() or 0
+check("S3 shrink clamps vertical scroll", vShrunk <= rangeShrunk + 0.1, "v=" .. tostring(vShrunk) .. " range=" .. tostring(rangeShrunk))
 
 -- S4: while the EditBox has focus, a bag refresh must not restore an older scroll.
 if edit.SetFocus then edit:SetFocus() end
@@ -693,6 +702,24 @@ end
 scroll:SetVerticalScroll(40)
 flushTimers()
 check("S4 focused bag refresh keeps newer scroll", (scroll:GetVerticalScroll() or 0) == 40, scroll:GetVerticalScroll())
+
+-- S4: an unfocused refresh queues a deferred restore; focus then a newer scroll must win.
+if edit.ClearFocus then edit:ClearFocus() end
+local focusLost = edit.GetScript and edit:GetScript("OnEditFocusLost")
+if focusLost then focusLost(edit) end
+flushTimers()
+scroll:SetVerticalScroll(80)
+fire("BAG_UPDATE")
+for i = 1, #frames do
+  local f = frames[i]
+  local upd = f._scripts and f._scripts.OnUpdate
+  if upd and f._shown then upd(f, 0.3) end
+end
+if edit.SetFocus then edit:SetFocus() end
+if focusGained then focusGained(edit) end
+scroll:SetVerticalScroll(40)
+flushTimers()
+check("S4 deferred restore canceled after focus", (scroll:GetVerticalScroll() or 0) == 40, scroll:GetVerticalScroll())
 
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))

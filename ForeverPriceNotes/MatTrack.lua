@@ -347,7 +347,10 @@ local function restoreVerticalScroll(saved)
   local timer = rawget(_G, "C_Timer")
   if type(timer) == "table" and type(timer.After) == "function" then
     pcall(timer.After, 0, function()
-      if gen == restoreGen then apply() end
+      if gen ~= restoreGen then return end
+      local e = editBox()
+      if e and e.HasFocus and e:HasFocus() then return end
+      apply()
     end)
   end
 end
@@ -494,6 +497,8 @@ local function refreshKeepScroll()
   -- in Core owns the scroll; a deferred restore could undo it.
   local edit = editBox()
   if edit and edit.HasFocus and edit:HasFocus() then
+    -- Cancel any next-frame restore queued by an earlier unfocused refresh.
+    restoreGen = restoreGen + 1
     refresh()
     return
   end

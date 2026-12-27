@@ -3048,6 +3048,25 @@ local function buildWindow()
       if S.scroll and S.scroll.UpdateScrollChildRect then
         pcall(S.scroll.UpdateScrollChildRect, S.scroll)
       end
+      -- Shrinking while scrolled into the extra height must not leave the
+      -- viewport past the end of the shorter scroll child.
+      if S.scroll and S.scroll.GetVerticalScroll and S.scroll.SetVerticalScroll then
+        local cur = tonumber(safe(S.scroll:GetVerticalScroll())) or 0
+        local range
+        if S.scroll.GetVerticalScrollRange then
+          range = tonumber(safe(S.scroll:GetVerticalScrollRange())) or 0
+        else
+          local view = tonumber(safe(S.scroll:GetHeight())) or 0
+          local childH = tonumber(safe(S.scrollChild:GetHeight())) or 0
+          range = childH - view
+          if range < 0 then range = 0 end
+        end
+        if cur > range then
+          S.scroll:SetVerticalScroll(range)
+          local slider = S.scrollSlider
+          if slider and slider.SetValue then slider:SetValue(range) end
+        end
+      end
     end
   end)
   edit:SetScript("OnEscapePressed", function(self)

@@ -1024,6 +1024,67 @@ function ns.Map_IsVisible()
   return M.visible == true and M.panel and M.panel:IsShown()
 end
 
+function ns.Map_DisplayedMapID()
+  return M.mapID
+end
+
+local function paintExplorerButton()
+  local btn = M.explorerBtn
+  if not btn then return end
+  local on = ns.Explorer_Active and ns.Explorer_Active()
+  local mapW = 0
+  if M.panel and M.panel.GetWidth then
+    mapW = tonumber(M.panel:GetWidth()) or 0
+  end
+  local bar = ns.Layout_MapBarPlan and ns.Layout_MapBarPlan(mapW, on) or nil
+  if btn.fpnLabel and btn.fpnLabel.SetText then
+    btn.fpnLabel:SetText((bar and bar.explorerLabel) or (on and "Explorer: On" or "Explorer"))
+  end
+  local bg = btn.fpnBg
+  if bg then
+    if on then
+      if bg.SetColorTexture then bg:SetColorTexture(0.12, 0.42, 0.2, 1)
+      elseif bg.SetTexture then bg:SetTexture(0.12, 0.42, 0.2, 1) end
+    else
+      if bg.SetColorTexture then bg:SetColorTexture(0.18, 0.22, 0.3, 1)
+      elseif bg.SetTexture then bg:SetTexture(0.18, 0.22, 0.3, 1) end
+    end
+  end
+end
+
+function ns.Map_PaintExplorer()
+  -- Toggle changes the label length, so re-run the coord-bar layout
+  -- immediately (72/88 wide, 64/44 medium, 38/30 narrow).
+  if ns.Map_LayoutCoordBar then
+    ns.Map_LayoutCoordBar()
+    return
+  end
+  paintExplorerButton()
+end
+
+function ns.Map_LayoutCoordBar()
+  if not M.coordBar or not M.panel then return end
+  local mapW = 0
+  if M.panel.GetWidth then
+    mapW = tonumber(M.panel:GetWidth()) or 0
+  end
+  local on = ns.Explorer_Active and ns.Explorer_Active()
+  local bar = ns.Layout_MapBarPlan and ns.Layout_MapBarPlan(mapW, on)
+  if not bar then return end
+  if M.addPinBtn then
+    M.addPinBtn:SetWidth(bar.addPinW)
+    if M.addPinBtn.fpnLabel then M.addPinBtn.fpnLabel:SetText(bar.pinLabel) end
+  end
+  if M.resetBtn then
+    M.resetBtn:SetWidth(bar.resetW)
+    if M.resetBtn.fpnLabel then M.resetBtn.fpnLabel:SetText(bar.resetLabel) end
+  end
+  if M.explorerBtn then
+    M.explorerBtn:SetWidth(bar.explorerW)
+  end
+  paintExplorerButton()
+end
+
 function ns.Map_ReservedWidth()
   if not M.visible then
     if sideView() then
@@ -1118,6 +1179,7 @@ function ns.Map_Layout()
   ns.Map_RefreshPins()
   placePlayerDot()
   updateFlash(0)
+  if ns.Map_LayoutCoordBar then ns.Map_LayoutCoordBar() end
 end
 
 -- 0.3.49 (Tim t6899u): a clear On/Off label, never "Notes" / "Map".
@@ -2167,6 +2229,7 @@ function ns.Map_Build(win, S, callbacks)
   fontObject(afs, "GameFontNormalSmall")
   afs:SetPoint("CENTER")
   afs:SetText("Add pin")
+  addBtn.fpnLabel = afs
   addBtn:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_TOP")
@@ -2214,11 +2277,53 @@ function ns.Map_Build(win, S, callbacks)
   M.resetBtn = resetBtn
   M.addPinBtn = addBtn
 
+  -- 0.20.5: Explorer guides remaining unexplored subzones on the Travel Arrow.
+  local explorerBtn = _G.CreateFrame("Button", "ForeverPriceNotesExplorerBtn", coordBar)
+  explorerBtn:SetWidth(72)
+  explorerBtn:SetHeight(18)
+  explorerBtn:SetPoint("RIGHT", resetBtn, "LEFT", -4, 0)
+  local exbg = explorerBtn:CreateTexture(nil, "BACKGROUND")
+  exbg:SetAllPoints(explorerBtn)
+  fillColor(exbg, 0.18, 0.22, 0.3, 1)
+  explorerBtn.fpnBg = exbg
+  local efs = explorerBtn:CreateFontString(nil, "OVERLAY")
+  fontObject(efs, "GameFontNormalSmall")
+  efs:SetPoint("CENTER")
+  efs:SetText("Explorer")
+  explorerBtn.fpnLabel = efs
+  explorerBtn:SetScript("OnClick", function()
+    hidePinMenu()
+    hideZoneMenu()
+    local id = M.mapID
+    if ns.Explorer_Toggle then
+      ns.Explorer_Toggle(id)
+    end
+  end)
+  explorerBtn:SetScript("OnEnter", function(self)
+    local tip = _G.GameTooltip
+    if not tip then return end
+    tip:SetOwner(self, "ANCHOR_TOP")
+    local st = ns.Explorer_GetStatus and ns.Explorer_GetStatus()
+    if st and st.active and st.zone then
+      tip:SetText(string.format("%s: %d left (%d/%d)", st.zone, st.left or 0, st.done or 0, st.total or 0))
+    else
+      tip:SetText("Explorer")
+      if tip.AddLine then
+        tip:AddLine("Guide remaining unexplored subzones with the Travel Arrow.", 0.8, 0.8, 0.8, true)
+      end
+    end
+    tip:Show()
+  end)
+  explorerBtn:SetScript("OnLeave", function()
+    if _G.GameTooltip then _G.GameTooltip:Hide() end
+  end)
+  M.explorerBtn = explorerBtn
+
   local box = CreateFrame("EditBox", "ForeverPriceNotesCoordBox", coordBar)
   fontObject(box, "GameFontHighlightSmall")
   box:SetHeight(18)
   box:SetPoint("LEFT", coordBar, "LEFT", 0, 0)
-  box:SetPoint("RIGHT", resetBtn, "LEFT", -4, 0)
+  box:SetPoint("RIGHT", explorerBtn, "LEFT", -4, 0)
   if box.SetAutoFocus then box:SetAutoFocus(false) end
   if box.SetMaxLetters then box:SetMaxLetters(80) end
   if box.SetTextInsets then pcall(box.SetTextInsets, box, 4, 4, 0, 0) end

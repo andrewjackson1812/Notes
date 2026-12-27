@@ -42,6 +42,15 @@ local lastHeading
 local lastState -- "ok", "noposition", "continent", "nosize"
 local basis -- cached world basis for the current target
 local basisFor
+-- 0.20.5 Explorer mode: in-memory target, no 10-yard auto-clear.
+local explorerMode = false
+local explorerTarget = nil
+local explorerLabel = nil
+local explorerOnPrev, explorerOnNext, explorerOnStop
+local explorerProgress = nil
+local prevBtn, nextBtn, stopBtn
+local H_EXPLORER = 148
+local EXPLORER_GROW = 20
 
 local function say(msg)
     if type(cfg.say) == "function" then
@@ -106,6 +115,9 @@ local function CharKey()
 end
 
 local function Target()
+    if explorerMode and explorerTarget then
+        return explorerTarget
+    end
     local sv = Saved()
     if not sv then
         return nil
@@ -354,6 +366,15 @@ local function ApplyMouse()
     if closeBtn then
         closeBtn:EnableMouse(not combat)
     end
+    if prevBtn then
+        prevBtn:EnableMouse(not combat)
+    end
+    if nextBtn then
+        nextBtn:EnableMouse(not combat)
+    end
+    if stopBtn then
+        stopBtn:EnableMouse(not combat)
+    end
 end
 
 local sizeFS, alphaFS -- value text in the typing box
@@ -397,6 +418,9 @@ local function ScalePair()
 end
 
 function Place()
+    if dragging then
+        return
+    end
     if not frame or not _G.UIParent then
         return
     end
@@ -407,6 +431,10 @@ function Place()
         -- Saved x/y are UIParent units. SetPoint offsets are the arrow's units.
         local ox = TL.ToFrameUnits(sv.x, fs, us)
         local oy = TL.ToFrameUnits(sv.y, fs, us)
+        -- Explorer grows the frame 20 px. Shift BOTTOMLEFT down so the top edge stays put.
+        if explorerMode then
+            oy = oy - EXPLORER_GROW
+        end
         frame:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", ox, oy)
     else
         -- DEFAULT_TOP is the 100% offset (UIParent units). Keep that screen spot when the size changes.
@@ -424,6 +452,11 @@ local function SavePos()
     if not left or not bottom then
         return
     end
+    -- Explorer grows the box 20 px downward. Save the normal 128 px bottom
+    -- so Place() can subtract EXPLORER_GROW and land on the same drop spot.
+    if explorerMode then
+        bottom = bottom + EXPLORER_GROW
+    end
     local fs, us = ScalePair()
     -- GetLeft/GetBottom are in the arrow's units. Store UIParent units so a later size change can restore the same screen spot.
     sv.x = TL.ToParentUnits(left, fs, us)
@@ -434,12 +467,56 @@ local function SetHint()
     if not hintFS then
         return
     end
+    if explorerMode then
+        hintFS:SetText("")
+        hintFS:Hide()
+        return
+    end
+    hintFS:Show()
     local sv = Saved()
     if TL.CanDrag(sv and sv.locked, false) then
         hintFS:SetText("drag  ·  right-click to type")
     else
         hintFS:SetText("locked  ·  right-click to type")
     end
+end
+
+local function ShowExplorerButtons(show)
+    local btns = { prevBtn, nextBtn, stopBtn }
+    for i = 1, #btns do
+        if btns[i] then
+            if show then
+                btns[i]:Show()
+            else
+                btns[i]:Hide()
+            end
+        end
+    end
+    if closeBtn then
+        if show then
+            closeBtn:Hide()
+        else
+            closeBtn:Show()
+        end
+    end
+    if frame then
+        local want = show and H_EXPLORER or H
+        if PlainNum(frame:GetHeight()) ~= want then
+            frame:SetHeight(want)
+            if not dragging then
+                Place()
+            end
+        end
+    end
+end
+
+local function LeaveExplorerMode()
+    explorerMode = false
+    explorerTarget = nil
+    explorerLabel = nil
+    explorerProgress = nil
+    explorerOnPrev, explorerOnNext, explorerOnStop = nil, nil, nil
+    ShowExplorerButtons(false)
 end
 
 local function StopUpdates()
@@ -498,12 +575,13 @@ function ns.TravelArrow_Refresh()
     ApplyMouse()
     local t = Target()
     local sv = Saved()
-    if sv and sv.hidden then
+    if sv and sv.hidden and not explorerMode then
         ns.TravelArrow_CloseEntry()
         frame:Hide()
         StopUpdates()
         return
     end
+    ShowExplorerButtons(explorerMode)
     if not t then
         StopUpdates()
         if entryOpen then
@@ -520,8 +598,16 @@ function ns.TravelArrow_Refresh()
         end
         return
     end
-    labelFS:SetText(t.zone or "Waypoint")
-    coordFS:SetText(TL.FormatCoords(t))
+    if explorerMode and explorerLabel then
+        labelFS:SetText(explorerLabel)
+    else
+        labelFS:SetText(t.zone or "Waypoint")
+    end
+    if explorerMode and explorerProgress then
+        coordFS:SetText(TL.FormatCoords(t) .. "  " .. explorerProgress)
+    else
+        coordFS:SetText(TL.FormatCoords(t))
+    end
     SetHint()
     local px, py, w, h = ns.TravelArrow_ReadPlayer(t)
     if not px then
@@ -535,7 +621,8 @@ function ns.TravelArrow_Refresh()
     end
     NoteState("ok")
     local yards, heading = TL.YardsAndHeading(px, py, t.x, t.y, w, h, Facing())
-    if TL.Arrived(yards) then
+    -- Explorer advances when the area is explored, or on Next/Stop.
+    if (not explorerMode) and TL.Arrived(yards) then
         say("Arrived at " .. TL.FormatTarget(t) .. ". Waypoint arrow cleared.")
         ns.TravelArrow_Clear(true)
         return
@@ -548,7 +635,11 @@ function ns.TravelArrow_Refresh()
     else
         ShowChevron(false)
     end
-    yardsFS:SetText(TL.FormatYards(yards) or "")
+    if explorerMode and type(yards) == "number" and yards < 15 then
+        yardsFS:SetText("Look around here")
+    else
+        yardsFS:SetText(TL.FormatYards(yards) or "")
+    end
     yardsFS:SetTextColor(TEXT[1], TEXT[2], TEXT[3])
     frame:Show()
 end
@@ -627,6 +718,14 @@ local function Build()
     cx:SetText("x")
     cx:SetTextColor(DIM[1], DIM[2], DIM[3])
     closeBtn:SetScript("OnClick", function()
+        if explorerMode then
+            if type(explorerOnStop) == "function" then
+                explorerOnStop()
+            else
+                ns.TravelArrow_ClearExplorer()
+            end
+            return
+        end
         ns.TravelArrow_Clear()
         say("Waypoint arrow cleared.")
     end)
@@ -644,6 +743,51 @@ local function Build()
             _G.GameTooltip:Hide()
         end
     end)
+
+    local function explorerBtn(name, label, x, onClick, tip)
+        local b = _G.CreateFrame("Button", name, frame)
+        b:SetSize(28, 18)
+        b:SetPoint("BOTTOM", frame, "BOTTOM", x, 6)
+        local bg = b:CreateTexture(nil, "BACKGROUND")
+        bg:SetAllPoints()
+        bg:SetColorTexture(0.18, 0.22, 0.30, 1)
+        local fs = b:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+        fs:SetPoint("CENTER", 0, 0)
+        fs:SetText(label)
+        fs:SetTextColor(TEXT[1], TEXT[2], TEXT[3])
+        b:SetScript("OnClick", onClick)
+        b:SetScript("OnEnter", function(self)
+            if _G.GameTooltip then
+                _G.GameTooltip:SetOwner(self, "ANCHOR_TOP")
+                _G.GameTooltip:SetText(tip)
+                _G.GameTooltip:Show()
+            end
+        end)
+        b:SetScript("OnLeave", function()
+            if _G.GameTooltip then
+                _G.GameTooltip:Hide()
+            end
+        end)
+        b:Hide()
+        return b
+    end
+    prevBtn = explorerBtn("FPNTravelArrowPrev", "<", -36, function()
+        if type(explorerOnPrev) == "function" then
+            explorerOnPrev()
+        end
+    end, "Previous unexplored area")
+    nextBtn = explorerBtn("FPNTravelArrowNext", ">", 0, function()
+        if type(explorerOnNext) == "function" then
+            explorerOnNext()
+        end
+    end, "Next unexplored area")
+    stopBtn = explorerBtn("FPNTravelArrowStop", "X", 36, function()
+        if type(explorerOnStop) == "function" then
+            explorerOnStop()
+        else
+            ns.TravelArrow_ClearExplorer()
+        end
+    end, "Stop Explorer")
 
     -- Right-click (out of combat; the arrow is click-through in combat)
     -- opens or closes the typing box. Drag stays on the left button.
@@ -889,6 +1033,12 @@ end
 
 -- Point the arrow at a map spot (0-1 coordinates). Saved per character.
 function ns.TravelArrow_Set(mapID, x, y)
+    if explorerMode then
+        LeaveExplorerMode()
+        if type(ns.Explorer_OnArrowReleased) == "function" then
+            pcall(ns.Explorer_OnArrowReleased)
+        end
+    end
     local sv = Saved()
     if not sv then
         return nil, "Notes is not ready yet."
@@ -910,6 +1060,12 @@ function ns.TravelArrow_Set(mapID, x, y)
 end
 
 function ns.TravelArrow_Clear()
+    if explorerMode then
+        LeaveExplorerMode()
+        if type(ns.Explorer_OnArrowReleased) == "function" then
+            pcall(ns.Explorer_OnArrowReleased)
+        end
+    end
     local sv = Saved()
     local had = false
     if sv then
@@ -952,6 +1108,16 @@ function ns.TravelArrow_SetShown(show)
     local sv = Saved()
     if not sv then
         return nil
+    end
+    -- /wayp close while Explorer is guiding stops Explorer, same as X.
+    if show ~= true and explorerMode then
+        if type(explorerOnStop) == "function" then
+            explorerOnStop()
+        elseif type(ns.Explorer_Stop) == "function" then
+            ns.Explorer_Stop()
+        else
+            ns.TravelArrow_ClearExplorer()
+        end
     end
     sv.hidden = show ~= true
     if sv.hidden then
@@ -1070,6 +1236,87 @@ end
 
 function ns.TravelArrow_Frame()
     return frame
+end
+
+function ns.TravelArrow_YardsText()
+    return yardsFS and yardsFS.GetText and yardsFS:GetText() or nil
+end
+
+function ns.TravelArrow_CoordText()
+    return coordFS and coordFS.GetText and coordFS:GetText() or nil
+end
+
+function ns.TravelArrow_LabelText()
+    return labelFS and labelFS.GetText and labelFS:GetText() or nil
+end
+
+function ns.TravelArrow_ExplorerMode()
+    return explorerMode == true
+end
+
+function ns.TravelArrow_ExplorerButtons()
+    return prevBtn, nextBtn, stopBtn
+end
+
+-- Point the arrow at an Explorer stop. Does not save a waypoint.
+function ns.TravelArrow_SetExplorer(mapID, x, y, label, onPrev, onNext, onStop, progress)
+    local t = TL.NormalizeTarget({
+        mapID = mapID,
+        x = x,
+        y = y,
+        zone = ZoneName(tonumber(mapID)),
+    })
+    if not t then
+        return nil, "That Explorer stop is not a map spot."
+    end
+    local same = explorerMode and explorerTarget ~= nil
+        and explorerTarget.mapID == t.mapID
+        and explorerTarget.x == t.x
+        and explorerTarget.y == t.y
+    explorerMode = true
+    explorerTarget = t
+    explorerLabel = (type(label) == "string" and label ~= "") and label or (t.zone or "Explorer")
+    explorerProgress = (type(progress) == "string" and progress ~= "") and progress or nil
+    explorerOnPrev = onPrev
+    explorerOnNext = onNext
+    explorerOnStop = onStop
+    -- Keep the saved waypoint hidden flag. Explorer shows its own arrow
+    -- without rewriting that flag, so stopping Explorer restores it.
+    if not same then
+        basis, basisFor = nil, nil
+        lastHeading, lastState = nil, nil
+    end
+    if not Ensure() then
+        return nil, "Could not make the arrow."
+    end
+    ShowExplorerButtons(true)
+    StartUpdates()
+    ns.TravelArrow_Refresh()
+    return t
+end
+
+function ns.TravelArrow_ClearExplorer()
+    if not explorerMode and not explorerTarget then
+        ShowExplorerButtons(false)
+        return false
+    end
+    LeaveExplorerMode()
+    basis, basisFor = nil, nil
+    lastHeading, lastState = nil, nil
+    ns.TravelArrow_CloseEntry()
+    local sv = Saved()
+    if Target() and not (sv and sv.hidden) then
+        if Ensure() then
+            StartUpdates()
+            ns.TravelArrow_Refresh()
+        end
+        return true
+    end
+    if frame then
+        StopUpdates()
+        frame:Hide()
+    end
+    return true
 end
 
 -- One chat command for /wayp and /pnotes way: set, clear, open, close,

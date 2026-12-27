@@ -105,8 +105,15 @@ local function widget(name, typ, parent)
     return line
   end
   function t:SetOwner() end
-  function t:AddLine(s) self._tip = s end
-  function t:ClearLines() self._tip = nil end
+  function t:AddLine(s)
+    self._tip = s
+    self._lines = self._lines or {}
+    self._lines[#self._lines + 1] = s
+  end
+  function t:ClearLines()
+    self._tip = nil
+    self._lines = {}
+  end
   function t:StartMoving() end
   function t:StopMovingOrSizing() end
   setmetatable(t, {
@@ -513,6 +520,94 @@ do
     end
   end
   check("South & West world map draws 63 segments", shownLines == 63, shownLines)
+end
+
+-- N7 / N8: preset road stop menu and tooltip
+installClient()
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/Logic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/Map.lua", ns)
+  local Logic = ns.MiningLogic
+  local blocked = 0
+  ns.Mining_BlockedLegCount = function()
+    return blocked
+  end
+  local route = Logic.BuildHyjalRoadRoute({}, { preset = "full", width = 4000, height = 2000 })
+  route.zone = 2482
+  route.nodes = {}
+  ns.Map_SetMiningRoute(route, true)
+
+  local btn = { fpnZone = 2482, fpnStopIndex = 1 }
+  ns.Map_ShowStopMenu(btn)
+  local menu = _G.ForeverPriceNotesStopMenu
+  check("N7 empty preset menu is not created", menu == nil or menu:IsShown() ~= true,
+    menu and tostring(menu:IsShown()))
+
+  blocked = 1
+  ns.Map_ShowStopMenu(btn)
+  menu = _G.ForeverPriceNotesStopMenu
+  check("N7 preset menu shows when a blocked leg exists", menu and menu:IsShown() == true)
+
+  local canvas = widget("NotesMapCanvas", "Frame")
+  canvas._w, canvas._h = 800, 600
+  local state = ns._MapState
+  check("N8 map state exists", type(state) == "table")
+  if type(state) == "table" then
+    state.canvas = canvas
+    state.mapID = 2482
+    state.artEntry = nil
+  end
+  local tip = _G.GameTooltip
+  function tip:AddLine(s)
+    self._tip = s
+    self._lines = self._lines or {}
+    self._lines[#self._lines + 1] = s
+  end
+  function tip:SetText(s) self._text = s end
+  function tip:ClearLines()
+    self._tip = nil
+    self._lines = {}
+  end
+
+  blocked = 0
+  ns.Map_PaintMining()
+  local stop
+  if type(state) == "table" then
+    for i = 1, #(state.mStops or {}) do
+      if state.mStops[i] and state.mStops[i]:IsShown() then
+        stop = state.mStops[i]
+        break
+      end
+    end
+  end
+  check("N8 preset stop button exists", stop ~= nil)
+  if stop and stop:GetScript("OnEnter") then
+    tip._lines = {}
+    stop:GetScript("OnEnter")(stop)
+  end
+  local hint0
+  for i = 1, #(tip._lines or {}) do
+    if type(tip._lines[i]) == "string" and tip._lines[i]:find("Right-click:", 1, true) then
+      hint0 = tip._lines[i]
+    end
+  end
+  check("N8 preset tooltip omits right-click hint with 0 blocked legs", hint0 == nil, hint0)
+
+  blocked = 2
+  if stop and stop:GetScript("OnEnter") then
+    tip._lines = {}
+    stop:GetScript("OnEnter")(stop)
+  end
+  local hint2
+  for i = 1, #(tip._lines or {}) do
+    if type(tip._lines[i]) == "string" and tip._lines[i]:find("Right-click:", 1, true) then
+      hint2 = tip._lines[i]
+    end
+  end
+  check("N8 preset tooltip with blocked legs", hint2 == "Right-click: clear blocked legs", hint2)
+  check("N8 preset tooltip drops mark a vein", hint2 and hint2:find("mark a vein", 1, true) == nil, hint2)
 end
 
 if failed > 0 then

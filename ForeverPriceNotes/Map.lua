@@ -2867,7 +2867,6 @@ end
 function ns.Map_ShowStopMenu(btn)
   if not btn then return end
   hidePinMenu()
-  local menu = ensureStopMenu()
   local route = M.miningRoute
   local zone = (route and route.zone) or btn.fpnZone
   local nBlocked = 0
@@ -2893,6 +2892,10 @@ function ns.Map_ShowStopMenu(btn)
     labels[#labels + 1] = stopMenuLabelClear(nBlocked)
     actions[#actions + 1] = "clear"
   end
+  if #labels == 0 then
+    return
+  end
+  local menu = ensureStopMenu()
   layoutStopMenu(menu, labels)
   menu.fpnNode = btn.fpnNode
   menu.fpnZone = zone
@@ -3108,9 +3111,19 @@ function ns.Map_PaintMining()
           end
           local tip = "Right-click: mark a vein, block the leg to the next stop, or clear blocked legs"
           if type(route) == "table" and type(route.hyjalPreset) == "string" then
-            tip = "Right-click: mark a vein or clear blocked legs"
+            local nBlocked = 0
+            if type(ns.Mining_BlockedLegCount) == "function" then
+              nBlocked = ns.Mining_BlockedLegCount(route.zone) or 0
+            end
+            if nBlocked > 0 then
+              tip = "Right-click: clear blocked legs"
+            else
+              tip = nil
+            end
           end
-          GameTooltip:AddLine(tip, 0.8, 0.8, 0.8, true)
+          if tip then
+            GameTooltip:AddLine(tip, 0.8, 0.8, 0.8, true)
+          end
         end
         GameTooltip:Show()
       end)

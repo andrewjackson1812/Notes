@@ -881,9 +881,8 @@ function ns.ApplyNotesScrollBar()
 end
 
 local function overlayFrame()
-  if not ns.MatTrack_OverlayForTest then return nil end
-  local frame = ns.MatTrack_OverlayForTest()
-  return frame
+  if not ns.MatTrack_OverlayFrame then return nil end
+  return ns.MatTrack_OverlayFrame()
 end
 
 local function updateEditHeight()
@@ -900,6 +899,16 @@ local function updateEditHeight()
     lines = lines + 1
   end
   local h = lines * fontH + 24
+  -- 0.20.4: newline count alone underestimates wrapped EditBox text, so the
+  -- plain scroll child must also cover the wrapped height.
+  if ns.matTrackEstimateOverlayHeight then
+    local wsw = tonumber(safe(scroll:GetWidth())) or 200
+    local wrapW = wsw - (ns.LAYOUT_SCROLL_GUTTER or 22) - 4 - EDIT_INSET * 2
+    if wrapW >= 40 then
+      local wrapH = (tonumber(ns.matTrackEstimateOverlayHeight(text, wrapW, fontH)) or 0) + 24
+      if wrapH > h then h = wrapH end
+    end
+  end
   if h < sh then h = sh end
   -- 0.3.20: colored overlay can wrap taller than the plaintext (have/need
   -- and PART n READY). The scroll child must be at least that tall or the
@@ -924,6 +933,7 @@ local function updateEditHeight()
     S.editSetH = h
     edit:SetHeight(h)
     if scrollChild and scrollChild.SetHeight then scrollChild:SetHeight(h) end
+    S.scrollChildGrowH = nil
     local overlay = overlayFrame()
     if overlay and overlay.SetHeight then overlay:SetHeight(h) end
     wrote = true
@@ -935,8 +945,11 @@ local function updateEditHeight()
   if inner < 20 then inner = math.max(8, sw - 8) end
   if sw > 20 and S.editSetW ~= inner then
     S.editSetW = inner
-    edit:SetWidth(inner)
+    -- scrollChild width is the source of truth. edit and overlay are
+    -- anchored TOPLEFT+TOPRIGHT to it, but the Lua test stubs read GetWidth
+    -- from the last SetWidth, so keep the explicit widths in sync.
     if scrollChild and scrollChild.SetWidth then scrollChild:SetWidth(inner) end
+    edit:SetWidth(inner)
     local overlay = overlayFrame()
     if overlay and overlay.SetWidth then overlay:SetWidth(inner) end
     wrote = true
@@ -3014,6 +3027,19 @@ local function buildWindow()
   end)
   edit:SetScript("OnSizeChanged", function(_, w, h)
     keylog("EditSize", "w=" .. fmtv(w) .. " h=" .. fmtv(h))
+    -- If the client grows the EditBox past the height we set, grow the
+    -- scroll child and overlay to match. Never SetHeight the EditBox here:
+    -- that would bring back the 0.2.9 resize loop.
+    h = tonumber(safe(h))
+    if S.scrollChild and h and h > (S.editSetH or 0) + 1 and S.scrollChildGrowH ~= h then
+      S.scrollChildGrowH = h
+      S.scrollChild:SetHeight(h)
+      local ov = overlayFrame()
+      if ov and ov.SetHeight then ov:SetHeight(h) end
+      if S.scroll and S.scroll.UpdateScrollChildRect then
+        pcall(S.scroll.UpdateScrollChildRect, S.scroll)
+      end
+    end
   end)
   edit:SetScript("OnEscapePressed", function(self)
     -- Close the zone list first; do not close the notes window on this press.

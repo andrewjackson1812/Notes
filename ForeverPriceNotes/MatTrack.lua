@@ -13,6 +13,8 @@ local evFrame
 local pending, accum = false, 0
 local bagsCache = { byId = {}, byName = {} }
 local overlayOn = false
+local restoreGen = 0
+local editHiddenNow = nil
 
 local function db()
   return api and api.getDB and api.getDB() or nil
@@ -261,6 +263,8 @@ function ns.matTrackBagCounts()
 end
 
 local function setEditHidden(hidden)
+  if editHiddenNow == hidden then return end
+  editHiddenNow = hidden
   local edit = editBox()
   if not edit then return end
   if hidden then
@@ -337,9 +341,14 @@ local function restoreVerticalScroll(saved)
   end
   apply()
   -- Next-frame remeasure can change the range after Track mats toggles.
+  -- A newer restore must win if two refreshes land on the same frame.
+  restoreGen = restoreGen + 1
+  local gen = restoreGen
   local timer = rawget(_G, "C_Timer")
   if type(timer) == "table" and type(timer.After) == "function" then
-    pcall(timer.After, 0, apply)
+    pcall(timer.After, 0, function()
+      if gen == restoreGen then apply() end
+    end)
   end
 end
 
@@ -480,6 +489,12 @@ local function refresh()
   showOverlay()
 end
 
+local function refreshKeepScroll()
+  local saved = captureVerticalScroll()
+  refresh()
+  restoreVerticalScroll(saved)
+end
+
 local function queueRefresh()
   pending = true
   accum = 0
@@ -573,6 +588,10 @@ end
 -- 0.8.0: kit hook (price_toggle check): the toolbar frame with its six buttons.
 function ns.MatTrack_ForTest() return controlFrame end
 
+function ns.MatTrack_OverlayFrame()
+  return overlayFrame
+end
+
 function ns.MatTrack_OverlayForTest()
   return overlayFrame, overlayText, overlayOn
 end
@@ -647,7 +666,7 @@ function ns.MatTrack_TrackSelection()
   t.trackMats = true
   local sl, el = ns.matTrackByteRangeToLines(text, a, b)
   t.matTrackSelection = { startLine = sl, endLine = el }
-  refresh()
+  refreshKeepScroll()
 end
 
 function ns.MatTrack_TrackAll()
@@ -655,7 +674,7 @@ function ns.MatTrack_TrackAll()
   if not t then return end
   t.trackMats = true
   t.matTrackSelection = nil
-  refresh()
+  refreshKeepScroll()
 end
 
 function ns.MatTrack_MenuItems()
@@ -737,6 +756,7 @@ end
 
 function ns.MatTrack_Build(handle)
   api = handle
+  editHiddenNow = nil
   if not api then return end
   local scroll = api.getScroll and api.getScroll()
   local win = api.getWin and api.getWin()
@@ -769,6 +789,8 @@ function ns.MatTrack_Build(handle)
     if host.GetHeight and overlayFrame.SetHeight then
       overlayFrame:SetHeight(tonumber(host:GetHeight()) or 200)
     end
+    -- TOPLEFT+TOPRIGHT already match host width in the client. Keep SetWidth
+    -- because the Lua test stubs read GetWidth from the last explicit size.
     if host.GetWidth and overlayFrame.SetWidth then
       overlayFrame:SetWidth(tonumber(host:GetWidth()) or 380)
     end
@@ -903,7 +925,7 @@ function ns.MatTrack_Build(handle)
     local d = db()
     if not d then return end
     d.matTrackIncludeBank = d.matTrackIncludeBank ~= true
-    refresh()
+    refreshKeepScroll()
   end)
   calcBtn:SetScript("OnClick", function()
     ns.MatTrack_CalcMats()
@@ -925,7 +947,7 @@ function ns.MatTrack_Build(handle)
     local d = db()
     if not d then return end
     d.matTrackAhPrices = not ahPricesOn()
-    refresh()
+    refreshKeepScroll()
   end)
 
   if not evFrame then
@@ -936,7 +958,7 @@ function ns.MatTrack_Build(handle)
       if accum < THROTTLE then return end
       accum = 0
       if pending then
-        refresh()
+        refreshKeepScroll()
       else
         self:Hide()
       end

@@ -608,6 +608,61 @@ check("scroll child height covers the viewport", childH >= viewH, "child=" .. to
 check("edit height matches scroll child", editH == childH, "edit=" .. tostring(editH) .. " child=" .. tostring(childH))
 check("overlay height matches scroll child", overlayH == childH, "overlay=" .. tostring(overlayH) .. " child=" .. tostring(childH))
 
+-- M1: wrapped plaintext must size the scroll child even with Track mats Off.
+if ns.MatTrack_Mode() ~= "off" then
+  ns.MatTrack_Toggle()
+  flushTimers()
+end
+check("M1 track mats off", ns.MatTrack_Mode() == "off", ns.MatTrack_Mode())
+local wrapLines = {}
+for i = 1, 6 do
+  wrapLines[i] = string.rep("W", 800)
+end
+local wrapText = table.concat(wrapLines, "\n")
+edit:SetText(wrapText)
+if edit.ClearFocus then edit:ClearFocus() end
+scroll:SetWidth(420)
+scroll:SetHeight(300)
+local scrollSize = scroll.GetScript and scroll:GetScript("OnSizeChanged")
+if scrollSize then scrollSize(scroll) end
+flushTimers()
+local wrapW = 420 - 22 - 4 - 8
+local wrapEst = (ns.matTrackEstimateOverlayHeight(wrapText, wrapW, 14) or 0) + 24
+local wrapChildH = scrollChild and scrollChild:GetHeight() or 0
+check("M1 scroll child covers wrapped estimate", wrapChildH >= wrapEst, "child=" .. tostring(wrapChildH) .. " est=" .. tostring(wrapEst))
+
+scroll:SetWidth(280)
+if scrollSize then scrollSize(scroll) end
+flushTimers()
+local narrowChildH = scrollChild and scrollChild:GetHeight() or 0
+check("M1 narrowing grows scroll child", narrowChildH > wrapChildH, "before=" .. tostring(wrapChildH) .. " after=" .. tostring(narrowChildH))
+
+-- N2: bag refresh and Track all keep the current vertical scroll.
+edit:SetText(table.concat(long, "\n"))
+if scrollSize then
+  scroll:SetWidth(420)
+  scroll:SetHeight(300)
+  scrollSize(scroll)
+end
+if edit.ClearFocus then edit:ClearFocus() end
+if ns.MatTrack_Mode() ~= "on" then
+  ns.MatTrack_Toggle()
+end
+flushTimers()
+check("N2 track mats on", ns.MatTrack_Mode() == "on", ns.MatTrack_Mode())
+local n2Range = scroll:GetVerticalScrollRange() or 0
+check("N2 scroll range covers 80", n2Range >= 80, tostring(n2Range))
+scroll:SetVerticalScroll(80)
+fire("BAG_UPDATE")
+for i = 1, #frames do
+  local f = frames[i]
+  local upd = f._scripts and f._scripts.OnUpdate
+  if upd and f._shown then upd(f, 0.3) end
+end
+ns.MatTrack_TrackAll()
+flushTimers()
+check("N2 scroll stays 80 after bag refresh and Track all", (scroll:GetVerticalScroll() or 0) == 80, scroll:GetVerticalScroll())
+
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))
   os.exit(1)

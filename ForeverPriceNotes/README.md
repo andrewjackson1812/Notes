@@ -1,4 +1,12 @@
-# Notes 0.20.4
+# Notes 0.20.5
+
+## 0.20.5 (27 Dec 2026): Explorer Legacy Point way-arrow guide
+
+- In any Explore Azeroth zone (43 zones, 549 subzones across Eastern Kingdoms and Kalimdor, including Mount Hyjal and Shen'dralas), **Explorer** guides the player to each remaining unexplored subzone on the Travel Arrow, nearest-first, and auto-advances as each subzone is discovered.
+- Completion is read from `GetAchievementCriteriaInfo` (`assetID` = `WorldMapOverlay.ID`). If criteria are unavailable, `C_MapExplorationInfo.GetExploredMapTextures` is the fallback.
+- The Map tab coord bar and a taint-safe World Map overlay button toggle Explorer. `/pnotes explore` and `/notes explore` toggle the current zone; `/pnotes explore stop` stops it.
+- While Explorer is on, the Travel Arrow shows the subzone label, Prev / Next / Stop, and does not auto-clear at 10 yards. Typing a waypoint leaves Explorer mode.
+- Version 0.20.5 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/notes_0205.lua`. Checksums: `ForeverPriceNotes_v0.20.5.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.4 (27 Dec 2026): Track mats overlay scroll, EditBox hide, scroll restore
 

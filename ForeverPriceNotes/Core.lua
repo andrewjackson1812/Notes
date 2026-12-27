@@ -4609,6 +4609,8 @@ local function help()
   say("/pnotes  or  /pricenotes  - open or close notes")
   say("/pnotes minimap - show or hide the minimap button")
   say("/pnotes map - show or hide the zone map")
+  say("/pnotes explore - guide remaining unexplored subzones with the Travel Arrow")
+  say("/pnotes explore stop - stop the Explorer guide")
   say("/wayp - open or close the waypoint arrow (the waypoint is kept); right-click the arrow to type a new one")
   say("/wayp 45.2 60.1 [zone] - point the waypoint arrow there (yards shown; clears within 10 yards)")
   say("/wayp clear | lock | unlock | reset - remove, lock, or move back the arrow")
@@ -4683,6 +4685,13 @@ local function slash(msg)
   elseif cmd == "map" then
     if not S.win then showWindow() end
     if ns.Map_Toggle then ns.Map_Toggle() end
+  elseif cmd == "explore" then
+    local rest = msg:match("^%S+%s*(.-)%s*$") or ""
+    if ns.Explorer_Command then
+      ns.Explorer_Command(rest)
+    else
+      say("Explorer is not available.")
+    end
   elseif cmd == "way" or cmd == "pin" then
     local rest = msg:match("^%S+%s+(.-)%s*$") or ""
     -- 0.12.0: control words (clear, on, off, lock, ...) go to the waypoint
@@ -5100,6 +5109,13 @@ frame:SetScript("OnEvent", function(self, event, ...)
       say = say,
     })
     if not okT then say("Waypoint arrow failed to start: " .. tostring(errT)) end
+  end
+  if ns.Explorer_Init then
+    local okE, errE = pcall(ns.Explorer_Init, {
+      getDB = function() return db end,
+      say = function(msg) print(msg) end,
+    })
+    if not okE then say("Explorer failed to start: " .. tostring(errE)) end
   end
   if ns.ErrorLog_Init then
     pcall(ns.ErrorLog_Init, { getDB = function() return db end, say = say })

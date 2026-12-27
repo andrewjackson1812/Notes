@@ -1,6 +1,11 @@
-# Notes 0.20.4 (ForeverPriceNotes)
+# Notes 0.20.5 (ForeverPriceNotes)
 
-Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), and a waypoint arrow. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), a waypoint arrow, and an Explorer guide for remaining unexplored subzones. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+
+## 0.20.5
+
+- Explorer guides remaining unexplored subzones on the Travel Arrow in all 43 Explore Azeroth zones, nearest-first, and auto-advances on discovery.
+- Toggle it from the Map tab, the World Map overlay button, or `/pnotes explore`. `/pnotes explore stop` stops it.
 
 ## 0.20.4
 

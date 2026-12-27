@@ -58,6 +58,39 @@ ns.LAYOUT_MAP_ART_W = 1024
 ns.LAYOUT_MAP_ART_H = 768
 ns.LAYOUT_MAP_TITLE_H = 22
 ns.LAYOUT_MAP_COORD_H = 24
+ns.LAYOUT_MAP_EXPLORER_W = 78
+ns.LAYOUT_MAP_RESET_W = 48
+ns.LAYOUT_MAP_ADDPIN_W = 58
+
+-- Map coord-bar buttons. Labels shorten on a narrow map so Explorer,
+-- Reset, and Add pin never overlap the coordinate box.
+function ns.Layout_MapBarPlan(mapW, explorerOn)
+  mapW = tonumber(mapW) or 0
+  local gap = 4
+  local plan = { gap = gap }
+  if mapW >= 300 then
+    plan.explorerLabel = explorerOn and "Explorer: On" or "Explorer"
+    plan.explorerW = explorerOn and 88 or 72
+    plan.resetLabel, plan.pinLabel = "Reset", "Add pin"
+    plan.resetW, plan.addPinW = 48, 58
+  elseif mapW >= 230 then
+    plan.explorerLabel = explorerOn and "Stop" or "Explore"
+    plan.explorerW = explorerOn and 44 or 64
+    plan.resetLabel, plan.pinLabel = "Reset", "Add pin"
+    plan.resetW, plan.addPinW = 44, 52
+  else
+    plan.explorerLabel = explorerOn and "On" or "Expl"
+    plan.explorerW = 40
+    plan.resetLabel, plan.pinLabel = "Rst", "Pin"
+    plan.resetW, plan.addPinW = 36, 36
+  end
+  local reserved = plan.explorerW + plan.resetW + plan.addPinW + gap * 3
+  plan.coordW = mapW - reserved
+  if plan.coordW < 8 then
+    plan.coordW = 8
+  end
+  return plan
+end
 
 -- Estimated label pixel width (GameFontNormalSmall / HighlightSmall ≈ 6 px
 -- per character plus a little padding). Used by the QC check and to decide
@@ -469,28 +502,34 @@ function ns.Layout_Plan(winW, winH, state)
       x = canvas.x + fit.x, y = canvas.y + fit.y, w = fit.w, h = fit.h,
       role = "mapart", artW = artW, artH = artH, scale = fit.scale,
     })
-    -- 0.3.55: Reset (48) and Add pin (58) live in the coord bar. Shrink
-    -- mapCoord so the plan does not overlap those buttons (layout QC).
-    local addPinW, resetW, gap = 58, 48, 4
+    -- 0.3.55: Reset and Add pin live in the coord bar. 0.20.5 adds Explorer.
+    -- Shrink mapCoord so the plan does not overlap those buttons (layout QC).
+    local bar = ns.Layout_MapBarPlan(mapRect.w, state.explorerOn == true)
+    local addPinW, resetW, explorerW, gap = bar.addPinW, bar.resetW, bar.explorerW, bar.gap
     local coordY = mapRect.y + mapRect.h - ns.LAYOUT_MAP_COORD_H
-    local reserved = addPinW + gap + resetW + gap
     add({
       name = "mapCoord",
       x = mapRect.x, y = coordY,
-      w = mapRect.w - reserved, h = ns.LAYOUT_MAP_COORD_H, role = "map",
+      w = bar.coordW, h = ns.LAYOUT_MAP_COORD_H, role = "map",
       label = state.coordLabel or "45.2  60.1  or  Zone  45.2  60.1",
+    })
+    add({
+      name = "mapExplorer",
+      x = mapRect.x + mapRect.w - addPinW - gap - resetW - gap - explorerW, y = coordY,
+      w = explorerW, h = ns.LAYOUT_MAP_COORD_H, role = "map",
+      label = bar.explorerLabel, tooltip = true,
     })
     add({
       name = "mapReset",
       x = mapRect.x + mapRect.w - addPinW - gap - resetW, y = coordY,
       w = resetW, h = ns.LAYOUT_MAP_COORD_H, role = "map",
-      label = "Reset", tooltip = true,
+      label = bar.resetLabel, tooltip = true,
     })
     add({
       name = "mapAddPin",
       x = mapRect.x + mapRect.w - addPinW, y = coordY,
       w = addPinW, h = ns.LAYOUT_MAP_COORD_H, role = "map",
-      label = "Add pin",
+      label = bar.pinLabel, tooltip = true,
     })
   end
 
@@ -1553,6 +1592,13 @@ function ns.Layout_MapFitIssues(plan)
   end
   if not inside(by.mapCanvas, by.map) or not inside(by.mapCoord, by.map) or not inside(by.mapTitle, by.map) then
     issues[#issues + 1] = { kind = "mapfit", name = "mapCanvas", message = "map canvas, title, or coordinate line sits outside the map panel" }
+  end
+  if by.mapExplorer and not inside(by.mapExplorer, by.map) then
+    issues[#issues + 1] = {
+      kind = "mapfit",
+      name = "mapExplorer",
+      message = "Explorer button sits outside the map panel",
+    }
   end
   if not inside(by.map, { x = 0, y = 0, w = plan.winW, h = plan.winH }) then
     issues[#issues + 1] = { kind = "mapfit", name = "map", message = "map panel is cut off by the window edge" }

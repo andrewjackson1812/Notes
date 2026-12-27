@@ -1,11 +1,11 @@
-# Notes (ForeverPriceNotes) 0.20.4: handoff notes
+# Notes (ForeverPriceNotes) 0.20.5: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.4** (Interface 16001). This branch is 0.20.4 (Track mats overlay scroll child, EditBox alpha hide, scroll restore), based on `main` at 0.20.3.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.4 are not installed or checked in game yet.
+- Version **0.20.5** (Interface 16001). This branch is 0.20.5 (Explorer Legacy Point way-arrow guide), based on `main` at 0.20.4.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.5 are not installed or checked in game yet.
 - Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), and #23 (0.20.3) are merged into `main`.
 
 ## What the addon does
@@ -52,6 +52,18 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.20.5
+
+Explorer Legacy Point way-arrow guide. Branch `cursor/fpn-0205-explorer-ef12`, based on `main` at 0.20.4. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **Data.** `ExplorerData.lua` is the verified Forever 1.60.1.71619 DB2 extraction: 43 zones, 549 areas, SHA-256 `0920d62eb607840e132ffdabcb0f610241944b618e59ca196808971bd5d7a301`. Each area is `{ overlayID, name, x, y, ox, oy, tw, th }` on 1002x668 map art.
+- **Guide.** Explorer reads completion from `GetAchievementCriteriaInfo` (`assetID` = overlay ID), with `GetExploredMapTextures` as fallback. Remaining stops are ordered nearest-first from the player. Discovery auto-advances; a finished zone prints `Notes Explorer: <Zone> fully explored (<total>/<total>)!` and stops.
+- **Arrow.** `TravelArrow_SetExplorer` points the existing Travel Arrow, shows Prev / Next / Stop, and skips the 10-yard auto-clear. Manual `TravelArrow_Set` leaves Explorer mode.
+- **UI.** Map tab coord bar Explorer button (layout planner), taint-safe World Map overlay button on `UIParent`, `/pnotes explore` and `/pnotes explore stop`.
+- Targeted tests: `tests/notes_0205.lua`. Checksums: `ForeverPriceNotes_v0.20.5.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/ExplorerData.lua`, `ExplorerLogic.lua`, `Explorer.lua`, `TravelArrow.lua`, `Map.lua`, `LayoutPlan.lua`, `Core.lua`, `Logic.lua`, TOC, docs, `tests/notes_0205.lua`.
 
 ## 0.20.4
 

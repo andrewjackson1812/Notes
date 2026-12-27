@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.20.5: handoff notes
+# Notes (ForeverPriceNotes) 0.20.6: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.5** (Interface 16001). This branch is 0.20.5 (Explorer Legacy Point way-arrow guide), based on `main` at 0.20.4.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.5 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), and #24 (0.20.4) are merged into `main`.
+- Version **0.20.6** (Interface 16001). This branch is 0.20.6 (World Map Explorer button visibility), based on `main` at 0.20.5.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.6 are not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), #24 (0.20.4), and #25 (0.20.5) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,17 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.20.6
+
+World Map Explorer button visibility. Branch `cursor/fpn-0206-world-map-button-f30e`, based on `main` at 0.20.5. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **Layer.** `PlaceWorldButton()` no longer copies `WorldMapFrame` strata `MEDIUM` and `level + 20`. `ns.Explorer_WorldButtonLayer` picks `DIALOG` / at least 500 for windowed maps, `FULLSCREEN_DIALOG` / at least 5000 for fullscreen maps, and `TOOLTIP` / at least 5000 when the map is `TOOLTIP`. The button stays parented to `UIParent`.
+- **Resize.** `HookWorldMap()` hooks `OnSizeChanged` with `HookScript`. If the button is shown, a windowed/maximized toggle re-runs `PlaceWorldButton()`. A hidden button stays hidden.
+- **Anchor.** The button sits at `(12, 32)` from the World Map bottom-left so it clears the `Player:` coordinates line.
+- Targeted tests: `tests/notes_0206.lua`. Checksums: `ForeverPriceNotes_v0.20.6.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/Explorer.lua`, `ExplorerLogic.lua`, `Logic.lua`, TOC, docs, `tests/notes_0206.lua`.
 
 ## 0.20.5
 

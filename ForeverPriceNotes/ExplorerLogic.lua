@@ -1,4 +1,4 @@
--- Notes 0.20.5: Explorer guide, pure logic (no frames, no game calls).
+-- Notes 0.20.6: Explorer guide, pure logic (no frames, no game calls).
 -- Remaining unexplored subzones, nearest-first order, and route wrap.
 local _, ns = ...
 
@@ -241,4 +241,23 @@ end
 function ns.Explorer_Label(area, done, total)
     local name = ns.Explorer_AreaName(area)
     return name .. " " .. ns.Explorer_Progress(done, total)
+end
+
+-- World Map Explorer button layer. MapCanvas pins sit well above
+-- WorldMapFrame's own MEDIUM level, so the button uses DIALOG (or a
+-- higher strata when the map itself is fullscreen or tooltip).
+function ns.Explorer_WorldButtonLayer(wmStrata, wmLevel)
+    local lvl = tonumber(wmLevel)
+    if not isNum(lvl) then
+        lvl = 0
+    end
+    local raised = lvl + 20
+    if wmStrata == "FULLSCREEN" or wmStrata == "FULLSCREEN_DIALOG" then
+        return "FULLSCREEN_DIALOG", math.max(raised, 5000)
+    end
+    if wmStrata == "TOOLTIP" then
+        return "TOOLTIP", math.max(raised, 5000)
+    end
+    -- Unknown strata, or BACKGROUND / LOW / MEDIUM / HIGH / DIALOG.
+    return "DIALOG", math.max(raised, 500)
 end

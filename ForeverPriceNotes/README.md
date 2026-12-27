@@ -1,4 +1,11 @@
-# Notes 0.20.5
+# Notes 0.20.6
+
+## 0.20.6 (27 Dec 2026): World Map Explorer button visibility
+
+- The World Map **Explorer** button now draws above `WorldMapFrame` and its `MapCanvas` layers. Windowed and `DIALOG` maps use strata `DIALOG` and frame level at least 500. Fullscreen maps use `FULLSCREEN_DIALOG` and level at least 5000. A `TOOLTIP` map keeps the button on `TOOLTIP`.
+- The button stays parented to `UIParent`. `WorldMapFrame` `OnSizeChanged` re-places it when the map toggles between windowed and maximized while already open.
+- The button sits at `(12, 32)` from the World Map bottom-left so it clears the `Player:` coordinates line.
+- Version 0.20.6 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/notes_0206.lua`. Checksums: `ForeverPriceNotes_v0.20.6.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.5 (27 Dec 2026): Explorer Legacy Point way-arrow guide
 

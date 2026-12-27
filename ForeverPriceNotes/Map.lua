@@ -3146,7 +3146,8 @@ function ns.Map_PaintMining()
   for i = #pts + 1, #M.mStops do M.mStops[i]:Hide() end
   local nl = 0
   if #pts >= 2 and M.canvas.CreateLine then
-    for i = 1, #pts do
+    local lastSeg = route.open and (#pts - 1) or #pts
+    for i = 1, lastSeg do
       local a, b = pts[i], pts[(i == #pts) and 1 or (i + 1)]
       nl = nl + 1
       local line = M.mLines[nl]

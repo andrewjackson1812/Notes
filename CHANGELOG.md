@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.20.3 (27 Dec 2026): mining minimap crash, rotating minimap, arrow Next >, Mount Hyjal roads
+
+- The mining minimap overlay no longer crashes when some route stops are outside the minimap radius. Dots and lines use a dense pool, and hide skips a missing kid.
+- Zone size is East-West then North-South, matching the arrow and route math. A rotating minimap keeps the route on the terrain.
+- The mining arrow has a **Next >** button. Left-click advances one stop. Right-click steps back. Lock still allows the click. Combat dims the button and lets the click pass through.
+- Mount Hyjal Heavy Thorium and/or Rich Thorium uses a real-road preset: **Full Zone** (116 stops, open, no closing line) or **South & West** (63-stop loop). The Mining tab shows the toggle only for Mount Hyjal. Other zones keep the existing loop.
+- Version 0.20.3 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/mining_0203.lua`. Checksums: `ForeverPriceNotes_v0.20.3.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.20.2 (26 Dec 2026): Track mats Off label, selection while tracking, right-click highlight
 
 - Track mats Off now labels the button **Track mats: Off**. The Off path no longer treats the Lua string `"off"` as On.

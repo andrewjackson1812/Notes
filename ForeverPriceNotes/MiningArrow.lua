@@ -20,6 +20,7 @@ local DIM = { 0.63, 0.62, 0.55, 1 }
 local PLATE = { 0.05, 0.06, 0.04, 0.92 }
 
 local frame, head, nameFS, yardsFS, stepFS, hintFS
+local nextBtn, nextFS
 local lineA, lineB, lineC
 local built = false
 local dragging = false
@@ -28,6 +29,7 @@ local step = 1
 local routeToken
 local lastHeading = 0
 local inCombat = false
+local NEXT_W, NEXT_H = 68, 26
 
 local function Callbacks()
     if UI.Callbacks then
@@ -75,6 +77,26 @@ local function ShownSetting()
     return true
 end
 
+local function ApplyNextButton()
+    if not nextBtn then
+        return
+    end
+    local combat = InCombat()
+    if nextBtn.EnableMouse then
+        nextBtn:EnableMouse(not combat)
+    end
+    if nextBtn.SetAlpha then
+        pcall(nextBtn.SetAlpha, nextBtn, combat and 0.35 or 1)
+    end
+    if nextFS and nextFS.SetTextColor then
+        if combat then
+            nextFS:SetTextColor(DIM[1], DIM[2], DIM[3])
+        else
+            nextFS:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+        end
+    end
+end
+
 local function ApplyMouse()
     if not frame then
         return
@@ -95,11 +117,13 @@ local function ApplyMouse()
         if frame.EnableMouse then
             frame:EnableMouse(false)
         end
+        ApplyNextButton()
         return
     end
     if frame.EnableMouse then
         frame:EnableMouse(true)
     end
+    ApplyNextButton()
 end
 
 local function ApplyScaleAlpha()
@@ -252,6 +276,7 @@ local function TokenFor(route)
     end
     local oreKey = route.oreKey or route.oreId
     return tostring(route.zone) .. ":" .. tostring(oreKey) .. ":" .. tostring(route.clusterCount) .. ":" .. tostring(#route.order)
+        .. ":" .. tostring(route.hyjalPreset or "") .. ":" .. tostring(route.open and true or false)
 end
 
 local function DistFn(route)
@@ -416,6 +441,16 @@ function UI.SkipArrowStep()
     UI.RefreshArrow()
 end
 
+function UI.PrevArrowStep()
+    local route = CurrentStops()
+    if not route then
+        return
+    end
+    local n = #route.order
+    step = Logic.RetreatArrowStep(step, n)
+    UI.RefreshArrow()
+end
+
 function UI.OnArrowRouteChanged()
     ResetStep(CurrentStops())
     if built then
@@ -495,6 +530,77 @@ local function BuildArrow()
     hintFS:SetTextColor(DIM[1], DIM[2], DIM[3])
     hintFS:SetText("unlocked  ·  drag to move")
 
+    nextBtn = _G.CreateFrame("Button", "FPNMiningArrowNext", frame)
+    nextBtn:SetSize(NEXT_W, NEXT_H)
+    nextBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
+    if nextBtn.SetFrameLevel and frame.GetFrameLevel then
+        local ok, lvl = pcall(frame.GetFrameLevel, frame)
+        if ok and type(lvl) == "number" then
+            pcall(nextBtn.SetFrameLevel, nextBtn, lvl + 5)
+        end
+    end
+    nextBtn:EnableMouse(true)
+    if nextBtn.RegisterForClicks then
+        pcall(nextBtn.RegisterForClicks, nextBtn, "LeftButtonUp", "RightButtonUp")
+    end
+    if nextBtn.SetAutoFocus then
+        pcall(nextBtn.SetAutoFocus, nextBtn, false)
+    end
+    local nextBg = nextBtn:CreateTexture(nil, "BACKGROUND")
+    nextBg:SetAllPoints()
+    Paint(nextBg, { 0.12, 0.10, 0.05, 1 })
+    local function nextEdge(pointA, pointB, w, h)
+        local e = nextBtn:CreateTexture(nil, "BORDER")
+        e:SetPoint(pointA)
+        e:SetPoint(pointB)
+        if w then e:SetWidth(w) end
+        if h then e:SetHeight(h) end
+        Paint(e, GOLD)
+        return e
+    end
+    nextEdge("TOPLEFT", "TOPRIGHT", nil, 1)
+    nextEdge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
+    nextEdge("TOPLEFT", "BOTTOMLEFT", 1, nil)
+    nextEdge("TOPRIGHT", "BOTTOMRIGHT", 1, nil)
+    nextFS = nextBtn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    nextFS:SetPoint("CENTER", nextBtn, "CENTER", 0, 0)
+    nextFS:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    nextFS:SetText("Next >")
+    nextBtn:SetScript("OnClick", function(_, button)
+        if InCombat() then
+            return
+        end
+        if button == "RightButton" then
+            UI.PrevArrowStep()
+        else
+            UI.SkipArrowStep()
+        end
+    end)
+    nextBtn:SetScript("OnEnter", function(self)
+        local tip = _G.GameTooltip
+        if not tip or type(tip.SetOwner) ~= "function" then
+            return
+        end
+        tip:SetOwner(self, "ANCHOR_RIGHT")
+        if tip.ClearLines then
+            tip:ClearLines()
+        end
+        if tip.SetText then
+            tip:SetText("Next >")
+        end
+        if tip.AddLine then
+            tip:AddLine("Left-click: Next stop | Right-click: Previous stop", 0.9, 0.89, 0.82, true)
+        end
+        tip:Show()
+    end)
+    nextBtn:SetScript("OnLeave", function()
+        local tip = _G.GameTooltip
+        if tip and type(tip.Hide) == "function" then
+            tip:Hide()
+        end
+    end)
+    ApplyNextButton()
+
     frame:SetScript("OnDragStart", function(self)
         if not Logic.CanDragArrow(Call("ArrowLocked") == true, InCombat()) then
             return
@@ -548,6 +654,10 @@ end
 
 function UI.ArrowFrame()
     return frame
+end
+
+function UI.NextButton()
+    return nextBtn
 end
 
 function UI.ArrowStep()

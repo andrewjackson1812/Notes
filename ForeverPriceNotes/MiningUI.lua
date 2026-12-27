@@ -26,6 +26,11 @@ UI.BACK_ZONES = "All zones"
 UI.SEARCH_HINT = { ore_list = "Search ores", ore_detail = "Search zones", zone_list = "Search zones", zone_detail = "Search ores" }
 -- 0.3.38: Ore-tab control for Icy Veins' faction-specific order (Copper, Tin, Silver).
 UI.FACTION_LABEL = "Faction"
+UI.HYJAL_LABEL = "Hyjal route"
+UI.HYJAL_PRESETS = {
+    { key = "full", label = "Full Zone", tip = "Open road from Tainted Foothills to Summit of Eternity. The mountain wall is not drawn as a closing line." },
+    { key = "southwest", label = "South & West", tip = "Closed loop of the south and west roads, returning to Tainted Foothills." },
+}
 UI.FACTION_MODES = {
     { key = "auto", label = "Auto", tip = "Use your character's faction. Icy Veins' Copper, Tin and Silver zone lists follow that side." },
     { key = "Alliance", label = "Alliance", tip = "Use Icy Veins' Alliance list for Copper, Tin and Silver. Other ores are not faction-specific." },
@@ -231,6 +236,24 @@ function UI.TabPlan(w, h, opts)
         if not P.factionLabel then
             P.factionLabel = { x = facX, y = facY, w = 0, h = 0, key = "label", label = UI.FACTION_LABEL, header = true }
         end
+    end
+    if opts.hyjal then
+        local hy = P.headerH
+        local lw = math.min(w, math.max(64, math.ceil(measure(UI.HYJAL_LABEL) + 4)))
+        P.hyjalLabel = { x = 0, y = hy, w = lw, h = 22, label = UI.HYJAL_LABEL }
+        P.hyjal = {}
+        local hx = lw + 4
+        for i = 1, #UI.HYJAL_PRESETS do
+            local m = UI.HYJAL_PRESETS[i]
+            local bw = math.max(72, math.ceil(measure(m.label) + 16))
+            if hx + bw > w and hx > 0 then
+                hx = 0
+                hy = hy + 24
+            end
+            P.hyjal[i] = { x = hx, y = hy, w = math.min(bw, w), h = 22, key = m.key, label = m.label }
+            hx = hx + bw + 4
+        end
+        P.headerH = hy + 26
     end
     local top = P.headerH
 
@@ -872,6 +895,31 @@ local function BuildPanel()
     end
     UI.factionBtns = W.faction
 
+    local hyjalLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    hyjalLabel:SetJustifyH("LEFT")
+    hyjalLabel:SetJustifyV("MIDDLE")
+    hyjalLabel:SetTextColor(COLORS.dim[1], COLORS.dim[2], COLORS.dim[3])
+    hyjalLabel:SetText(UI.HYJAL_LABEL)
+    W.hyjalLabel = hyjalLabel
+    UI.hyjalLabel = hyjalLabel
+    W.hyjal = {}
+    for i = 1, #UI.HYJAL_PRESETS do
+        local m = UI.HYJAL_PRESETS[i]
+        local b = MakeButton(panel, m.label, true)
+        b:SetHeight(22)
+        b._key = m.key
+        b._tip = m.tip
+        b:SetScript("OnClick", function(self)
+            CB("SetHyjalPreset", self._key)
+        end)
+        b:SetScript("OnEnter", function(self)
+            Tip(self, self.text:GetText() or "Hyjal route", self._tip)
+        end)
+        b:SetScript("OnLeave", HideTip)
+        W.hyjal[i] = b
+    end
+    UI.hyjalBtns = W.hyjal
+
     local prev = MakeButton(panel, "Earlier", true)
     prev:SetScript("OnClick", function()
         local key = ViewKey()
@@ -977,6 +1025,14 @@ local function hideAll()
             W.faction[i]:Hide()
         end
     end
+    if W.hyjalLabel then
+        W.hyjalLabel:Hide()
+    end
+    if W.hyjal then
+        for i = 1, #W.hyjal do
+            W.hyjal[i]:Hide()
+        end
+    end
     W.hint:Hide()
     W.prev:Hide()
     W.next:Hide()
@@ -988,6 +1044,23 @@ local function hideAll()
     UI.alphaSlider:Hide()
     UI.scaleLabel:Hide()
     UI.alphaLabel:Hide()
+end
+
+function UI.PaintHyjal()
+    if not W.hyjal then
+        return
+    end
+    local mode = CB("HyjalPreset") or "full"
+    for i = 1, #W.hyjal do
+        local b = W.hyjal[i]
+        if b._key == mode then
+            Paint(b.bg, { 0.42, 0.36, 0.12, 1 })
+            b.text:SetTextColor(1, 1, 1)
+        else
+            Paint(b.bg, { 0.16, 0.15, 0.08, 1 })
+            b.text:SetTextColor(1, 0.82, 0)
+        end
+    end
 end
 
 function UI.PaintFaction()
@@ -1024,6 +1097,7 @@ function UI.Layout()
             hintText = zname and (zname .. ": ores, most veins/hr first. Click [ ] to link ores.") or nil
         end
     end
+    local zoneId = CB("ActiveZoneInfo")
     local plan = UI.TabPlan(w, h, {
         page = page,
         view = (page == "ore" or page == "zone") and views[page] or nil,
@@ -1031,6 +1105,7 @@ function UI.Layout()
         status = statusText,
         measure = Measure,
         checkLabels = checkLabels(),
+        hyjal = zoneId == 2482,
     })
     UI.lastPlan = plan
     for i = 1, #W.tabs do
@@ -1088,6 +1163,26 @@ function UI.Layout()
                 end
             end
             UI.PaintFaction()
+        end
+        if plan.hyjalLabel and W.hyjalLabel then
+            W.hyjalLabel:ClearAllPoints()
+            W.hyjalLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", plan.hyjalLabel.x, -plan.hyjalLabel.y)
+            W.hyjalLabel:SetWidth(plan.hyjalLabel.w)
+            W.hyjalLabel:SetHeight(plan.hyjalLabel.h)
+            W.hyjalLabel:SetText(plan.hyjalLabel.label or UI.HYJAL_LABEL)
+            W.hyjalLabel:Show()
+        end
+        if plan.hyjal and W.hyjal then
+            for i = 1, #W.hyjal do
+                local b, r = W.hyjal[i], plan.hyjal[i]
+                if r then
+                    Place(b, r)
+                    b:Show()
+                else
+                    b:Hide()
+                end
+            end
+            UI.PaintHyjal()
         end
         W.hint:ClearAllPoints()
         W.hint:SetPoint("TOPLEFT", panel, "TOPLEFT", plan.hint.x, -plan.hint.y)
@@ -1164,6 +1259,26 @@ function UI.Layout()
         UI.alphaLabel:Show()
         Place(UI.alphaSlider, plan.alpha)
         UI.alphaSlider:Show()
+        if plan.hyjalLabel and W.hyjalLabel then
+            W.hyjalLabel:ClearAllPoints()
+            W.hyjalLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", plan.hyjalLabel.x, -plan.hyjalLabel.y)
+            W.hyjalLabel:SetWidth(plan.hyjalLabel.w)
+            W.hyjalLabel:SetHeight(plan.hyjalLabel.h)
+            W.hyjalLabel:SetText(plan.hyjalLabel.label or UI.HYJAL_LABEL)
+            W.hyjalLabel:Show()
+        end
+        if plan.hyjal and W.hyjal then
+            for i = 1, #W.hyjal do
+                local b, r = W.hyjal[i], plan.hyjal[i]
+                if r then
+                    Place(b, r)
+                    b:Show()
+                else
+                    b:Hide()
+                end
+            end
+            UI.PaintHyjal()
+        end
         UI.PaintOptions()
     end
     return plan

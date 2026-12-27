@@ -15,6 +15,8 @@ local route -- latest built route table
 local miniFrame
 local miniDots = {}
 local miniLines = {}
+local usedDots = 0
+local usedLines = 0
 local miniAccum = 0
 local miniEnabled = true
 local worldEnabled = true
@@ -72,7 +74,9 @@ function Map.ZoneSize(mapID)
     if not x1 or not x2 then
         return nil, nil
     end
-    return math.abs(x2 - x1), math.abs(y2 - y1)
+    -- WoW world x is North-South and world y is East-West. Callers
+    -- (toOffset, ArrowOffsetYards, route yards) expect (EW, NS).
+    return math.abs(y2 - y1), math.abs(x2 - x1)
 end
 
 function Map.MapName(mapID)
@@ -295,7 +299,8 @@ function Map.RefreshWorld()
     end
     local nl = 0
     if #pts >= 2 and worldFrame.CreateLine then
-        for i = 1, #pts do
+        local lastSeg = route.open and (#pts - 1) or #pts
+        for i = 1, lastSeg do
             local a, b = pts[i], pts[(i == #pts) and 1 or (i + 1)]
             nl = nl + 1
             local line = worldLines[nl]
@@ -405,7 +410,9 @@ local function EnsureMini()
     return miniFrame
 end
 
-local function AcquireMiniDot(i)
+local function AcquireMiniDot()
+    usedDots = usedDots + 1
+    local i = usedDots
     if not miniDots[i] then
         local t = miniFrame:CreateTexture(nil, "OVERLAY")
         t:SetColorTexture(0.90, 0.35, 0.12, 1)
@@ -415,7 +422,9 @@ local function AcquireMiniDot(i)
     return miniDots[i]
 end
 
-local function AcquireMiniLine(i)
+local function AcquireMiniLine()
+    usedLines = usedLines + 1
+    local i = usedLines
     if not miniLines[i] then
         local line = miniFrame:CreateLine()
         if line.SetColorTexture then
@@ -432,16 +441,23 @@ local function AcquireMiniLine(i)
 end
 
 local function HideMiniKids()
+    usedDots = 0
+    usedLines = 0
     for i = 1, #miniDots do
-        miniDots[i]:Hide()
+        local dot = miniDots[i]
+        if dot then
+            dot:Hide()
+        end
     end
     for i = 1, #miniLines do
         local line = miniLines[i]
-        if line.SetStartPoint then
-            pcall(line.SetStartPoint, line, "CENTER", miniFrame, 0, 0)
-            pcall(line.SetEndPoint, line, "CENTER", miniFrame, 0, 0)
+        if line then
+            if line.SetStartPoint then
+                pcall(line.SetStartPoint, line, "CENTER", miniFrame, 0, 0)
+                pcall(line.SetEndPoint, line, "CENTER", miniFrame, 0, 0)
+            end
+            line:Hide()
         end
-        line:Hide()
     end
 end
 
@@ -564,7 +580,7 @@ function Map.RefreshMinimap()
         if c then
             local sx, sy = toOffset(c.x, c.y)
             if sx and inside(sx, sy) then
-                local dot = AcquireMiniDot(i)
+                local dot = AcquireMiniDot()
                 dot:ClearAllPoints()
                 dot:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
                 dot:SetSize(8, 8)
@@ -581,13 +597,14 @@ function Map.RefreshMinimap()
     -- CreateLine is not reliably clipped by SetClipsChildren, so clip in
     -- math, including both-outside chords that cross the disk.
     if #route.order >= 2 and Logic and Logic.ClipSegmentToCircle then
-        for i = 1, #route.order do
+        local lastSeg = route.open and (#route.order - 1) or #route.order
+        for i = 1, lastSeg do
             local a = pts[i]
             local b = pts[i == #route.order and 1 or (i + 1)]
             if a and b then
                 local x1, y1, x2, y2 = Logic.ClipSegmentToCircle(a.x, a.y, b.x, b.y, cx, cy, radiusPx)
                 if x1 then
-                    local line = AcquireMiniLine(i)
+                    local line = AcquireMiniLine()
                     line:SetStartPoint("BOTTOMLEFT", frame, x1, y1)
                     line:SetEndPoint("BOTTOMLEFT", frame, x2, y2)
                     if line.SetThickness then

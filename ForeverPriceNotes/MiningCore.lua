@@ -38,6 +38,8 @@ local DEFAULTS = {
     logEnabled = false,
     -- Ore-tab Icy Veins order: "auto" (character's faction), "Alliance", or "Horde".
     guideFaction = "auto",
+    -- Mount Hyjal road preset: "full" (Full Zone) or "southwest" (South & West).
+    hyjalPreset = "full",
 }
 
 local LOG_CAP = 200
@@ -82,6 +84,7 @@ local function CopyDefaults(dst)
         dst.arrowShowText = true
     end
     dst.guideFaction = Logic.NormalizeGuideFaction(dst.guideFaction)
+    dst.hyjalPreset = Logic.NormalizeHyjalPreset and Logic.NormalizeHyjalPreset(dst.hyjalPreset) or "full"
     if type(dst.veinMarks) ~= "table" then
         dst.veinMarks = {}
     end
@@ -439,6 +442,36 @@ function ns.Mining_EffectiveFaction()
     return EffectiveFaction()
 end
 
+function ns.Mining_SetHyjalPreset(v)
+    if not db then
+        return
+    end
+    local preset = Logic.NormalizeHyjalPreset(v)
+    if db.hyjalPreset == preset then
+        if UI.PaintHyjal then
+            UI.PaintHyjal()
+        end
+        return
+    end
+    db.hyjalPreset = preset
+    Build("hyjal")
+    RefreshLists()
+    if UI.Layout then
+        UI.Layout()
+    elseif UI.PaintHyjal then
+        UI.PaintHyjal()
+    end
+    if ns.Map_PaintMining then
+        pcall(ns.Map_PaintMining)
+    end
+    if Map.RefreshMinimap then
+        pcall(Map.RefreshMinimap)
+    end
+    if UI.RefreshArrow then
+        pcall(UI.RefreshArrow)
+    end
+end
+
 function ns.Mining_SetGuideFaction(v)
     if not db then
         return
@@ -751,19 +784,28 @@ function Build(reason)
     end
     local px, py = Map.PlayerMapPos(zone)
     local width, height = Map.ZoneSize(zone)
-    local route = Logic.BuildLoop(nodes, {
-        width = width,
-        height = height,
-        threshold = (width and height) and db.clusterYards or nil,
-        startX = px,
-        startY = py,
-        oreName = ore,
-        zoneName = zoneName,
-        gmLoaded = gm ~= nil,
-        emptyMessage = Logic.EmptyMessage(ore, zoneName, gm ~= nil),
-        mapId = zone,
-        blockedLegs = BlockedLegsFor(zone),
-    })
+    local route
+    if #nodes > 0 and Logic.WantsHyjalRoad and Logic.WantsHyjalRoad(zone, LinkedOreIds(), LinkedOreNames()) then
+        route = Logic.BuildHyjalRoadRoute(nodes, {
+            width = width,
+            height = height,
+            preset = db.hyjalPreset,
+        })
+    else
+        route = Logic.BuildLoop(nodes, {
+            width = width,
+            height = height,
+            threshold = (width and height) and db.clusterYards or nil,
+            startX = px,
+            startY = py,
+            oreName = ore,
+            zoneName = zoneName,
+            gmLoaded = gm ~= nil,
+            emptyMessage = Logic.EmptyMessage(ore, zoneName, gm ~= nil),
+            mapId = zone,
+            blockedLegs = BlockedLegsFor(zone),
+        })
+    end
     route.zone = zone
     route.oreId = oreId
     route.oreKey = oreKey
@@ -985,6 +1027,7 @@ local function Slash(msg)
         db.arrowY = nil
         db.zoneOverride = nil
         db.clusterYards = Logic.DEFAULT_CLUSTER_YARDS
+        db.hyjalPreset = "full"
         Build("slash")
         RefreshLists()
         if UI.EnsureArrow then
@@ -1412,6 +1455,12 @@ UI.Bind({
     SetGuideFaction = function(v)
         ns.Mining_SetGuideFaction(v)
     end,
+    HyjalPreset = function()
+        return Logic.NormalizeHyjalPreset(db and db.hyjalPreset)
+    end,
+    SetHyjalPreset = function(v)
+        ns.Mining_SetHyjalPreset(v)
+    end,
     SetVeinMark = function(name, mapID, x, y, state)
         ns.Mining_SetVeinMark(name, mapID, x, y, state, "menu")
     end,
@@ -1722,6 +1771,9 @@ function ns.Mining_BlockLegToNext(stopIndex, mapId)
     end
     local i = tonumber(stopIndex)
     if type(i) ~= "number" or i < 1 or i > n or i ~= math.floor(i) then
+        return false
+    end
+    if route.open and i == n then
         return false
     end
     local nxt = (i == n) and 1 or (i + 1)

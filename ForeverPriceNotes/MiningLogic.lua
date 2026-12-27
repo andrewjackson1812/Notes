@@ -1395,6 +1395,173 @@ function Logic.AdvanceArrowStep(step, n, yards, arriveYards, mined)
     return s
 end
 
+-- Step back one stop. Stop 1 wraps to n so an open Hyjal road can return
+-- to the last stop after flying back to Tainted Foothills.
+function Logic.RetreatArrowStep(step, n)
+    if type(n) ~= "number" or n < 1 then
+        return 1
+    end
+    local s = step
+    if type(s) ~= "number" or s < 1 or s > n then
+        s = 1
+    else
+        s = math.floor(s)
+    end
+    if s <= 1 then
+        return n
+    end
+    return s - 1
+end
+
+-- 0.20.3 Mount Hyjal real-road thorium circuit (uiMapID 2482).
+-- Full Zone is the 116-stop open path from Tainted Foothills to Summit
+-- of Eternity. South & West is stops 1..55 plus the 8 return hops.
+Logic.HYJAL_MAP_ID = 2482
+Logic.HYJAL_HEAVY_ID = 566779
+Logic.HYJAL_RICH_ID = 175404
+Logic.HYJAL_PRESET_FULL = "full"
+Logic.HYJAL_PRESET_SOUTHWEST = "southwest"
+Logic.HYJAL_FULL = {
+    { 0.5510, 0.8250 }, { 0.5560, 0.8600 }, { 0.6050, 0.8790 }, { 0.6200, 0.8421 }, { 0.6630, 0.8549 },
+    { 0.6640, 0.8391 }, { 0.6870, 0.8260 }, { 0.7110, 0.8549 }, { 0.7080, 0.8400 }, { 0.7620, 0.7701 },
+    { 0.7940, 0.7481 }, { 0.7930, 0.7190 }, { 0.8130, 0.7141 }, { 0.8310, 0.7400 }, { 0.8620, 0.6990 },
+    { 0.8410, 0.7250 }, { 0.8220, 0.7120 }, { 0.8260, 0.6900 }, { 0.7720, 0.6790 }, { 0.7710, 0.7470 },
+    { 0.7530, 0.7690 }, { 0.6840, 0.6680 }, { 0.6630, 0.6900 }, { 0.5960, 0.6680 }, { 0.5670, 0.7250 },
+    { 0.5790, 0.7160 }, { 0.5450, 0.8579 }, { 0.5220, 0.9019 }, { 0.5060, 0.8769 }, { 0.4760, 0.9060 },
+    { 0.4750, 0.8891 }, { 0.4280, 0.8840 }, { 0.4090, 0.8620 }, { 0.4590, 0.8731 }, { 0.4660, 0.8579 },
+    { 0.4350, 0.7960 }, { 0.3960, 0.7960 }, { 0.4040, 0.8010 }, { 0.3960, 0.7891 }, { 0.4090, 0.7540 },
+    { 0.3260, 0.7710 }, { 0.2840, 0.7981 }, { 0.2810, 0.7790 }, { 0.2400, 0.7600 }, { 0.2230, 0.7210 },
+    { 0.2210, 0.7400 }, { 0.2180, 0.7141 }, { 0.1780, 0.6900 }, { 0.1930, 0.6609 }, { 0.1590, 0.6171 },
+    { 0.1930, 0.6030 }, { 0.2190, 0.5430 }, { 0.2210, 0.4940 }, { 0.2670, 0.5280 }, { 0.2870, 0.4981 },
+    { 0.2890, 0.4519 }, { 0.3030, 0.4299 }, { 0.3320, 0.4981 }, { 0.3700, 0.4951 }, { 0.3030, 0.4299 },
+    { 0.2890, 0.4519 }, { 0.3260, 0.5160 }, { 0.3930, 0.5280 }, { 0.4090, 0.5451 }, { 0.4180, 0.5250 },
+    { 0.4300, 0.5299 }, { 0.4520, 0.5600 }, { 0.4470, 0.6030 }, { 0.4920, 0.5990 }, { 0.5250, 0.6269 },
+    { 0.4810, 0.5960 }, { 0.4470, 0.6030 }, { 0.4520, 0.5600 }, { 0.4240, 0.5240 }, { 0.4090, 0.5451 },
+    { 0.4180, 0.4590 }, { 0.3930, 0.3990 }, { 0.4090, 0.3460 }, { 0.3980, 0.3269 }, { 0.4180, 0.3290 },
+    { 0.4380, 0.2900 }, { 0.4600, 0.3220 }, { 0.4760, 0.3079 }, { 0.4930, 0.4620 }, { 0.5000, 0.4519 },
+    { 0.5700, 0.4810 }, { 0.5680, 0.4650 }, { 0.5900, 0.4549 }, { 0.6210, 0.4750 }, { 0.6150, 0.3940 },
+    { 0.6250, 0.3440 }, { 0.6370, 0.3540 }, { 0.6400, 0.2921 }, { 0.6310, 0.2731 }, { 0.6430, 0.2500 },
+    { 0.6290, 0.2790 }, { 0.6500, 0.4040 }, { 0.6990, 0.3981 }, { 0.6980, 0.4671 }, { 0.7180, 0.4799 },
+    { 0.7290, 0.4641 }, { 0.7250, 0.4010 }, { 0.6920, 0.3079 }, { 0.7480, 0.2540 }, { 0.7730, 0.2859 },
+    { 0.8120, 0.2500 }, { 0.8070, 0.2641 }, { 0.8500, 0.3579 }, { 0.8230, 0.4150 }, { 0.7860, 0.3900 },
+    { 0.7830, 0.4231 }, { 0.7160, 0.4290 }, { 0.7280, 0.4650 }, { 0.7180, 0.4799 }, { 0.7020, 0.4750 },
+    { 0.6860, 0.4410 },
+}
+Logic.HYJAL_SW_RETURN = { 51, 49, 47, 43, 41, 35, 29, 1 }
+
+function Logic.NormalizeHyjalPreset(v)
+    if v == Logic.HYJAL_PRESET_SOUTHWEST or v == "South & West" or v == "south" then
+        return Logic.HYJAL_PRESET_SOUTHWEST
+    end
+    return Logic.HYJAL_PRESET_FULL
+end
+
+local function hyjalPoint(p)
+    if type(p) ~= "table" then
+        return nil
+    end
+    local x, y = p[1], p[2]
+    if type(x) ~= "number" or type(y) ~= "number" then
+        return nil
+    end
+    return { x = x, y = y }
+end
+
+function Logic.HyjalRoadStops(preset)
+    preset = Logic.NormalizeHyjalPreset(preset)
+    local src = Logic.HYJAL_FULL
+    local stops = {}
+    if preset == Logic.HYJAL_PRESET_SOUTHWEST then
+        for i = 1, 55 do
+            stops[#stops + 1] = hyjalPoint(src[i])
+        end
+        local ret = Logic.HYJAL_SW_RETURN
+        for i = 1, #ret do
+            stops[#stops + 1] = hyjalPoint(src[ret[i]])
+        end
+        return stops, false
+    end
+    for i = 1, #src do
+        stops[i] = hyjalPoint(src[i])
+    end
+    return stops, true
+end
+
+local function hyjalOreName(oreNames, oreId)
+    if type(oreNames) == "function" then
+        return oreNames(oreId)
+    end
+    if type(oreNames) == "table" then
+        return oreNames[oreId]
+    end
+    return nil
+end
+
+function Logic.WantsHyjalRoad(mapId, oreIds, oreNames)
+    if mapId ~= Logic.HYJAL_MAP_ID then
+        return false
+    end
+    local list = Logic.OreIdList(oreIds)
+    for i = 1, #list do
+        local id = list[i]
+        if id == Logic.HYJAL_HEAVY_ID or id == Logic.HYJAL_RICH_ID then
+            return true
+        end
+        local name = hyjalOreName(oreNames, id)
+        if type(name) == "string" then
+            local n = string.lower(name)
+            if string.find(n, "heavy thorium", 1, true) or string.find(n, "rich thorium", 1, true) then
+                return true
+            end
+        end
+    end
+    return false
+end
+
+function Logic.BuildHyjalRoadRoute(nodes, opts)
+    opts = opts or {}
+    local width, height = opts.width, opts.height
+    local hasSize = width and height and width > 0 and height > 0
+    local stops, open = Logic.HyjalRoadStops(opts.preset)
+    local clusters, order = {}, {}
+    for i = 1, #stops do
+        local p = stops[i]
+        clusters[i] = {
+            x = p.x,
+            y = p.y,
+            count = 1,
+            members = {},
+        }
+        order[i] = i
+    end
+    local distFn = function(a, b)
+        return Logic.MapDistance(a, b, width, height)
+    end
+    local length = 0
+    local last = open and (#clusters - 1) or #clusters
+    if #clusters >= 2 then
+        for i = 1, last do
+            local nxt = (i == #clusters) and 1 or (i + 1)
+            local d = distFn(clusters[i], clusters[nxt])
+            if type(d) == "number" then
+                length = length + d
+            end
+        end
+    end
+    return {
+        clusters = clusters,
+        order = order,
+        length = length,
+        nodeCount = type(nodes) == "table" and #nodes or 0,
+        clusterCount = #clusters,
+        forcedCrossings = 0,
+        message = nil,
+        usedYards = hasSize and true or false,
+        open = open and true or false,
+        hyjalPreset = Logic.NormalizeHyjalPreset(opts.preset),
+    }
+end
+
 function Logic.ArrowStartStep(points, px, py, distFn)
     if type(points) ~= "table" or #points == 0 or type(distFn) ~= "function" then
         return 1

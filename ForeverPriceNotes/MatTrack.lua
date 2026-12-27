@@ -317,7 +317,7 @@ local function restoreVerticalScroll(saved)
   local scroll = api and api.getScroll and api.getScroll()
   if not scroll or not scroll.SetVerticalScroll then return end
   local function apply()
-    local range = 0
+    local range
     if scroll.GetVerticalScrollRange then
       range = tonumber(scroll:GetVerticalScrollRange()) or 0
     else

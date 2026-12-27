@@ -418,6 +418,9 @@ local function ScalePair()
 end
 
 function Place()
+    if dragging then
+        return
+    end
     if not frame or not _G.UIParent then
         return
     end
@@ -448,6 +451,11 @@ local function SavePos()
     local left, bottom = PlainNum(frame:GetLeft()), PlainNum(frame:GetBottom())
     if not left or not bottom then
         return
+    end
+    -- Explorer grows the box 20 px downward. Save the normal 128 px bottom
+    -- so Place() can subtract EXPLORER_GROW and land on the same drop spot.
+    if explorerMode then
+        bottom = bottom + EXPLORER_GROW
     end
     local fs, us = ScalePair()
     -- GetLeft/GetBottom are in the arrow's units. Store UIParent units so a later size change can restore the same screen spot.
@@ -492,12 +500,13 @@ local function ShowExplorerButtons(show)
         end
     end
     if frame then
-        if show then
-            frame:SetHeight(H_EXPLORER)
-        else
-            frame:SetHeight(H)
+        local want = show and H_EXPLORER or H
+        if PlainNum(frame:GetHeight()) ~= want then
+            frame:SetHeight(want)
+            if not dragging then
+                Place()
+            end
         end
-        Place()
     end
 end
 

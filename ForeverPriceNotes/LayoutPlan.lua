@@ -78,9 +78,14 @@ function ns.Layout_MapBarPlan(mapW, explorerOn)
     plan.explorerW = explorerOn and 76 or 64
     plan.resetLabel, plan.pinLabel = "Reset", "Add pin"
     plan.resetW, plan.addPinW = 44, 52
-  else
+  elseif mapW >= 200 then
     plan.explorerLabel = explorerOn and "Expl: On" or "Expl"
     plan.explorerW = explorerOn and 56 or 38
+    plan.resetLabel, plan.pinLabel = "Rst", "Pin"
+    plan.resetW, plan.addPinW = 36, 36
+  else
+    plan.explorerLabel = explorerOn and "On" or "Expl"
+    plan.explorerW = explorerOn and 30 or 38
     plan.resetLabel, plan.pinLabel = "Rst", "Pin"
     plan.resetW, plan.addPinW = 36, 36
   end

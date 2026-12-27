@@ -213,7 +213,8 @@ local function sanitizeProtectedLines(view)
   return replaced
 end
 
--- Put the collected lines into the box. Only writes when the text differs.
+-- Put the collected lines into the box. Clears first, then writes the
+-- combined text so a silent EditBox reject cannot leave stale contents.
 local function showLines()
   local view = copyLines(C.lines)
   local text = ns.ChatCopy_Join(view, C.keepCodes)

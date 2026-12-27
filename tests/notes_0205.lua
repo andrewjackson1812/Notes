@@ -145,7 +145,10 @@ local function widget(name, typ, parent)
   function t.SetScale() end
   function t.SetAlpha() end
   function t.GetEffectiveScale() return 1 end
-  function t.GetLeft() return 0 end
+  function t:GetLeft()
+    if self._point == "BOTTOMLEFT" then return self._px or 0 end
+    return 0
+  end
   function t.RegisterForClicks() end
   setmetatable(t, {
     __index = function(self, k)
@@ -391,7 +394,7 @@ if ns.Layout_NotesPlan and ns.Layout_Issues then
   local onLabel = onRect and onRect.label
   check(
     "notes plan keeps explorerOn true",
-    onLabel == "Explorer: On" or onLabel == "Explore: On" or onLabel == "Expl: On",
+    onLabel == "Explorer: On" or onLabel == "Explore: On" or onLabel == "Expl: On" or onLabel == "On",
     onLabel
   )
   check(
@@ -418,7 +421,13 @@ if ns.Layout_MapBarPlan then
     ns.Layout_MapBarPlan(230, false).coordW >= 60
       and ns.Layout_MapBarPlan(260, true).coordW >= 60
   )
-  check("narrow Explorer width 38 and Expl: On", narOff.explorerW == 38 and narOn.explorerLabel == "Expl: On")
+  check(
+    "width 180 Explorer on uses On at 30 px",
+    narOff.explorerW == 38 and narOn.explorerLabel == "On" and narOn.explorerW == 30
+  )
+  check("width 180 coord box stays >= 60", narOn.coordW >= 60, narOn.coordW)
+  local midCompactOn = ns.Layout_MapBarPlan(220, true)
+  check("width 220 keeps Expl: On", midCompactOn.explorerLabel == "Expl: On", midCompactOn.explorerLabel)
   local barOverlap = 0
   for w = 180, 980, 10 do
     for _, on in ipairs({ false, true }) do
@@ -659,6 +668,33 @@ end
 check("M2 Waypoint arrow warning prints only once", warnCount == 1, warnCount)
 playerMap = 1429
 ns.Explorer_Stop(true)
+
+-- R2-M1: dragging must not be yanked by the Explorer refresh, and the drop
+-- spot / top edge must survive Explorer stop.
+criteriaDone = {}
+playerMap = 1429
+playerX, playerY = 0.5, 0.5
+check("start for R2-M1", ns.Explorer_Start(1429) == true)
+local dragF = ns.TravelArrow_Frame()
+check("R2-M1 arrow frame exists", dragF ~= nil)
+if dragF then
+  local startDrag = dragF:GetScript("OnDragStart")
+  local stopDrag = dragF:GetScript("OnDragStop")
+  if startDrag then startDrag(dragF) end
+  dragF._point = "BOTTOMLEFT"
+  dragF._px, dragF._py = 500, 500
+  ns.Explorer_OnUpdate(1.1)
+  check(
+    "R2-M1 mid-drag refresh keeps (500, 500)",
+    dragF._px == 500 and dragF._py == 500,
+    tostring(dragF._px) .. "," .. tostring(dragF._py)
+  )
+  dragF._px, dragF._py = 500, 300
+  if stopDrag then stopDrag(dragF) end
+  check("R2-M1 drop spot stays at 300", dragF:GetBottom() == 300, dragF:GetBottom())
+  ns.Explorer_Stop(true)
+  check("R2-M1 Explorer stop keeps top edge at 448", dragF:GetTop() == 448, dragF:GetTop())
+end
 
 -- S3: BOTTOMLEFT saved position keeps the top edge when Explorer grows the frame.
 db.travelArrow.x, db.travelArrow.y = 120, 200

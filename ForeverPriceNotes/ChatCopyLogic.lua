@@ -8,6 +8,10 @@ local _, ns = ...
 
 ns.CHAT_COPY_CAP = 200 -- most recent lines kept / shown
 ns.CHAT_COPY_SECRET_LINE = "[hidden chat line]"
+-- Forever 1.60.1: some Battle.net presence lines are C++ KStrings.
+-- issecretvalue is false and Lua sees a plain string, but EditBox:SetText
+-- silently rejects any combined text that contains even one of them.
+ns.CHAT_COPY_PROTECTED_LINE = "[protected Battle.net line]"
 
 local function isSecret(v)
   local f = _G.issecretvalue

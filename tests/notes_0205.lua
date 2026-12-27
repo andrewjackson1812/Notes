@@ -75,7 +75,19 @@ local function widget(name, typ, parent)
   function t:Hide() self._shown = false end
   function t:IsShown() return self._shown end
   function t:EnableMouse(v) self._mouse = v and true or false end
-  function t:SetText(s) self._text = s end
+  function t:SetText(s)
+    s = s or ""
+    -- Forever EditBox:SetText silently rejects Battle.net KString lines.
+    local token = _G.FPN_TEST_BNET_TOKEN
+    if (self._rejectBnet or _G.FPN_TEST_REJECT_BNET) and type(token) == "string"
+        and type(s) == "string" and s:find(token, 1, true) then
+      self._text = ""
+    else
+      self._text = s
+    end
+    local fn = self._scripts and self._scripts.OnTextChanged
+    if fn then fn(self) end
+  end
   function t:GetText() return self._text end
   function t:SetTextColor() end
   function t:CreateFontString()
@@ -486,6 +498,88 @@ local expSrc = readFile("ForeverPriceNotes/Explorer.lua")
 check("world map Explorer button", expSrc:find("FPNExplorerWorldBtn", 1, true) ~= nil)
 check("world map button does not parent to WorldMapFrame", expSrc:find('CreateFrame, "Button", "FPNExplorerWorldBtn", _G.UIParent', 1, true) ~= nil
   or expSrc:find('"FPNExplorerWorldBtn", _G.UIParent', 1, true) ~= nil)
+
+-- ---------------------------------------------------------------- Copy chat blank box
+_G.FPN_TEST_BNET_TOKEN = "BNET_KSTRING_TOKEN"
+_G.UISpecialFrames = _G.UISpecialFrames or {}
+_G.SELECTED_CHAT_FRAME = nil
+
+local chatMessages = {
+  "Guild: hello there",
+  "[Don Holyo] has come online. BNET_KSTRING_TOKEN",
+  "Say: Stormwind is busy",
+  "BNET_KSTRING_TOKEN friend logged off",
+  "Loot: You receive item",
+}
+_G.ChatFrame1 = widget("ChatFrame1", "Frame")
+_G.ChatFrame1.name = "General"
+_G.ChatFrame1.GetNumMessages = function() return #chatMessages end
+_G.ChatFrame1.GetMessageInfo = function(_, i) return chatMessages[i] end
+
+loadAddon("ForeverPriceNotes/ChatCopyLogic.lua", ns)
+loadAddon("ForeverPriceNotes/ChatCopy.lua", ns)
+
+check("protected line placeholder", ns.CHAT_COPY_PROTECTED_LINE == "[protected Battle.net line]")
+
+-- Without fallback, a combined SetText that contains one protected line blanks the box.
+local probe = widget("ProbeEdit", "EditBox")
+probe._rejectBnet = true
+local fullText = table.concat(chatMessages, "\n")
+probe:SetText(fullText)
+check("unprotected SetText blanks the combined chat", (probe:GetText() or "") == "", probe:GetText())
+probe:SetText(chatMessages[1])
+check("plain line SetText succeeds", probe:GetText() == chatMessages[1], probe:GetText())
+probe:SetText(chatMessages[2])
+check("protected line SetText blanks", (probe:GetText() or "") == "", probe:GetText())
+
+ns.ChatCopy_Init({ say = function() end, noteReady = function() return false end })
+_G.FPN_TEST_REJECT_BNET = true
+ns.ChatCopy_Toggle()
+local C = ns._ChatCopy
+check("copy chat frame built", C and C.edit ~= nil and C.scroll ~= nil)
+if C and C.edit then
+  C.edit._rejectBnet = true
+end
+
+local rectCalls = 0
+if C and C.scroll then
+  C.scroll.UpdateScrollChildRect = function()
+    rectCalls = rectCalls + 1
+  end
+end
+
+local textChanged = 0
+local churnDuringProbe = 0
+if C and C.edit then
+  local orig = C.edit:GetScript("OnTextChanged")
+  C.edit:SetScript("OnTextChanged", function(...)
+    textChanged = textChanged + 1
+    local before = rectCalls
+    if orig then orig(...) end
+    if C.probing and rectCalls > before then
+      churnDuringProbe = churnDuringProbe + 1
+    end
+  end)
+end
+
+-- Refresh with the reject stub on the live edit box.
+ns.ChatCopy_Refresh()
+local shown = C and C.edit and (C.edit:GetText() or "") or ""
+check("copy chat box is not blank", shown ~= "", shown)
+check("plain guild line kept", shown:find("Guild: hello there", 1, true) ~= nil, shown)
+check("plain say line kept", shown:find("Say: Stormwind is busy", 1, true) ~= nil, shown)
+check("plain loot line kept", shown:find("Loot: You receive item", 1, true) ~= nil, shown)
+check("protected lines replaced", select(2, shown:gsub("%[protected Battle.net line%]", "")) == 2, shown)
+check("protected token gone from box", shown:find("BNET_KSTRING_TOKEN", 1, true) == nil, shown)
+check("hidden count includes protected lines", C and (C.hidden or 0) >= 2, C and C.hidden)
+check("OnTextChanged ran", textChanged > 0, textChanged)
+check("OnTextChanged no churn during probing", churnDuringProbe == 0, churnDuringProbe)
+check("UpdateScrollChildRect called", rectCalls > 0, rectCalls)
+
+local copySrc = readFile("ForeverPriceNotes/ChatCopy.lua")
+check("showLines probes rejected SetText", copySrc:find("sanitizeProtectedLines", 1, true) ~= nil)
+check("OnTextChanged skips probing", copySrc:find("if C.probing then return end", 1, true) ~= nil)
+check("fitEditHeight updates scroll child", copySrc:find("UpdateScrollChildRect", 1, true) ~= nil)
 
 rawprint(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

@@ -140,6 +140,41 @@ local function fitEditHeight()
   local textH = measureTextHeight(edit, text)
   local want = math.max(view, math.ceil(textH) + 12)
   if plainNumber(edit:GetHeight()) ~= want then edit:SetHeight(want) end
+  if C.scroll and C.scroll.UpdateScrollChildRect then
+    pcall(C.scroll.UpdateScrollChildRect, C.scroll)
+  end
+end
+
+local function editPlainText()
+  if not C.edit then return "" end
+  return plain(C.edit.GetText and C.edit:GetText()) or ""
+end
+
+local function formattedLine(line)
+  if type(line) ~= "string" then return nil end
+  if C.keepCodes then return line end
+  return ns.ChatCopy_Strip(line)
+end
+
+-- Forever 1.60.1 EditBox:SetText can silently reject a combined string
+-- that contains a Battle.net KString, leaving GetText() empty. Probe
+-- each formatted line and replace only the ones the EditBox rejects.
+local function sanitizeProtectedLines()
+  if not C.edit then return 0 end
+  local replaced = 0
+  C.probing = true
+  for i = 1, #C.lines do
+    local line = formattedLine(C.lines[i])
+    if type(line) == "string" and #line > 0 then
+      C.edit:SetText(line)
+      if #(editPlainText()) == 0 then
+        C.lines[i] = ns.CHAT_COPY_PROTECTED_LINE
+        replaced = replaced + 1
+      end
+    end
+  end
+  C.probing = false
+  return replaced
 end
 
 -- Put the collected lines into the box. Only writes when the text differs.
@@ -150,6 +185,15 @@ local function showLines()
   if C.edit then
     local cur = plain(C.edit:GetText())
     if cur ~= text then C.edit:SetText(text) end
+    if #text > 0 and #editPlainText() == 0 then
+      local n = sanitizeProtectedLines()
+      if n > 0 then
+        C.hidden = (C.hidden or 0) + n
+      end
+      text = ns.ChatCopy_Join(C.lines, C.keepCodes)
+      C.shown = text
+      C.edit:SetText(text)
+    end
     if C.edit.SetCursorPosition then pcall(C.edit.SetCursorPosition, C.edit, #text) end
     fitEditHeight()
     scrollToBottom()
@@ -422,6 +466,8 @@ local function build()
     f:Hide()
   end)
   edit:SetScript("OnTextChanged", function()
+    -- Probe SetText calls must not drop selection or remeasure the box.
+    if C.probing then return end
     -- The player may edit the text before copying; a changed text drops the old selection.
     if C.sel and C.sel.text ~= boxText() then C.sel = nil end
     fitEditHeight()

@@ -61,9 +61,10 @@ Explorer Legacy Point way-arrow guide. Branch `cursor/fpn-0205-explorer-ef12`, b
 - **Guide.** Explorer reads completion from `GetAchievementCriteriaInfo` (`assetID` = overlay ID), with `GetExploredMapTextures` as fallback. Remaining stops are ordered nearest-first from the player. Discovery auto-advances; a finished zone prints `Notes Explorer: <Zone> fully explored (<total>/<total>)!` and stops.
 - **Arrow.** `TravelArrow_SetExplorer` points the existing Travel Arrow, shows Prev / Next / Stop, and skips the 10-yard auto-clear. Manual `TravelArrow_Set` leaves Explorer mode.
 - **UI.** Map tab coord bar Explorer button (layout planner), taint-safe World Map overlay button on `UIParent`, `/pnotes explore` and `/pnotes explore stop`.
+- **Copy chat blank box.** Some Battle.net presence lines are C++ KStrings: `issecretvalue` is false and Lua sees a plain string, but `EditBox:SetText` rejects the whole Copy chat string and leaves the box empty. `showLines()` detects that reject, probes each formatted line with `C.probing` so `OnTextChanged` is a no-op, replaces only the rejected lines with `[protected Battle.net line]`, adds them to `C.hidden`, and writes the sanitized text once. `fitEditHeight()` also calls `UpdateScrollChildRect`.
 - Targeted tests: `tests/notes_0205.lua`. Checksums: `ForeverPriceNotes_v0.20.5.FILES.SHA256SUMS`.
 
-Files: `ForeverPriceNotes/ExplorerData.lua`, `ExplorerLogic.lua`, `Explorer.lua`, `TravelArrow.lua`, `Map.lua`, `LayoutPlan.lua`, `Core.lua`, `Logic.lua`, TOC, docs, `tests/notes_0205.lua`.
+Files: `ForeverPriceNotes/ExplorerData.lua`, `ExplorerLogic.lua`, `Explorer.lua`, `TravelArrow.lua`, `Map.lua`, `LayoutPlan.lua`, `Core.lua`, `Logic.lua`, `ChatCopy.lua`, `ChatCopyLogic.lua`, TOC, docs, `tests/notes_0205.lua`.
 
 ## 0.20.4
 

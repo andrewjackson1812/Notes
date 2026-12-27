@@ -6,7 +6,7 @@ Key-free.
 
 - Version **0.20.5** (Interface 16001). This branch is 0.20.5 (Explorer Legacy Point way-arrow guide), based on `main` at 0.20.4.
 - In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.19.2 through 0.20.5 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), and #23 (0.20.3) are merged into `main`.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), and #24 (0.20.4) are merged into `main`.
 
 ## What the addon does
 

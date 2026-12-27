@@ -90,6 +90,9 @@ local function describeSource()
   if (C.hidden or 0) > 0 then
     s = s .. ", " .. C.hidden .. " hidden"
   end
+  if (C.protected or 0) > 0 then
+    s = s .. ", " .. C.protected .. " protected"
+  end
   return s .. " - Cmd/Ctrl+C"
 end
 
@@ -163,17 +166,22 @@ local function sanitizeProtectedLines()
   if not C.edit then return 0 end
   local replaced = 0
   C.probing = true
-  for i = 1, #C.lines do
-    local line = formattedLine(C.lines[i])
-    if type(line) == "string" and #line > 0 then
-      C.edit:SetText(line)
-      if #(editPlainText()) == 0 then
-        C.lines[i] = ns.CHAT_COPY_PROTECTED_LINE
-        replaced = replaced + 1
+  local ok = pcall(function()
+    for i = 1, #C.lines do
+      local line = formattedLine(C.lines[i])
+      if type(line) == "string" and #line > 0 then
+        local okSet = pcall(C.edit.SetText, C.edit, line)
+        if (not okSet) or #(editPlainText()) == 0 then
+          C.lines[i] = ns.CHAT_COPY_PROTECTED_LINE
+          replaced = replaced + 1
+        end
       end
     end
-  end
+  end)
   C.probing = false
+  if not ok then
+    return replaced
+  end
   return replaced
 end
 
@@ -182,13 +190,14 @@ local function showLines()
   local text = ns.ChatCopy_Join(C.lines, C.keepCodes)
   C.sel = nil
   C.shown = text
+  C.protected = 0
   if C.edit then
     local cur = plain(C.edit:GetText())
     if cur ~= text then C.edit:SetText(text) end
     if #text > 0 and #editPlainText() == 0 then
       local n = sanitizeProtectedLines()
       if n > 0 then
-        C.hidden = (C.hidden or 0) + n
+        C.protected = n
       end
       text = ns.ChatCopy_Join(C.lines, C.keepCodes)
       C.shown = text

@@ -1028,7 +1028,7 @@ function ns.Map_DisplayedMapID()
   return M.mapID
 end
 
-function ns.Map_PaintExplorer()
+local function paintExplorerButton()
   local btn = M.explorerBtn
   if not btn then return end
   local on = ns.Explorer_Active and ns.Explorer_Active()
@@ -1052,6 +1052,16 @@ function ns.Map_PaintExplorer()
   end
 end
 
+function ns.Map_PaintExplorer()
+  -- Toggle changes the label length, so re-run the coord-bar layout
+  -- immediately (72/88 wide, 64/44 medium, 38/30 narrow).
+  if ns.Map_LayoutCoordBar then
+    ns.Map_LayoutCoordBar()
+    return
+  end
+  paintExplorerButton()
+end
+
 function ns.Map_LayoutCoordBar()
   if not M.coordBar or not M.panel then return end
   local mapW = 0
@@ -1072,7 +1082,7 @@ function ns.Map_LayoutCoordBar()
   if M.explorerBtn then
     M.explorerBtn:SetWidth(bar.explorerW)
   end
-  ns.Map_PaintExplorer()
+  paintExplorerButton()
 end
 
 function ns.Map_ReservedWidth()

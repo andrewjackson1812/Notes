@@ -1084,6 +1084,16 @@ function ns.TravelArrow_SetShown(show)
     if not sv then
         return nil
     end
+    -- /wayp close while Explorer is guiding stops Explorer, same as X.
+    if show ~= true and explorerMode then
+        if type(explorerOnStop) == "function" then
+            explorerOnStop()
+        elseif type(ns.Explorer_Stop) == "function" then
+            ns.Explorer_Stop()
+        else
+            ns.TravelArrow_ClearExplorer()
+        end
+    end
     sv.hidden = show ~= true
     if sv.hidden then
         ns.TravelArrow_CloseEntry()
@@ -1228,10 +1238,8 @@ function ns.TravelArrow_SetExplorer(mapID, x, y, label, onPrev, onNext, onStop)
     explorerOnPrev = onPrev
     explorerOnNext = onNext
     explorerOnStop = onStop
-    local sv = Saved()
-    if sv then
-        sv.hidden = false
-    end
+    -- Keep the saved waypoint hidden flag. Explorer shows its own arrow
+    -- without rewriting that flag, so stopping Explorer restores it.
     basis, basisFor = nil, nil
     lastHeading, lastState = nil, nil
     if not Ensure() then

@@ -80,7 +80,7 @@ function ns.Layout_MapBarPlan(mapW, explorerOn)
     plan.resetW, plan.addPinW = 44, 52
   else
     plan.explorerLabel = explorerOn and "On" or "Expl"
-    plan.explorerW = 40
+    plan.explorerW = explorerOn and 30 or 38
     plan.resetLabel, plan.pinLabel = "Rst", "Pin"
     plan.resetW, plan.addPinW = 36, 36
   end
@@ -1234,6 +1234,7 @@ function ns.Layout_NotesPlan(winW, winH, state)
     trackRows = state.trackRows, trackCollapsed = state.trackCollapsed,
     trackQuests = state.trackQuests, mapShare = state.mapShare,
     pricesOff = state.pricesOff == true, -- 0.8.0: this tab hides the price list
+    explorerOn = state.explorerOn == true,
   }
   -- Reuse header / map by building a quests plan and then replacing the
   -- quests widgets with the notes scroll. Simpler: compute chrome via

@@ -63,9 +63,9 @@ local function widget(name, typ, parent)
   function t:IsEventRegistered(ev) return self._events[ev] == true end
   function t:SetParent(p) self._parent = p end
   function t:GetParent() return self._parent end
-  function t:SetPoint() end
-  function t:ClearAllPoints() end
-  function t:SetAllPoints() end
+  function t.SetPoint() end
+  function t.ClearAllPoints() end
+  function t.SetAllPoints() end
   function t:SetSize(w, h) self._w, self._h = w, h end
   function t:SetWidth(w) self._w = w end
   function t:SetHeight(h) self._h = h end
@@ -89,7 +89,7 @@ local function widget(name, typ, parent)
     if fn then fn(self) end
   end
   function t:GetText() return self._text end
-  function t:SetTextColor() end
+  function t.SetTextColor() end
   function t:CreateFontString()
     local fs = widget((self._name or "anon") .. "FS", "FontString", self)
     self._kids[#self._kids + 1] = fs
@@ -97,33 +97,33 @@ local function widget(name, typ, parent)
   end
   function t:CreateTexture()
     local tex = widget((self._name or "anon") .. "Tex", "Texture", self)
-    function tex:SetColorTexture() end
-    function tex:SetTexture() end
+    function tex.SetColorTexture() end
+    function tex.SetTexture() end
     self._kids[#self._kids + 1] = tex
     return tex
   end
   function t:CreateLine()
     local line = widget((self._name or "anon") .. "Line", "Line", self)
-    function line:SetStartPoint() end
-    function line:SetEndPoint() end
-    function line:SetThickness() end
-    function line:SetColorTexture() end
+    function line.SetStartPoint() end
+    function line.SetEndPoint() end
+    function line.SetThickness() end
+    function line.SetColorTexture() end
     return line
   end
-  function t:SetFrameStrata() end
-  function t:SetFrameLevel() end
-  function t:GetFrameLevel() return 1 end
-  function t:SetClampedToScreen() end
-  function t:SetMovable() end
-  function t:RegisterForDrag() end
-  function t:StartMoving() end
-  function t:StopMovingOrSizing() end
-  function t:SetScale() end
-  function t:SetAlpha() end
-  function t:GetEffectiveScale() return 1 end
-  function t:GetLeft() return 0 end
-  function t:GetBottom() return 0 end
-  function t:RegisterForClicks() end
+  function t.SetFrameStrata() end
+  function t.SetFrameLevel() end
+  function t.GetFrameLevel() return 1 end
+  function t.SetClampedToScreen() end
+  function t.SetMovable() end
+  function t.RegisterForDrag() end
+  function t.StartMoving() end
+  function t.StopMovingOrSizing() end
+  function t.SetScale() end
+  function t.SetAlpha() end
+  function t.GetEffectiveScale() return 1 end
+  function t.GetLeft() return 0 end
+  function t.GetBottom() return 0 end
+  function t.RegisterForClicks() end
   setmetatable(t, {
     __index = function(self, k)
       if type(k) ~= "string" or k:sub(1, 1) == "_" then return nil end
@@ -147,11 +147,11 @@ _G.CreateFrame = function(typ, fname, parent)
   return f
 end
 _G.GameTooltip = widget("GameTooltip", "GameTooltip")
-function _G.GameTooltip:SetOwner() end
+function _G.GameTooltip.SetOwner() end
 function _G.GameTooltip:SetText(s) self._text = s end
-function _G.GameTooltip:AddLine() end
-function _G.GameTooltip:Show() end
-function _G.GameTooltip:Hide() end
+function _G.GameTooltip.AddLine() end
+function _G.GameTooltip.Show() end
+function _G.GameTooltip.Hide() end
 _G.InCombatLockdown = function() return false end
 _G.issecretvalue = function() return false end
 _G.UnitName = function() return "Tester" end
@@ -186,7 +186,7 @@ _G.GetAchievementNumCriteria = function(achID)
   if achID == 776 then return 6 end
   return 0
 end
-_G.GetAchievementCriteriaInfo = function(achID, k)
+_G.GetAchievementCriteriaInfo = function(_, k)
   -- Elwynn Forest 776: overlay IDs 128, 131, 126, 122, 124, 132
   local ids = { 128, 131, 126, 122, 124, 132 }
   local assetID = ids[k]
@@ -234,7 +234,7 @@ end
 local zoneCount, areaCount = 0, 0
 local badCoord, dupZones = 0, 0
 local sawHyjal, sawShen, sawElwynn = false, false, false
-for mapID, zone in pairs(ns.ExplorerZones or {}) do
+for _, zone in pairs(ns.ExplorerZones or {}) do
   zoneCount = zoneCount + 1
   if zone.name == "Mount Hyjal" then sawHyjal = true end
   if zone.name == "Shen'dralas" then sawShen = true end
@@ -290,7 +290,7 @@ check("empty criteria falls back to textures", exp3 == 1, exp3)
 check("empty criteria remaining from textures", #rem3 == tot2 - 1)
 
 -- overlay primary wins over rects
-local rem4, exp4 = ns.Explorer_FilterRemaining(elwynn, overlay, rects)
+local _, exp4 = ns.Explorer_FilterRemaining(elwynn, overlay, rects)
 check("criteria primary over textures", exp4 == 2, exp4)
 
 -- ---------------------------------------------------------------- order / route
@@ -347,6 +347,43 @@ if ns.Layout_NotesPlan and ns.Layout_Issues then
     end
   end
   check("layout Explorer button no overlap", overlapHits == 0, overlapHits)
+
+  local function explorerRect(plan)
+    for i = 1, #(plan.rects or {}) do
+      if plan.rects[i].name == "mapExplorer" then return plan.rects[i] end
+    end
+  end
+  local offPlan = ns.Layout_NotesPlan(720, 440, { mapVisible = true, showMap = true, explorerOn = false })
+  local onPlan = ns.Layout_NotesPlan(720, 440, { mapVisible = true, showMap = true, explorerOn = true })
+  local offRect, onRect = explorerRect(offPlan), explorerRect(onPlan)
+  check(
+    "notes plan keeps explorerOn false",
+    offRect and offRect.label ~= nil and offRect.label ~= onRect.label,
+    offRect and offRect.label
+  )
+  local onLabel = onRect and onRect.label
+  check(
+    "notes plan keeps explorerOn true",
+    onLabel == "Explorer: On" or onLabel == "Stop" or onLabel == "On",
+    onLabel
+  )
+  check(
+    "notes plan explorerOn changes button width",
+    offRect and onRect and onRect.w ~= offRect.w,
+    (offRect and offRect.w or 0) .. "/" .. (onRect and onRect.w or 0)
+  )
+end
+
+if ns.Layout_MapBarPlan then
+  local wideOff = ns.Layout_MapBarPlan(320, false)
+  local wideOn = ns.Layout_MapBarPlan(320, true)
+  local medOff = ns.Layout_MapBarPlan(250, false)
+  local medOn = ns.Layout_MapBarPlan(250, true)
+  local narOff = ns.Layout_MapBarPlan(180, false)
+  local narOn = ns.Layout_MapBarPlan(180, true)
+  check("wide Explorer width 72/88", wideOff.explorerW == 72 and wideOn.explorerW == 88)
+  check("medium Explorer width 64/44", medOff.explorerW == 64 and medOn.explorerW == 44)
+  check("narrow Explorer width 38/30", narOff.explorerW == 38 and narOn.explorerW == 30)
 end
 
 -- ---------------------------------------------------------------- runtime
@@ -368,6 +405,8 @@ printed = {}
 playerMap = 9999
 check("non-explorer zone does not start", ns.Explorer_Start(9999) == false)
 check("non-explorer zone message", printedHas("Notes Explorer: No Explore Azeroth areas in"), lastPrint())
+check("non-explorer zone does not print raw map ID", not printedHas("9999"), lastPrint())
+check("non-explorer zone uses a non-ID label", printedHas("Unknown") or printedHas("this zone"), lastPrint())
 
 playerMap = 1429
 criteriaDone = {}
@@ -380,7 +419,7 @@ _G.GetAchievementNumCriteria = function(achID)
   if achID == 776 then return #elwynn.areas end
   return 0
 end
-_G.GetAchievementCriteriaInfo = function(achID, k)
+_G.GetAchievementCriteriaInfo = function(_, k)
   local area = elwynn.areas[k]
   local assetID = area and area[1]
   local done = assetID and criteriaDone[assetID] == true
@@ -482,6 +521,39 @@ ns.Explorer_OnEvent("MAP_EXPLORATION_UPDATED")
 check("texture fallback discovers area", printedHas("Discovered " .. a[2]), lastPrint())
 ns.Explorer_Stop(true)
 
+-- /wayp close while Explorer is active stops Explorer and stays closed.
+criteriaDone = {}
+_G.GetAchievementNumCriteria = function(achID)
+  if achID == 776 then return #elwynn.areas end
+  return 0
+end
+_G.GetAchievementCriteriaInfo = function(_, k)
+  local area = elwynn.areas[k]
+  local assetID = area and area[1]
+  local done = assetID and criteriaDone[assetID] == true
+  return "crit", 0, done, 0, 1, "", 0, assetID
+end
+playerMap = 1429
+playerX, playerY = 0.5, 0.5
+check("restart for close test", ns.Explorer_Start(1429) == true)
+ns.TravelArrow_SetShown(false)
+check("wayp close stops Explorer", ns.Explorer_Active() == false)
+local arrowFrame = ns.TravelArrow_Frame()
+check("wayp close hides arrow", arrowFrame and not arrowFrame:IsShown())
+ns.Explorer_OnUpdate(2)
+check("Explorer tick does not reopen after close", ns.Explorer_Active() == false)
+check("arrow stays closed after Explorer tick", arrowFrame and not arrowFrame:IsShown())
+
+-- Prior waypoint hidden flag survives Explorer start/stop.
+ns.TravelArrow_Set(1429, 0.40, 0.40)
+ns.TravelArrow_SetShown(false)
+check("waypoint closed before Explorer", db.travelArrow.hidden == true)
+check("start Explorer over closed waypoint", ns.Explorer_Start(1429) == true)
+ns.Explorer_Stop(true)
+check("stop Explorer restores hidden waypoint", db.travelArrow.hidden == true, db.travelArrow.hidden)
+arrowFrame = ns.TravelArrow_Frame()
+check("closed waypoint stays closed after Explorer", arrowFrame and not arrowFrame:IsShown())
+
 -- Slash / source
 local core = readFile("ForeverPriceNotes/Core.lua")
 check("slash explore", core:find('cmd == "explore"', 1, true) ~= nil)
@@ -490,14 +562,20 @@ check("help mentions explore stop", core:find("/pnotes explore stop", 1, true) ~
 local mapSrc = readFile("ForeverPriceNotes/Map.lua")
 check("Map tab Explorer button", mapSrc:find("ForeverPriceNotesExplorerBtn", 1, true) ~= nil)
 check("Map uses layout planner for Explorer", mapSrc:find("Layout_MapBarPlan", 1, true) ~= nil)
+check("Map_PaintExplorer relayouts coord bar", mapSrc:find("ns.Map_LayoutCoordBar()", 1, true) ~= nil)
 local arrowSrc = readFile("ForeverPriceNotes/TravelArrow.lua")
 check("TravelArrow_SetExplorer", arrowSrc:find("function ns.TravelArrow_SetExplorer", 1, true) ~= nil)
 check("TravelArrow_ClearExplorer", arrowSrc:find("function ns.TravelArrow_ClearExplorer", 1, true) ~= nil)
 check("Explorer mode skips 10-yard clear", arrowSrc:find("not explorerMode", 1, true) ~= nil)
 local expSrc = readFile("ForeverPriceNotes/Explorer.lua")
 check("world map Explorer button", expSrc:find("FPNExplorerWorldBtn", 1, true) ~= nil)
-check("world map button does not parent to WorldMapFrame", expSrc:find('CreateFrame, "Button", "FPNExplorerWorldBtn", _G.UIParent', 1, true) ~= nil
-  or expSrc:find('"FPNExplorerWorldBtn", _G.UIParent', 1, true) ~= nil)
+check("PlayerXY does not reuse secret pos", expSrc:find("Plain(pos) or pos", 1, true) == nil)
+check("PlayerXY returns on secret pos", expSrc:find("if pos == nil then", 1, true) ~= nil)
+check("MapName never prints raw map IDs", expSrc:find('"map " ..', 1, true) == nil)
+check(
+  "world map button does not parent to WorldMapFrame",
+  expSrc:find('"FPNExplorerWorldBtn", _G.UIParent', 1, true) ~= nil
+)
 
 -- ---------------------------------------------------------------- Copy chat blank box
 _G.FPN_TEST_BNET_TOKEN = "BNET_KSTRING_TOKEN"
@@ -571,7 +649,11 @@ check("plain say line kept", shown:find("Say: Stormwind is busy", 1, true) ~= ni
 check("plain loot line kept", shown:find("Loot: You receive item", 1, true) ~= nil, shown)
 check("protected lines replaced", select(2, shown:gsub("%[protected Battle.net line%]", "")) == 2, shown)
 check("protected token gone from box", shown:find("BNET_KSTRING_TOKEN", 1, true) == nil, shown)
-check("hidden count includes protected lines", C and (C.hidden or 0) >= 2, C and C.hidden)
+check("hidden count does not include protected lines", C and (C.hidden or 0) == 0, C and C.hidden)
+check("protected count is 2", C and (C.protected or 0) == 2, C and C.protected)
+local statusText = C and C.status and C.status.GetText and C.status:GetText() or ""
+check("status reports protected lines", statusText:find("2 protected", 1, true) ~= nil, statusText)
+check("status does not call protected lines hidden", statusText:find("hidden", 1, true) == nil, statusText)
 check("OnTextChanged ran", textChanged > 0, textChanged)
 check("OnTextChanged no churn during probing", churnDuringProbe == 0, churnDuringProbe)
 check("UpdateScrollChildRect called", rectCalls > 0, rectCalls)
@@ -580,6 +662,32 @@ local copySrc = readFile("ForeverPriceNotes/ChatCopy.lua")
 check("showLines probes rejected SetText", copySrc:find("sanitizeProtectedLines", 1, true) ~= nil)
 check("OnTextChanged skips probing", copySrc:find("if C.probing then return end", 1, true) ~= nil)
 check("fitEditHeight updates scroll child", copySrc:find("UpdateScrollChildRect", 1, true) ~= nil)
+check("sanitizeProtectedLines uses pcall", copySrc:find("pcall(C.edit.SetText", 1, true) ~= nil)
+check("sanitizeProtectedLines always clears probing", copySrc:find("C.probing = false", 1, true) ~= nil)
+
+-- Probe SetText error must not leave C.probing stuck on.
+if C and C.edit then
+  local origSet = C.edit.SetText
+  local blew = false
+  C.edit.SetText = function(self, s)
+    if C.probing and not blew then
+      blew = true
+      error("probe boom")
+    end
+    return origSet(self, s)
+  end
+  C.edit._text = ""
+  local okRefresh = pcall(ns.ChatCopy_Refresh)
+  check("copy chat refresh survives probe error", okRefresh == true)
+  check("probing flag cleared after probe error", C.probing ~= true, C.probing)
+  C.edit.SetText = origSet
+  local beforeRect = rectCalls
+  C.probing = false
+  C.edit:SetText("after probe error")
+  check("OnTextChanged works after probe error", rectCalls > beforeRect, rectCalls)
+end
+
+check("HANDOFF lists merged PR 24", readFile("HANDOFF.md"):find("#24 (0.20.4)", 1, true) ~= nil)
 
 rawprint(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

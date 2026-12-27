@@ -84,9 +84,6 @@ local function MapName(mapID)
             end
         end
     end
-    if type(mapID) == "number" then
-        return "map " .. tostring(mapID)
-    end
     return "this zone"
 end
 
@@ -142,7 +139,10 @@ local function PlayerXY(mapID)
     if type(C.GetPlayerMapPosition) == "function" then
         local ok, pos = pcall(C.GetPlayerMapPosition, mapID, "player")
         if ok and pos ~= nil then
-            pos = Plain(pos) or pos
+            pos = Plain(pos)
+            if pos == nil then
+                return nil, nil
+            end
             local x, y
             if type(pos) == "table" or type(pos) == "userdata" then
                 if type(pos.GetXY) == "function" then

@@ -476,7 +476,7 @@ end
 -- 0.8.0: kit hook (price_toggle check): the live frames and the state of the right-hand price list.
 function ns.Prices_ForTest()
   return { on = ns.Prices_On(), applied = S.pricesApplied, win = S.win, scroll = S.scroll, edit = S.edit,
-    costScroll = S.costScroll, costText = S.costText, footer = S.footer, contentTop = S.contentTop }
+    scrollChild = S.scrollChild, costScroll = S.costScroll, costText = S.costText, footer = S.footer, contentTop = S.contentTop }
 end
 
 local function refreshPrices()
@@ -880,9 +880,15 @@ function ns.ApplyNotesScrollBar()
   bar:SetPoint("BOTTOMRIGHT", scroll, "BOTTOMRIGHT", inset, btnH)
 end
 
+local function overlayFrame()
+  if not ns.MatTrack_OverlayFrame then return nil end
+  return ns.MatTrack_OverlayFrame()
+end
+
 local function updateEditHeight()
   local edit, scroll = S.edit, S.scroll
   if not edit or not scroll then return end
+  local scrollChild = S.scrollChild
   local sh = safe(scroll:GetHeight()) or 120
   sh = tonumber(sh) or 120
   local fontH = 14
@@ -893,6 +899,16 @@ local function updateEditHeight()
     lines = lines + 1
   end
   local h = lines * fontH + 24
+  -- 0.20.4: newline count alone underestimates wrapped EditBox text, so the
+  -- plain scroll child must also cover the wrapped height.
+  if ns.matTrackEstimateOverlayHeight then
+    local wsw = tonumber(safe(scroll:GetWidth())) or 200
+    local wrapW = wsw - (ns.LAYOUT_SCROLL_GUTTER or 22) - 4 - EDIT_INSET * 2
+    if wrapW >= 40 then
+      local wrapH = (tonumber(ns.matTrackEstimateOverlayHeight(text, wrapW, fontH)) or 0) + 24
+      if wrapH > h then h = wrapH end
+    end
+  end
   if h < sh then h = sh end
   -- 0.3.20: colored overlay can wrap taller than the plaintext (have/need
   -- and PART n READY). The scroll child must be at least that tall or the
@@ -910,10 +926,16 @@ local function updateEditHeight()
   -- itself). Blizzard's own scrolling edit boxes set the width once
   -- (Blizzard_SharedXML/Shared/InputBox/InputBoxTemplates.lua:90) and never
   -- from OnTextChanged.
+  -- 0.20.4: size the plain scroll child, the EditBox, and the overlay
+  -- together so they stay the same height while the note scrolls.
   local wrote = false
   if S.editSetH ~= h then
     S.editSetH = h
     edit:SetHeight(h)
+    if scrollChild and scrollChild.SetHeight then scrollChild:SetHeight(h) end
+    S.scrollChildGrowH = nil
+    local overlay = overlayFrame()
+    if overlay and overlay.SetHeight then overlay:SetHeight(h) end
     wrote = true
   end
   local sw = safe(scroll:GetWidth()) or 200
@@ -923,7 +945,13 @@ local function updateEditHeight()
   if inner < 20 then inner = math.max(8, sw - 8) end
   if sw > 20 and S.editSetW ~= inner then
     S.editSetW = inner
+    -- scrollChild width is the source of truth. edit and overlay are
+    -- anchored TOPLEFT+TOPRIGHT to it, but the Lua test stubs read GetWidth
+    -- from the last SetWidth, so keep the explicit widths in sync.
+    if scrollChild and scrollChild.SetWidth then scrollChild:SetWidth(inner) end
     edit:SetWidth(inner)
+    local overlay = overlayFrame()
+    if overlay and overlay.SetWidth then overlay:SetWidth(inner) end
     wrote = true
   end
   -- 0.20.1: after the scroll child grows or shrinks (Track mats overlay),
@@ -941,7 +969,8 @@ local function updateEditHeight()
         range = tonumber(safe(scroll:GetVerticalScrollRange())) or 0
       else
         local view = tonumber(safe(scroll:GetHeight())) or 0
-        local childH = tonumber(safe(edit:GetHeight())) or 0
+        local child = scrollChild or edit
+        local childH = tonumber(safe(child:GetHeight())) or 0
         range = childH - view
         if range < 0 then range = 0 end
       end
@@ -2869,7 +2898,8 @@ local function buildWindow()
   more:Hide()
   S.moreBtn = more
 
-  -- Scrollable multi-line edit box
+  -- Scrollable multi-line edit box. 0.20.4: a plain Frame is the scroll
+  -- child so the EditBox and the Track mats overlay can scroll as siblings.
   local scroll
   local okScroll, sc = pcall(CreateFrame, "ScrollFrame", "ForeverPriceNotesScroll", win, "UIPanelScrollFrameTemplate")
   if okScroll and sc then
@@ -2910,7 +2940,17 @@ local function buildWindow()
   end
   S.scroll = scroll
 
-  local edit = CreateFrame("EditBox", "ForeverPriceNotesEdit", scroll)
+  -- Plain Frame, no SetClipsChildren: the ScrollFrame clips the viewport.
+  -- An EditBox as the scroll child clips child frames to one viewport
+  -- measured from the top of the box (WoW Forever 1.60.1), which left the
+  -- Track mats overlay blank partway down a scrolled note.
+  local scrollChild = CreateFrame("Frame", "ForeverPriceNotesScrollChild", scroll)
+  scrollChild:SetWidth(380)
+  scrollChild:SetHeight(200)
+  if scrollChild.EnableMouse then scrollChild:EnableMouse(false) end
+  S.scrollChild = scrollChild
+
+  local edit = CreateFrame("EditBox", "ForeverPriceNotesEdit", scrollChild)
   edit:SetMultiLine(true)
   edit:SetAutoFocus(false)
   fontObject(edit, "ChatFontNormal")
@@ -2925,6 +2965,10 @@ local function buildWindow()
   if edit.SetAltArrowKeyMode then pcall(edit.SetAltArrowKeyMode, edit, false) end
   edit:SetWidth(380)
   edit:SetHeight(200)
+  if edit.ClearAllPoints then edit:ClearAllPoints() end
+  edit:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, 0)
+  edit:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, 0)
+  if edit.EnableMouse then edit:EnableMouse(true) end
   if edit.SetHyperlinksEnabled then
     pcall(edit.SetHyperlinksEnabled, edit, true)
   end
@@ -2983,6 +3027,47 @@ local function buildWindow()
   end)
   edit:SetScript("OnSizeChanged", function(_, w, h)
     keylog("EditSize", "w=" .. fmtv(w) .. " h=" .. fmtv(h))
+    -- If the client grows the EditBox past the height we set, grow the
+    -- scroll child and overlay to match. Never SetHeight the EditBox here:
+    -- that would bring back the 0.2.9 resize loop.
+    h = tonumber(safe(h))
+    if S.scrollChild and h and h > (S.editSetH or 0) + 1 and S.scrollChildGrowH ~= h then
+      S.scrollChildGrowH = h
+      S.scrollChild:SetHeight(h)
+      local ov = overlayFrame()
+      if ov and ov.SetHeight then ov:SetHeight(h) end
+      if S.scroll and S.scroll.UpdateScrollChildRect then
+        pcall(S.scroll.UpdateScrollChildRect, S.scroll)
+      end
+    elseif S.scrollChild and h and S.scrollChildGrowH and S.editSetH and h <= S.editSetH + 1 then
+      -- The client shrank the box back: drop the extra height we added.
+      S.scrollChildGrowH = nil
+      S.scrollChild:SetHeight(S.editSetH)
+      local ov = overlayFrame()
+      if ov and ov.SetHeight then ov:SetHeight(S.editSetH) end
+      if S.scroll and S.scroll.UpdateScrollChildRect then
+        pcall(S.scroll.UpdateScrollChildRect, S.scroll)
+      end
+      -- Shrinking while scrolled into the extra height must not leave the
+      -- viewport past the end of the shorter scroll child.
+      if S.scroll and S.scroll.GetVerticalScroll and S.scroll.SetVerticalScroll then
+        local cur = tonumber(safe(S.scroll:GetVerticalScroll())) or 0
+        local range
+        if S.scroll.GetVerticalScrollRange then
+          range = tonumber(safe(S.scroll:GetVerticalScrollRange())) or 0
+        else
+          local view = tonumber(safe(S.scroll:GetHeight())) or 0
+          local childH = tonumber(safe(S.scrollChild:GetHeight())) or 0
+          range = childH - view
+          if range < 0 then range = 0 end
+        end
+        if cur > range then
+          S.scroll:SetVerticalScroll(range)
+          local slider = S.scrollSlider
+          if slider and slider.SetValue then slider:SetValue(range) end
+        end
+      end
+    end
   end)
   edit:SetScript("OnEscapePressed", function(self)
     -- Close the zone list first; do not close the notes window on this press.
@@ -3225,7 +3310,7 @@ local function buildWindow()
       end
     end
   end)
-  scroll:SetScrollChild(edit)
+  scroll:SetScrollChild(scrollChild)
   -- Clicking anywhere in the notes area focuses the box and puts the cursor on
   -- the clicked line (0.2.4). The box is also kept at least as tall as the
   -- visible area, so the whole area is the box itself.
@@ -3767,6 +3852,7 @@ local function buildWindow()
       relayout = function() layoutTabs() end, -- 0.8.0: toolbar row count changed
       getEdit = function() return S.edit end,
       getScroll = function() return S.scroll end,
+      getScrollChild = function() return S.scrollChild end,
       getWin = function() return S.win end,
       getDB = function() return db end,
       getTab = function() return currentTab() end,

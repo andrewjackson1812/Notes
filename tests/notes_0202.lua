@@ -31,9 +31,9 @@ do
   local chunk, err = loadfile(root .. "/ForeverPriceNotes/Logic.lua")
   if not chunk then error(err) end
   chunk("ForeverPriceNotes", ns)
-  check("version 0.20.3", ns.VERSION == "0.20.3", ns.VERSION)
+  check("version 0.20.4", ns.VERSION == "0.20.4", ns.VERSION)
   local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
-  check("toc version 0.20.3", toc:find("## Version: 0.20.3", 1, true) ~= nil)
+  check("toc version 0.20.4", toc:find("## Version: 0.20.4", 1, true) ~= nil)
   check("toc interface 16001", toc:find("## Interface: 16001", 1, true) ~= nil)
 end
 
@@ -275,6 +275,11 @@ local function widget(name, typ, parent)
     local fn = self._scripts.OnClick
     if fn then fn(self, "LeftButton") end
   end
+  function t:SetScrollChild(child)
+    self._scrollChild = child
+    if child and child.SetParent then child:SetParent(self) end
+  end
+  function t:GetScrollChild() return self._scrollChild end
   setmetatable(t, {
     __index = function(self, k)
       if type(k) ~= "string" or k:sub(1, 1) == "_" then return nil end
@@ -440,7 +445,7 @@ fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD", true, false)
 
 
-check("loaded version", ns.VERSION == "0.20.3", ns.VERSION)
+check("loaded version", ns.VERSION == "0.20.4", ns.VERSION)
 
 local mouseX, mouseY = 120, 420
 _G.GetCursorPosition = function() return mouseX, mouseY end

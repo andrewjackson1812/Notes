@@ -31,8 +31,8 @@ do
   local chunk, err = loadfile(root .. "/ForeverPriceNotes/Logic.lua")
   if not chunk then error(err) end
   chunk("ForeverPriceNotes", ns)
-  check("version 0.20.3", ns.VERSION == "0.20.3", ns.VERSION)
-  check("toc version 0.20.3", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.3", 1, true) ~= nil)
+  check("version 0.20.4", ns.VERSION == "0.20.4", ns.VERSION)
+  check("toc version 0.20.4", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.4", 1, true) ~= nil)
   check("toc interface 16001", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Interface: 16001", 1, true) ~= nil)
 
   check("raw item type", ns.hyperlinkType("item:2589") == "item")
@@ -306,6 +306,11 @@ local function widget(name, typ, parent)
     local fn = self._scripts.OnClick
     if fn then fn(self, "LeftButton") end
   end
+  function t:SetScrollChild(child)
+    self._scrollChild = child
+    if child and child.SetParent then child:SetParent(self) end
+  end
+  function t:GetScrollChild() return self._scrollChild end
   setmetatable(t, {
     __index = function(self, k)
       if type(k) ~= "string" or k:sub(1, 1) == "_" then return nil end
@@ -470,7 +475,7 @@ fire("ADDON_LOADED", name)
 fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD", true, false)
 
-check("loaded version", ns.VERSION == "0.20.3", ns.VERSION)
+check("loaded version", ns.VERSION == "0.20.4", ns.VERSION)
 
 ns.Notes_ShowWindow()
 local edit = _G.ForeverPriceNotesEdit
@@ -522,7 +527,7 @@ if scroll then
     if type(orig) == "function" then return orig(self, ...) end
   end
   scroll.GetVerticalScrollRange = function(self)
-    local child = edit
+    local child = (self.GetScrollChild and self:GetScrollChild()) or edit
     local view = self:GetHeight() or 0
     local h = child and child:GetHeight() or 0
     local r = h - view

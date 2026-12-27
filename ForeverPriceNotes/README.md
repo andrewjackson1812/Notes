@@ -1,4 +1,12 @@
-# Notes 0.20.3
+# Notes 0.20.4
+
+## 0.20.4 (27 Dec 2026): Track mats overlay scroll, EditBox hide, scroll restore
+
+- Track mats no longer blanks the lower pane when the note is scrolled. The notes ScrollFrame now uses a plain Frame as its scroll child, and the EditBox and overlay are siblings on that Frame so the ScrollFrame clips the viewport.
+- Turning Track mats On hides the EditBox with alpha 0, so its text no longer bleeds through at a different scroll offset. Clicking the note still focuses the EditBox, hides the overlay, and restores alpha 1. Opening or toggling Track mats never auto-focuses the box.
+- Toggling Track mats keeps the current vertical scroll offset, including after the next-frame overlay remeasure, clamped to the valid scroll range.
+- Overlay line 1 uses the same text insets as the EditBox and stays below the Track mats button row.
+- Version 0.20.4 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/notes_0204.lua`. Checksums: `ForeverPriceNotes_v0.20.4.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.3 (27 Dec 2026): mining minimap crash, rotating minimap, arrow Next >, Mount Hyjal roads
 

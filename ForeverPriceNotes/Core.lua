@@ -3039,6 +3039,15 @@ local function buildWindow()
       if S.scroll and S.scroll.UpdateScrollChildRect then
         pcall(S.scroll.UpdateScrollChildRect, S.scroll)
       end
+    elseif S.scrollChild and h and S.scrollChildGrowH and S.editSetH and h <= S.editSetH + 1 then
+      -- The client shrank the box back: drop the extra height we added.
+      S.scrollChildGrowH = nil
+      S.scrollChild:SetHeight(S.editSetH)
+      local ov = overlayFrame()
+      if ov and ov.SetHeight then ov:SetHeight(S.editSetH) end
+      if S.scroll and S.scroll.UpdateScrollChildRect then
+        pcall(S.scroll.UpdateScrollChildRect, S.scroll)
+      end
     end
   end)
   edit:SetScript("OnEscapePressed", function(self)

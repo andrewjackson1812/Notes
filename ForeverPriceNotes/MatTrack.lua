@@ -490,6 +490,13 @@ local function refresh()
 end
 
 local function refreshKeepScroll()
+  -- While the box has focus the overlay stays hidden and the caret-follow
+  -- in Core owns the scroll; a deferred restore could undo it.
+  local edit = editBox()
+  if edit and edit.HasFocus and edit:HasFocus() then
+    refresh()
+    return
+  end
   local saved = captureVerticalScroll()
   refresh()
   restoreVerticalScroll(saved)

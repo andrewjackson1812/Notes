@@ -663,6 +663,37 @@ ns.MatTrack_TrackAll()
 flushTimers()
 check("N2 scroll stays 80 after bag refresh and Track all", (scroll:GetVerticalScroll() or 0) == 80, scroll:GetVerticalScroll())
 
+-- S3: client grow then shrink of the EditBox must grow and then drop extra scroll-child height.
+overlayFrame, overlayText, overlayOn = ns.MatTrack_OverlayForTest()
+local setH = edit:GetHeight() or 0
+check("S3 have a set edit height", setH > 0, tostring(setH))
+local editSize = edit.GetScript and edit:GetScript("OnSizeChanged")
+edit:SetHeight(800)
+if editSize then editSize(edit, edit:GetWidth() or 0, 800) end
+check("S3 grow scroll child to 800", (scrollChild and scrollChild:GetHeight() or 0) == 800, scrollChild and scrollChild:GetHeight())
+check("S3 grow overlay to 800", overlayFrame and (overlayFrame:GetHeight() or 0) == 800, overlayFrame and overlayFrame:GetHeight())
+edit:SetHeight(setH)
+if editSize then editSize(edit, edit:GetWidth() or 0, setH) end
+check("S3 shrink scroll child back to editSetH", (scrollChild and scrollChild:GetHeight() or 0) == setH, "child=" .. tostring(scrollChild and scrollChild:GetHeight()) .. " setH=" .. tostring(setH))
+check("S3 shrink overlay back to editSetH", overlayFrame and (overlayFrame:GetHeight() or 0) == setH, "overlay=" .. tostring(overlayFrame and overlayFrame:GetHeight()) .. " setH=" .. tostring(setH))
+
+-- S4: while the EditBox has focus, a bag refresh must not restore an older scroll.
+if edit.SetFocus then edit:SetFocus() end
+local focusGained = edit.GetScript and edit:GetScript("OnEditFocusGained")
+if focusGained then focusGained(edit) end
+flushTimers()
+check("S4 edit has focus", edit.HasFocus and edit:HasFocus())
+scroll:SetVerticalScroll(80)
+fire("BAG_UPDATE")
+for i = 1, #frames do
+  local f = frames[i]
+  local upd = f._scripts and f._scripts.OnUpdate
+  if upd and f._shown then upd(f, 0.3) end
+end
+scroll:SetVerticalScroll(40)
+flushTimers()
+check("S4 focused bag refresh keeps newer scroll", (scroll:GetVerticalScroll() or 0) == 40, scroll:GetVerticalScroll())
+
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))
   os.exit(1)

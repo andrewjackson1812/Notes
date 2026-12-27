@@ -63,8 +63,28 @@ local function widget(name, typ, parent)
   function t:IsEventRegistered(ev) return self._events[ev] == true end
   function t:SetParent(p) self._parent = p end
   function t:GetParent() return self._parent end
-  function t.SetPoint() end
+  function t:SetPoint(point, a, b, c, d)
+    local x, y
+    if type(a) == "number" then
+      x, y = a, b
+    elseif type(b) == "number" then
+      x, y = b, c
+    elseif type(c) == "number" then
+      x, y = c, d
+    end
+    self._point = point
+    self._px, self._py = x or 0, y or 0
+  end
   function t.ClearAllPoints() end
+  function t:GetBottom()
+    if self._point == "BOTTOMLEFT" then return self._py or 0 end
+    return 0
+  end
+  function t:GetTop()
+    local bottom = 0
+    if self.GetBottom then bottom = self:GetBottom() or 0 end
+    return bottom + (self._h or 0)
+  end
   function t.SetAllPoints() end
   function t:SetSize(w, h) self._w, self._h = w, h end
   function t:SetWidth(w) self._w = w end
@@ -79,9 +99,13 @@ local function widget(name, typ, parent)
     s = s or ""
     -- Forever EditBox:SetText silently rejects Battle.net KString lines.
     local token = _G.FPN_TEST_BNET_TOKEN
-    if (self._rejectBnet or _G.FPN_TEST_REJECT_BNET) and type(token) == "string"
-        and type(s) == "string" and s:find(token, 1, true) then
-      self._text = ""
+    local reject = (self._rejectBnet or _G.FPN_TEST_REJECT_BNET) and type(s) == "string"
+      and ((type(token) == "string" and s:find(token, 1, true))
+        or (_G.FPN_TEST_REJECT_K and s:find("|K", 1, true)))
+    if reject then
+      if not _G.FPN_TEST_BNET_KEEP_OLD then
+        self._text = ""
+      end
     else
       self._text = s
     end
@@ -122,7 +146,6 @@ local function widget(name, typ, parent)
   function t.SetAlpha() end
   function t.GetEffectiveScale() return 1 end
   function t.GetLeft() return 0 end
-  function t.GetBottom() return 0 end
   function t.RegisterForClicks() end
   setmetatable(t, {
     __index = function(self, k)
@@ -289,8 +312,12 @@ local rem3, exp3 = ns.Explorer_FilterRemaining(elwynn, {}, rects)
 check("empty criteria falls back to textures", exp3 == 1, exp3)
 check("empty criteria remaining from textures", #rem3 == tot2 - 1)
 
--- overlay primary wins over rects
-local _, exp4 = ns.Explorer_FilterRemaining(elwynn, overlay, rects)
+-- overlay primary wins for rows that exist; missing rows fall back to rects
+local overlayAll = {}
+for i = 1, #elwynn.areas do
+  overlayAll[elwynn.areas[i][1]] = overlay[elwynn.areas[i][1]] == true
+end
+local _, exp4 = ns.Explorer_FilterRemaining(elwynn, overlayAll, rects)
 check("criteria primary over textures", exp4 == 2, exp4)
 
 -- ---------------------------------------------------------------- order / route
@@ -364,7 +391,7 @@ if ns.Layout_NotesPlan and ns.Layout_Issues then
   local onLabel = onRect and onRect.label
   check(
     "notes plan keeps explorerOn true",
-    onLabel == "Explorer: On" or onLabel == "Stop" or onLabel == "On",
+    onLabel == "Explorer: On" or onLabel == "Explore: On" or onLabel == "Expl: On",
     onLabel
   )
   check(
@@ -382,13 +409,34 @@ if ns.Layout_MapBarPlan then
   local narOff = ns.Layout_MapBarPlan(180, false)
   local narOn = ns.Layout_MapBarPlan(180, true)
   check("wide Explorer width 72/88", wideOff.explorerW == 72 and wideOn.explorerW == 88)
-  check("medium Explorer width 64/44", medOff.explorerW == 64 and medOn.explorerW == 44)
-  check("narrow Explorer width 38/30", narOff.explorerW == 38 and narOn.explorerW == 30)
+  local midOff = ns.Layout_MapBarPlan(270, false)
+  local midOn = ns.Layout_MapBarPlan(270, true)
+  check("medium Explorer width 64 and Explore: On", midOff.explorerW == 64 and midOn.explorerLabel == "Explore: On")
+  check("compact tier through 260", medOff.explorerLabel == "Expl" and medOn.explorerLabel == "Expl: On")
+  check(
+    "compact coord width stays >= 60 at 230-260",
+    ns.Layout_MapBarPlan(230, false).coordW >= 60
+      and ns.Layout_MapBarPlan(260, true).coordW >= 60
+  )
+  check("narrow Explorer width 38 and Expl: On", narOff.explorerW == 38 and narOn.explorerLabel == "Expl: On")
+  local barOverlap = 0
+  for w = 180, 980, 10 do
+    for _, on in ipairs({ false, true }) do
+      local bar = ns.Layout_MapBarPlan(w, on)
+      local used = bar.coordW + bar.explorerW + bar.resetW + bar.addPinW + bar.gap * 3
+      if used > w + 0.1 and bar.coordW > 8 then barOverlap = barOverlap + 1 end
+    end
+  end
+  check("coord bar buttons fit 180-980 off and on", barOverlap == 0, barOverlap)
 end
 
 -- ---------------------------------------------------------------- runtime
 local db = { travelArrow = {} }
-ns.TravelArrow_Init({ getDB = function() return db end, say = function() end })
+local travelSays = {}
+ns.TravelArrow_Init({
+  getDB = function() return db end,
+  say = function(msg) travelSays[#travelSays + 1] = msg end,
+})
 ns.Explorer_Init({ say = function(msg) printed[#printed + 1] = msg end })
 
 local function lastPrint()
@@ -466,6 +514,7 @@ check("found current area row", currentArea ~= nil)
 printed = {}
 criteriaDone[currentArea[1]] = true
 ns.Explorer_OnEvent("CRITERIA_UPDATE")
+ns.Explorer_OnUpdate(1.1)
 check("discovered message", printedHas("Notes Explorer: Discovered " .. currentArea[2]), lastPrint())
 check("discovered count", printedHas("/" .. #elwynn.areas .. " in Elwynn Forest"), lastPrint())
 check("auto-advanced off discovered", ns.Explorer_GetStatus().area ~= currentArea[2], ns.Explorer_GetStatus().area)
@@ -493,6 +542,15 @@ end
 ns.TravelArrow_Refresh()
 check("explorer does not auto-clear at 10 yards", ns.Explorer_Active() == true)
 check("explorer mode stays after arrive yards", ns.TravelArrow_ExplorerMode() == true)
+check(
+  "explorer under 15 yards says look around",
+  ns.TravelArrow_YardsText() == "Look around here",
+  ns.TravelArrow_YardsText()
+)
+local coordLine = ns.TravelArrow_CoordText() or ""
+check("explorer progress sits on the coord line", coordLine:find("%(%d+/%d+%)") ~= nil, coordLine)
+local labelLine = ns.TravelArrow_LabelText() or ""
+check("explorer label is the subzone name only", labelLine:find("%(%d+/%d+%)") == nil, labelLine)
 
 -- Complete every remaining area
 printed = {}
@@ -500,6 +558,7 @@ for i = 1, #elwynn.areas do
   criteriaDone[elwynn.areas[i][1]] = true
 end
 ns.Explorer_OnEvent("CRITERIA_UPDATE")
+ns.Explorer_OnUpdate(1.1)
 check("fully explored message", printedHas("fully explored"), lastPrint())
 check("stops when zone complete", ns.Explorer_Active() == false)
 ev = ns.Explorer_EventFrame()
@@ -518,6 +577,7 @@ exploredTextures = {
 }
 printed = {}
 ns.Explorer_OnEvent("MAP_EXPLORATION_UPDATED")
+ns.Explorer_OnUpdate(1.1)
 check("texture fallback discovers area", printedHas("Discovered " .. a[2]), lastPrint())
 ns.Explorer_Stop(true)
 
@@ -553,6 +613,98 @@ ns.Explorer_Stop(true)
 check("stop Explorer restores hidden waypoint", db.travelArrow.hidden == true, db.travelArrow.hidden)
 arrowFrame = ns.TravelArrow_Frame()
 check("closed waypoint stays closed after Explorer", arrowFrame and not arrowFrame:IsShown())
+
+-- M1: Next/Prev must not bounce after the 1s refresh.
+criteriaDone = {}
+playerX, playerY = 0.5, 0.5
+check("start for M1", ns.Explorer_Start(1429) == true)
+local firstStop = ns.Explorer_GetStatus().area
+local seenStops = { [firstStop] = true }
+local repeated = false
+for _ = 1, 5 do
+  ns.Explorer_Next()
+  ns.Explorer_OnUpdate(1.1)
+  local now = ns.Explorer_GetStatus().area
+  if seenStops[now] then repeated = true end
+  seenStops[now] = true
+end
+check("M1 five Next presses never repeat a stop", not repeated)
+ns.Explorer_Stop(true)
+check("restart for M1 prev", ns.Explorer_Start(1429) == true)
+local m1First = ns.Explorer_GetStatus().area
+ns.Explorer_Next()
+ns.Explorer_OnUpdate(1.1)
+ns.Explorer_Prev()
+check(
+  "M1 Next then refresh then Prev returns to first",
+  ns.Explorer_GetStatus().area == m1First,
+  ns.Explorer_GetStatus().area
+)
+ns.Explorer_Stop(true)
+
+-- M2: no-position Explorer ticks print the waypoint warning once.
+check("start for M2", ns.Explorer_Start(1429) == true)
+travelSays = {}
+playerMap = nil
+for _ = 1, 5 do
+  ns.Explorer_OnUpdate(1.1)
+  ns.TravelArrow_Refresh()
+end
+local warnCount = 0
+for i = 1, #travelSays do
+  if tostring(travelSays[i]):find("Waypoint arrow:", 1, true) then
+    warnCount = warnCount + 1
+  end
+end
+check("M2 Waypoint arrow warning prints only once", warnCount == 1, warnCount)
+playerMap = 1429
+ns.Explorer_Stop(true)
+
+-- S3: BOTTOMLEFT saved position keeps the top edge when Explorer grows the frame.
+db.travelArrow.x, db.travelArrow.y = 120, 200
+local arrowF = ns.TravelArrow_Frame()
+if arrowF then
+  arrowF._h = 128
+  arrowF:SetPoint("BOTTOMLEFT", nil, "BOTTOMLEFT", 120, 200)
+end
+local topBefore = arrowF and arrowF.GetTop and arrowF:GetTop() or nil
+check("start for S3", ns.Explorer_Start(1429) == true)
+arrowF = ns.TravelArrow_Frame()
+local topAfter = arrowF and arrowF.GetTop and arrowF:GetTop() or nil
+check(
+  "S3 Explorer height grow does not jump the top edge",
+  topBefore ~= nil and topAfter == topBefore,
+  tostring(topBefore) .. " -> " .. tostring(topAfter)
+)
+ns.Explorer_Stop(true)
+
+-- S7: a missing criteria row falls back to explored textures for that area.
+criteriaDone = {}
+local missing = elwynn.areas[#elwynn.areas]
+_G.GetAchievementNumCriteria = function(achID)
+  if achID == 776 then return #elwynn.areas - 1 end
+  return 0
+end
+exploredTextures = {
+  { offsetX = missing[5], offsetY = missing[6], textureWidth = missing[7], textureHeight = missing[8] },
+}
+local overlayS7 = {}
+for k = 1, #elwynn.areas - 1 do
+  overlayS7[elwynn.areas[k][1]] = false
+end
+local remS7 = ns.Explorer_FilterRemaining(elwynn, overlayS7, {
+  [ns.Explorer_RectKey(missing[5], missing[6], missing[7], missing[8])] = true,
+})
+local stuck = false
+for i = 1, #remS7 do
+  if remS7[i][1] == missing[1] then stuck = true end
+end
+check("S7 missing criteria row uses texture fallback", not stuck)
+_G.GetAchievementNumCriteria = function(achID)
+  if achID == 776 then return #elwynn.areas end
+  return 0
+end
+exploredTextures = {}
 
 -- Slash / source
 local core = readFile("ForeverPriceNotes/Core.lua")
@@ -654,6 +806,39 @@ check("protected count is 2", C and (C.protected or 0) == 2, C and C.protected)
 local statusText = C and C.status and C.status.GetText and C.status:GetText() or ""
 check("status reports protected lines", statusText:find("2 protected", 1, true) ~= nil, statusText)
 check("status does not call protected lines hidden", statusText:find("hidden", 1, true) == nil, statusText)
+
+-- N1a: Links toggle re-reads raw lines and keeps the protected count.
+if C then
+  C.keepCodes = not C.keepCodes
+  ns.ChatCopy_Refresh()
+  check("N1a Links toggle keeps protected count", (C.protected or 0) == 2, C.protected)
+  C.keepCodes = false
+end
+
+-- N1b: a reject that keeps the previous text still gets caught after clearing.
+_G.FPN_TEST_BNET_KEEP_OLD = true
+if C and C.edit then C.edit._text = "stale text" end
+ns.ChatCopy_Refresh()
+shown = C and C.edit and (C.edit:GetText() or "") or ""
+check("N1b keep-old reject still shows plain lines", shown:find("Guild: hello there", 1, true) ~= nil, shown)
+check("N1b keep-old reject counts protected", C and (C.protected or 0) == 2, C and C.protected)
+_G.FPN_TEST_BNET_KEEP_OLD = false
+
+-- S9: Links Keep softens |K...|k before falling back to the placeholder.
+chatMessages = {
+  "Guild: hello there",
+  "|KBattleTag|k has come online.",
+  "Say: Stormwind is busy",
+}
+_G.FPN_TEST_REJECT_BNET = false
+_G.FPN_TEST_REJECT_K = true
+if C then C.keepCodes = true end
+ns.ChatCopy_Refresh()
+shown = C and C.edit and (C.edit:GetText() or "") or ""
+check("S9 softened K string is kept", shown:find("? has come online.", 1, true) ~= nil, shown)
+check("S9 does not need the full placeholder", shown:find("[protected Battle.net line]", 1, true) == nil, shown)
+_G.FPN_TEST_REJECT_K = false
+if C then C.keepCodes = false end
 check("OnTextChanged ran", textChanged > 0, textChanged)
 check("OnTextChanged no churn during probing", churnDuringProbe == 0, churnDuringProbe)
 check("UpdateScrollChildRect called", rectCalls > 0, rectCalls)
@@ -688,6 +873,8 @@ if C and C.edit then
 end
 
 check("HANDOFF lists merged PR 24", readFile("HANDOFF.md"):find("#24 (0.20.4)", 1, true) ~= nil)
+check("docs say N protected", readFile("CHANGELOG.md"):find("N protected", 1, true) ~= nil)
+check("Forever README says N protected", readFile("ForeverPriceNotes/README.md"):find("N protected", 1, true) ~= nil)
 
 rawprint(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

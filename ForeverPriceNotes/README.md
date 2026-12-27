@@ -6,7 +6,7 @@
 - Completion is read from `GetAchievementCriteriaInfo` (`assetID` = `WorldMapOverlay.ID`). If criteria are unavailable, `C_MapExplorationInfo.GetExploredMapTextures` is the fallback.
 - The Map tab coord bar and a taint-safe World Map overlay button toggle Explorer. `/pnotes explore` and `/notes explore` toggle the current zone; `/pnotes explore stop` stops it.
 - While Explorer is on, the Travel Arrow shows the subzone label, Prev / Next / Stop, and does not auto-clear at 10 yards. Typing a waypoint leaves Explorer mode.
-- Copy chat no longer goes blank when ChatFrame history contains Battle.net presence lines that `EditBox:SetText` silently rejects. Those lines become `[protected Battle.net line]`, and the status bar counts them as hidden.
+- Copy chat no longer goes blank when ChatFrame history contains Battle.net presence lines that `EditBox:SetText` silently rejects. Those lines become `[protected Battle.net line]`, and the status bar counts them as `N protected`.
 - Version 0.20.5 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/notes_0205.lua`. Checksums: `ForeverPriceNotes_v0.20.5.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.4 (27 Dec 2026): Track mats overlay scroll, EditBox hide, scroll restore

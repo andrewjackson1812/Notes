@@ -6,7 +6,7 @@ Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide no
 
 - Explorer guides remaining unexplored subzones on the Travel Arrow in all 43 Explore Azeroth zones, nearest-first, and auto-advances on discovery.
 - Toggle it from the Map tab, the World Map overlay button, or `/pnotes explore`. `/pnotes explore stop` stops it.
-- Copy chat no longer goes blank when chat history includes protected Battle.net presence lines.
+- Copy chat no longer goes blank when chat history includes protected Battle.net presence lines. Those lines show as `[protected Battle.net line]` and the status bar says `N protected`.
 
 ## 0.20.4
 

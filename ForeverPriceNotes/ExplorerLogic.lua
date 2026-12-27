@@ -89,10 +89,14 @@ function ns.Explorer_FilterRemaining(zone, exploredByOverlayID, exploredByRect)
     for i = 1, totalCount do
         local area = zone.areas[i]
         local explored = false
-        if overlayHas then
-            explored = overlayExplored(exploredByOverlayID, areaId(area))
+        local overlayID = areaId(area)
+        if overlayHas and exploredByOverlayID[overlayID] ~= nil then
+            explored = overlayExplored(exploredByOverlayID, overlayID)
         elseif type(exploredByRect) == "table" then
+            -- No criteria row for this overlay: fall back to map textures.
             explored = rectExplored(exploredByRect, area)
+        elseif overlayHas then
+            explored = overlayExplored(exploredByOverlayID, overlayID)
         end
         if explored then
             exploredCount = exploredCount + 1
@@ -228,9 +232,13 @@ function ns.Explorer_AreaName(area)
     return "Area"
 end
 
-function ns.Explorer_Label(area, done, total)
-    local name = ns.Explorer_AreaName(area)
+function ns.Explorer_Progress(done, total)
     done = tonumber(done) or 0
     total = tonumber(total) or 0
-    return string.format("%s (%d/%d)", name, done, total)
+    return string.format("(%d/%d)", done, total)
+end
+
+function ns.Explorer_Label(area, done, total)
+    local name = ns.Explorer_AreaName(area)
+    return name .. " " .. ns.Explorer_Progress(done, total)
 end

@@ -247,11 +247,8 @@ local function TextureMap(mapID)
 end
 
 local function ReadExplored(z, mapID)
-    local overlay = CriteriaMap(z and z.achID)
-    if overlay then
-        return overlay, nil
-    end
-    return nil, TextureMap(mapID)
+    -- Always read textures too: a missing criteria row falls back per area.
+    return CriteriaMap(z and z.achID), TextureMap(mapID)
 end
 
 local function PaintButtons()
@@ -279,7 +276,8 @@ local function PointArrow()
     if not area or not zoneMapID then
         return
     end
-    local label = ns.Explorer_Label(area, doneCount, totalCount)
+    local label = ns.Explorer_AreaName(area)
+    local progress = ns.Explorer_Progress(doneCount, totalCount)
     if type(ns.TravelArrow_SetExplorer) == "function" then
         ns.TravelArrow_SetExplorer(
             zoneMapID,
@@ -294,7 +292,8 @@ local function PointArrow()
             end,
             function()
                 ns.Explorer_Stop()
-            end
+            end,
+            progress
         )
     end
 end
@@ -395,38 +394,35 @@ local function RefreshProgress(announce)
         ns.Explorer_Stop(true)
         return
     end
-    if announce and #newly > 0 then
+    local current = ns.Explorer_RouteCurrent(route)
+    local keepID = current and current[1]
+    local still = {}
+    for i = 1, #remaining do
+        still[remaining[i][1]] = remaining[i]
+    end
+    local keptStops = {}
+    local keepIndex = nil
+    if route and type(route.stops) == "table" then
+        for i = 1, #route.stops do
+            local stop = route.stops[i]
+            local id = stop and stop[1]
+            if id and still[id] then
+                keptStops[#keptStops + 1] = still[id]
+                if id == keepID then
+                    keepIndex = #keptStops
+                end
+            end
+        end
+    end
+    local resort = (announce and #newly > 0)
+        or keepIndex == nil
+        or #keptStops ~= #remaining
+    if resort then
         local px, py = PlayerXY(zoneMapID)
         ns.Explorer_RouteRemoveExplored(route, remaining, px, py)
     else
-        -- Keep the current stop if it is still remaining; drop explored ones.
-        local current = ns.Explorer_RouteCurrent(route)
-        local keepID = current and current[1]
-        local kept = nil
-        for i = 1, #remaining do
-            if remaining[i][1] == keepID then
-                kept = remaining[i]
-            end
-        end
-        if kept then
-            local ordered = { kept }
-            local px, py = kept[3], kept[4]
-            local rest = {}
-            for i = 1, #remaining do
-                if remaining[i][1] ~= keepID then
-                    rest[#rest + 1] = remaining[i]
-                end
-            end
-            local tail = ns.Explorer_OrderNearest(rest, px, py)
-            for i = 1, #tail do
-                ordered[#ordered + 1] = tail[i]
-            end
-            route.stops = ordered
-            route.index = 1
-        else
-            local px, py = PlayerXY(zoneMapID)
-            ns.Explorer_RouteRemoveExplored(route, remaining, px, py)
-        end
+        route.stops = keptStops
+        route.index = keepIndex
     end
     PointArrow()
     PaintButtons()
@@ -436,7 +432,8 @@ function ns.Explorer_OnEvent(_)
     if not active then
         return
     end
-    RefreshProgress(true)
+    -- Coalesce criteria bursts: refresh once on the next 1s tick.
+    accum = REFRESH
 end
 
 function ns.Explorer_OnUpdate(elapsed)
@@ -597,6 +594,21 @@ local function PlaceWorldButton()
     worldBtn:ClearAllPoints()
     -- Bottom-left of the world map, clear of close (top-right) and zoom.
     worldBtn:SetPoint("BOTTOMLEFT", _G.WorldMapFrame, "BOTTOMLEFT", 12, 12)
+    local wm = _G.WorldMapFrame
+    if type(wm.GetFrameStrata) == "function" then
+        local ok, strata = pcall(wm.GetFrameStrata, wm)
+        strata = ok and Plain(strata) or nil
+        if type(strata) == "string" and strata ~= "" then
+            pcall(worldBtn.SetFrameStrata, worldBtn, strata)
+        end
+    end
+    if type(wm.GetFrameLevel) == "function" then
+        local ok, lvl = pcall(wm.GetFrameLevel, wm)
+        lvl = ok and PlainNum(lvl) or nil
+        if lvl then
+            pcall(worldBtn.SetFrameLevel, worldBtn, lvl + 20)
+        end
+    end
 end
 
 local function ShowWorldButton()

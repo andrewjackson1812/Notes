@@ -6,7 +6,7 @@
 - Live completion uses `GetAchievementNumCriteria` / `GetAchievementCriteriaInfo` (`assetID` equals `WorldMapOverlay.ID`). If that API is missing or returns 0 criteria, Notes falls back to `C_MapExplorationInfo.GetExploredMapTextures`.
 - Toggle Explorer from the Map tab coord bar, the World Map overlay button, or `/pnotes explore` (`/notes explore`). `/pnotes explore stop` stops it. Events and the 1.0s refresh run only while Explorer is active.
 - Explorer mode shows the subzone label plus Prev, Next, and Stop on the Travel Arrow, and does not auto-clear at 10 yards. A manual `TravelArrow_Set` leaves Explorer mode.
-- Copy chat stays filled when chat history includes Battle.net presence lines that Forever's `EditBox:SetText` silently rejects. Notes probes each line, replaces only the protected ones with `[protected Battle.net line]`, and counts them in the hidden total.
+- Copy chat stays filled when chat history includes Battle.net presence lines that Forever's `EditBox:SetText` silently rejects. Notes probes each line, replaces only the protected ones with `[protected Battle.net line]`, and counts them as `N protected`.
 - Version 0.20.5 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/notes_0205.lua`. Checksums: `ForeverPriceNotes_v0.20.5.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.4 (27 Dec 2026): Track mats overlay scroll, EditBox hide, scroll restore

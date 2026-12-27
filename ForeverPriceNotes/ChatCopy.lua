@@ -11,7 +11,7 @@
 -- the fallback when the chat history cannot be read.
 local _, ns = ...
 
-local C = { keepCodes = false, lines = {}, hidden = 0, source = nil }
+local C = { keepCodes = false, lines = {}, hidden = 0, protected = 0, source = nil }
 ns._ChatCopy = C
 
 local ring = ns.ChatCopy_RingNew(ns.CHAT_COPY_CAP)
@@ -159,20 +159,48 @@ local function formattedLine(line)
   return ns.ChatCopy_Strip(line)
 end
 
+local function copyLines(lines)
+  local view = {}
+  for i = 1, #(lines or {}) do
+    view[i] = lines[i]
+  end
+  return view
+end
+
+local function clearEditForProbe()
+  if not C.edit then return end
+  pcall(C.edit.SetText, C.edit, "")
+end
+
+local function probeSetText(text)
+  if not C.edit then return false end
+  clearEditForProbe()
+  local okSet = pcall(C.edit.SetText, C.edit, text)
+  if not okSet then return false end
+  return #text == 0 or #editPlainText() > 0
+end
+
 -- Forever 1.60.1 EditBox:SetText can silently reject a combined string
 -- that contains a Battle.net KString, leaving GetText() empty. Probe
 -- each formatted line and replace only the ones the EditBox rejects.
-local function sanitizeProtectedLines()
-  if not C.edit then return 0 end
+local function sanitizeProtectedLines(view)
+  if not C.edit or type(view) ~= "table" then return 0 end
   local replaced = 0
   C.probing = true
   local ok = pcall(function()
-    for i = 1, #C.lines do
-      local line = formattedLine(C.lines[i])
+    for i = 1, #view do
+      local line = formattedLine(view[i])
       if type(line) == "string" and #line > 0 then
-        local okSet = pcall(C.edit.SetText, C.edit, line)
-        if (not okSet) or #(editPlainText()) == 0 then
-          C.lines[i] = ns.CHAT_COPY_PROTECTED_LINE
+        if not probeSetText(line) then
+          local softened = line
+          if line:find("|K", 1, true) then
+            softened = line:gsub("|K.-|k", "?")
+          end
+          if softened ~= line and probeSetText(softened) then
+            view[i] = softened
+          else
+            view[i] = ns.CHAT_COPY_PROTECTED_LINE
+          end
           replaced = replaced + 1
         end
       end
@@ -187,20 +215,24 @@ end
 
 -- Put the collected lines into the box. Only writes when the text differs.
 local function showLines()
-  local text = ns.ChatCopy_Join(C.lines, C.keepCodes)
+  local view = copyLines(C.lines)
+  local text = ns.ChatCopy_Join(view, C.keepCodes)
   C.sel = nil
   C.shown = text
   C.protected = 0
   if C.edit then
-    local cur = plain(C.edit:GetText())
-    if cur ~= text then C.edit:SetText(text) end
+    C.probing = true
+    clearEditForProbe()
+    C.probing = false
+    C.edit:SetText(text)
     if #text > 0 and #editPlainText() == 0 then
-      local n = sanitizeProtectedLines()
+      local n = sanitizeProtectedLines(view)
       if n > 0 then
         C.protected = n
       end
-      text = ns.ChatCopy_Join(C.lines, C.keepCodes)
+      text = ns.ChatCopy_Join(view, C.keepCodes)
       C.shown = text
+      clearEditForProbe()
       C.edit:SetText(text)
     end
     if C.edit.SetCursorPosition then pcall(C.edit.SetCursorPosition, C.edit, #text) end

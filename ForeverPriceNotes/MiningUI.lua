@@ -1105,7 +1105,14 @@ function UI.Layout()
         status = statusText,
         measure = Measure,
         checkLabels = checkLabels(),
-        hyjal = zoneId == 2482,
+        hyjal = (function()
+            local show = CB("ShowHyjalPreset")
+            if show ~= nil then
+                return show == true
+            end
+            local L = ns.MiningLogic
+            return L and L.WantsHyjalRoad and L.WantsHyjalRoad(zoneId, CB("SelectedOreIds"), nil) == true
+        end)(),
     })
     UI.lastPlan = plan
     for i = 1, #W.tabs do

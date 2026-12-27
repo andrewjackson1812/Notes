@@ -29,6 +29,9 @@ local step = 1
 local routeToken
 local lastHeading = 0
 local inCombat = false
+-- After right-click Previous, hold this stop until the player leaves
+-- the arrival radius so RefreshArrow does not auto-advance right back.
+local heldStep = nil
 local NEXT_W, NEXT_H = 68, 26
 
 local function Callbacks()
@@ -295,6 +298,7 @@ local function ClusterPoints(route)
 end
 
 local function ResetStep(route)
+    heldStep = nil
     if not route then
         step = 1
         routeToken = nil
@@ -376,15 +380,24 @@ function UI.RefreshArrow()
         frame:Hide()
         return
     end
-    local before = step
-    local nxt = Logic.AdvanceArrowStep(step, n, yards, Logic.ARROW_ARRIVE_YARDS, false)
-    if nxt ~= step then
-        step = nxt
-        cluster = route.clusters[route.order[step]]
-        if cluster then
-            yards, heading = Logic.ArrowYardsAndHeading(px, py, cluster.x, cluster.y, route.width, route.height, facing)
+    if heldStep ~= nil then
+        if step ~= heldStep then
+            heldStep = nil
+        elseif type(yards) == "number" and yards > (Logic.ARROW_ARRIVE_YARDS or 10) then
+            heldStep = nil
         end
-        Call("LogArrow", "advance", { from = before, to = step, yards = yards })
+    end
+    local before = step
+    if heldStep == nil then
+        local nxt = Logic.AdvanceArrowStep(step, n, yards, Logic.ARROW_ARRIVE_YARDS, false)
+        if nxt ~= step then
+            step = nxt
+            cluster = route.clusters[route.order[step]]
+            if cluster then
+                yards, heading = Logic.ArrowYardsAndHeading(px, py, cluster.x, cluster.y, route.width, route.height, facing)
+            end
+            Call("LogArrow", "advance", { from = before, to = step, yards = yards })
+        end
     end
     if type(heading) == "number" then
         lastHeading = heading
@@ -437,6 +450,7 @@ function UI.SkipArrowStep()
         return
     end
     local n = #route.order
+    heldStep = nil
     step = Logic.AdvanceArrowStep(step, n, 0, Logic.ARROW_ARRIVE_YARDS, true)
     UI.RefreshArrow()
 end
@@ -448,6 +462,7 @@ function UI.PrevArrowStep()
     end
     local n = #route.order
     step = Logic.RetreatArrowStep(step, n)
+    heldStep = step
     UI.RefreshArrow()
 end
 
@@ -534,8 +549,8 @@ local function BuildArrow()
     nextBtn:SetSize(NEXT_W, NEXT_H)
     nextBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
     if nextBtn.SetFrameLevel and frame.GetFrameLevel then
-        local ok, lvl = pcall(frame.GetFrameLevel, frame)
-        if ok and type(lvl) == "number" then
+        local okLvl, lvl = pcall(frame.GetFrameLevel, frame)
+        if okLvl and type(lvl) == "number" then
             pcall(nextBtn.SetFrameLevel, nextBtn, lvl + 5)
         end
     end
@@ -666,4 +681,5 @@ end
 
 function UI.SetArrowStepForTest(s)
     step = s
+    heldStep = nil
 end

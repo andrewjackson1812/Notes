@@ -271,6 +271,7 @@ function Map.RefreshWorld()
             pts[#pts + 1] = { x = c.x * w, y = c.y * h, i = i }
         end
     end
+    local stopLabels = Logic and Logic.CombinedStopLabels and Logic.CombinedStopLabels(route)
     for i = 1, #pts do
         local s = worldStops[i]
         if not s then
@@ -285,14 +286,20 @@ function Map.RefreshWorld()
             s.Index = fs
             worldStops[i] = s
         end
-        s:SetSize(18, 18)
-        if s.SetScale then
-            pcall(s.SetScale, s, inv)
+        local label = stopLabels and stopLabels[pts[i].i] or (not stopLabels and tostring(pts[i].i) or nil)
+        if not label then
+            s:Hide()
+        else
+            local wide = math.max(18, 6 * #label + 6)
+            s:SetSize(wide, 18)
+            if s.SetScale then
+                pcall(s.SetScale, s, inv)
+            end
+            s:ClearAllPoints()
+            s:SetPoint("CENTER", worldFrame, "TOPLEFT", pts[i].x / inv, -pts[i].y / inv)
+            s.Index:SetText(label)
+            s:Show()
         end
-        s:ClearAllPoints()
-        s:SetPoint("CENTER", worldFrame, "TOPLEFT", pts[i].x / inv, -pts[i].y / inv)
-        s.Index:SetText(tostring(pts[i].i))
-        s:Show()
     end
     for i = #pts + 1, #worldStops do
         worldStops[i]:Hide()
@@ -575,17 +582,24 @@ function Map.RefreshMinimap()
 
     HideMiniKids()
     local pts = {}
+    local seenMini = {}
     for i = 1, #route.order do
         local c = route.clusters[route.order[i]]
         if c then
             local sx, sy = toOffset(c.x, c.y)
             if sx and inside(sx, sy) then
-                local dot = AcquireMiniDot()
-                dot:ClearAllPoints()
-                dot:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
-                dot:SetSize(8, 8)
-                dot:SetColorTexture(1, 0.77, 0.31, 1)
-                dot:Show()
+                local key = Logic and Logic.CoordKey and Logic.CoordKey(c.x, c.y)
+                if not (key and seenMini[key]) then
+                    if key then
+                        seenMini[key] = true
+                    end
+                    local dot = AcquireMiniDot()
+                    dot:ClearAllPoints()
+                    dot:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
+                    dot:SetSize(8, 8)
+                    dot:SetColorTexture(1, 0.77, 0.31, 1)
+                    dot:Show()
+                end
                 pts[#pts + 1] = { x = sx, y = sy, i = i }
             elseif sx then
                 pts[#pts + 1] = { x = sx, y = sy, i = i, out = true }

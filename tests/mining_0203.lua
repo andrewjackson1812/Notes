@@ -229,24 +229,28 @@ do
   loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
   local Map = ns.MiningMap
   Map.Ensure()
-  -- Stop 1 is far outside the minimap radius; stop 2 sits on the player.
-  -- The old sparse pool wrote miniDots[2] and left miniDots[1] nil, then
-  -- HideMiniKids crashed on the next redraw.
+  -- Stop 1 is far outside the minimap radius; stops 2-4 sit on the player.
+  -- On 0.20.2 this wrote miniDots[2], miniDots[3], miniDots[4] and left
+  -- miniDots[1] nil. Lua 5.1 then reports #miniDots == 4, and HideMiniKids
+  -- threw at MiningMap.lua:436 on the next refresh.
   _G.__px, _G.__py = 0.50, 0.50
   _G.__radius = 40
   Map.SetRoute({
     zone = 1429, width = 4000, height = 2000,
-    order = { 1, 2, 3 },
+    order = { 1, 2, 3, 4 },
     clusters = {
       { x = 0.90, y = 0.90 },
       { x = 0.50, y = 0.50 },
-      { x = 0.10, y = 0.10 },
+      { x = 0.501, y = 0.50 },
+      { x = 0.502, y = 0.50 },
     },
   })
   local ok1, err1 = pcall(Map.RefreshMinimap)
   check("partial visible first draw", ok1 == true, err1)
   local ok2, err2 = pcall(Map.RefreshMinimap)
   check("HideMiniKids redraw with partial stops", ok2 == true, err2)
+  local okSparse, errSparse = pcall(Map.RefreshMinimap)
+  check("HideMiniKids nil-hole probe stop1 hidden stops2-4 visible", okSparse == true, errSparse)
   Map.SetRoute(nil)
   local ok3, err3 = pcall(Map.RefreshMinimap)
   check("HideMiniKids idle after partial draw", ok3 == true, err3)
@@ -352,6 +356,27 @@ do
   check("Next never SetFocus", src:find("nextBtn:SetFocus", 1, true) == nil)
   check("RetreatArrowStep wraps 1 to n", ns.MiningLogic.RetreatArrowStep(1, 3) == 3)
   check("AdvanceArrowStep wraps n to 1", ns.MiningLogic.AdvanceArrowStep(3, 3, 0, 10, true) == 1)
+
+  -- S1: player standing on stop 1, arrow at stop 2, right-click Previous
+  -- must stay on stop 1 across refreshes until the player leaves the
+  -- 10-yard arrival radius and comes back.
+  _G.__px, _G.__py = 0.50, 0.50
+  UI.SetArrowStepForTest(2)
+  UI.RefreshArrow()
+  check("S1 setup arrow at stop 2", UI.ArrowStep() == 2, UI.ArrowStep())
+  if type(click) == "function" then
+    click(btn, "RightButton")
+  end
+  check("S1 right-click Previous lands on stop 1", UI.ArrowStep() == 1, UI.ArrowStep())
+  UI.RefreshArrow()
+  UI.RefreshArrow()
+  check("S1 hold stop 1 across two refreshes", UI.ArrowStep() == 1, UI.ArrowStep())
+  _G.__px = 0.51 -- 40 yards east at 4000-yard EW width
+  UI.RefreshArrow()
+  check("S1 leaving arrival radius keeps stop 1", UI.ArrowStep() == 1, UI.ArrowStep())
+  _G.__px = 0.50
+  UI.RefreshArrow()
+  check("S1 returning after leave advances to stop 2", UI.ArrowStep() == 2, UI.ArrowStep())
 end
 
 -- ---------------------------------------------------------------- Mount Hyjal roads
@@ -398,8 +423,21 @@ do
   check("default preset is Full Zone", Logic.NormalizeHyjalPreset(nil) == "full")
   check("Wants Hyjal Heavy", Logic.WantsHyjalRoad(2482, { [566779] = true }) == true)
   check("Wants Hyjal Rich", Logic.WantsHyjalRoad(2482, { [175404] = true }) == true)
+  check("Wants Hyjal Heavy+Rich", Logic.WantsHyjalRoad(2482, { [566779] = true, [175404] = true }) == true)
   check("Small Thorium keeps TSP", Logic.WantsHyjalRoad(2482, { [324] = true }, { [324] = "Small Thorium Vein" }) == false)
+  check("mixed Rich + Truesilver keeps TSP",
+    Logic.WantsHyjalRoad(2482, { [175404] = true, [2047] = true }, { [175404] = "Rich Thorium Vein", [2047] = "Truesilver Deposit" }) == false)
   check("other zone keeps TSP", Logic.WantsHyjalRoad(1452, { [175404] = true }) == false)
+  check("HYJAL_MAP_ID is 2482", Logic.HYJAL_MAP_ID == 2482)
+
+  local labels = Logic.CombinedStopLabels(routeFull)
+  check("combined label 57/60", labels[57] == "57/60", labels[57])
+  check("duplicate stop 60 hidden", labels[60] == nil, labels[60])
+  check("combined label 56/61", labels[56] == "56/61", labels[56])
+  check("combined label 68/72", labels[68] == "68/72", labels[68])
+  check("combined label 67/73", labels[67] == "67/73", labels[67])
+  check("combined label 64/75", labels[64] == "64/75", labels[64])
+  check("combined label 100/114", labels[100] == "100/114", labels[100])
 
   -- Other zones still use BuildLoop.
   local nodes = Logic.CollectNodes(nil, 1452, 2047, "Truesilver Deposit", nil)
@@ -418,6 +456,13 @@ do
   local uiSrc = readFile("ForeverPriceNotes/MiningUI.lua")
   check("UI has Full Zone", uiSrc:find("Full Zone", 1, true) ~= nil)
   check("UI has South & West", uiSrc:find("South & West", 1, true) ~= nil)
+  check("UI does not hardcode 2482", uiSrc:find("2482", 1, true) == nil)
+  check("UI shows Hyjal row from WantsHyjalRoad or ShowHyjalPreset",
+    uiSrc:find("ShowHyjalPreset", 1, true) ~= nil and uiSrc:find("WantsHyjalRoad", 1, true) ~= nil)
+  local mapMenu = readFile("ForeverPriceNotes/Map.lua")
+  check("preset road hides Block leg", mapMenu:find("presetRoad", 1, true) ~= nil)
+  local arrowSrc = readFile("ForeverPriceNotes/MiningArrow.lua")
+  check("Next button uses okLvl", arrowSrc:find("okLvl", 1, true) ~= nil)
 end
 
 -- Open Full Zone world overlay draws 115 segments, not 116.

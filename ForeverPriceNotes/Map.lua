@@ -2884,8 +2884,11 @@ function ns.Map_ShowStopMenu(btn)
     labels[#labels + 1] = "Reset"
     actions[#actions + 1] = "reset"
   end
-  labels[#labels + 1] = "Block leg to next stop"
-  actions[#actions + 1] = "block"
+  local presetRoad = type(route) == "table" and type(route.hyjalPreset) == "string"
+  if not presetRoad then
+    labels[#labels + 1] = "Block leg to next stop"
+    actions[#actions + 1] = "block"
+  end
   if nBlocked > 0 then
     labels[#labels + 1] = stopMenuLabelClear(nBlocked)
     actions[#actions + 1] = "clear"
@@ -3073,6 +3076,7 @@ function ns.Map_PaintMining()
       end
     end
   end
+  local stopLabels = ns.MiningLogic and ns.MiningLogic.CombinedStopLabels and ns.MiningLogic.CombinedStopLabels(route)
   for i = 1, #pts do
     local b = M.mStops[i]
     if not b then
@@ -3093,7 +3097,7 @@ function ns.Map_PaintMining()
         if not GameTooltip then return end
         GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
         if GameTooltip.SetText then
-          GameTooltip:SetText("Stop " .. tostring(self.fpnStopIndex or ""))
+          GameTooltip:SetText("Stop " .. tostring(self.fpnStopLabel or self.fpnStopIndex or ""))
         end
         if GameTooltip.AddLine then
           local route = M.miningRoute
@@ -3102,7 +3106,11 @@ function ns.Map_PaintMining()
           if type(breakdown) == "string" and breakdown ~= "" then
             GameTooltip:AddLine(breakdown, 0.9, 0.89, 0.82, true)
           end
-          GameTooltip:AddLine("Right-click: mark a vein, block the leg to the next stop, or clear blocked legs", 0.8, 0.8, 0.8, true)
+          local tip = "Right-click: mark a vein, block the leg to the next stop, or clear blocked legs"
+          if type(route) == "table" and type(route.hyjalPreset) == "string" then
+            tip = "Right-click: mark a vein or clear blocked legs"
+          end
+          GameTooltip:AddLine(tip, 0.8, 0.8, 0.8, true)
         end
         GameTooltip:Show()
       end)
@@ -3138,10 +3146,18 @@ function ns.Map_PaintMining()
     end
     b:ClearAllPoints()
     b:SetPoint("CENTER", M.canvas, "TOPLEFT", pts[i].x, -pts[i].y)
-    b.fpnIndex:SetText(tostring(pts[i].i))
-    b.fpnStopIndex = pts[i].i
-    b.fpnCluster = pts[i].cluster
-    b:Show()
+    local label = stopLabels and stopLabels[pts[i].i] or (not stopLabels and tostring(pts[i].i) or nil)
+    if not label then
+      b:Hide()
+    else
+      b.fpnIndex:SetText(label)
+      b.fpnStopIndex = pts[i].i
+      b.fpnStopLabel = label
+      b.fpnCluster = pts[i].cluster
+      b:SetWidth(math.max(14, 6 * #label + 6))
+      b:SetHeight(14)
+      b:Show()
+    end
   end
   for i = #pts + 1, #M.mStops do M.mStops[i]:Hide() end
   local nl = 0

@@ -1497,25 +1497,70 @@ local function hyjalOreName(oreNames, oreId)
     return nil
 end
 
+local function isHyjalThorium(id, oreNames)
+    if id == Logic.HYJAL_HEAVY_ID or id == Logic.HYJAL_RICH_ID then
+        return true
+    end
+    local name = hyjalOreName(oreNames, id)
+    if type(name) == "string" then
+        local n = string.lower(name)
+        if string.find(n, "heavy thorium", 1, true) or string.find(n, "rich thorium", 1, true) then
+            return true
+        end
+    end
+    return false
+end
+
+-- Hyjal road preset applies only when every linked ore is Heavy Thorium
+-- or Rich Thorium. A mixed non-thorium ore keeps the TSP loop so its
+-- off-road nodes stay on the route.
 function Logic.WantsHyjalRoad(mapId, oreIds, oreNames)
     if mapId ~= Logic.HYJAL_MAP_ID then
         return false
     end
     local list = Logic.OreIdList(oreIds)
+    if #list == 0 then
+        return false
+    end
     for i = 1, #list do
-        local id = list[i]
-        if id == Logic.HYJAL_HEAVY_ID or id == Logic.HYJAL_RICH_ID then
-            return true
+        if not isHyjalThorium(list[i], oreNames) then
+            return false
         end
-        local name = hyjalOreName(oreNames, id)
-        if type(name) == "string" then
-            local n = string.lower(name)
-            if string.find(n, "heavy thorium", 1, true) or string.find(n, "rich thorium", 1, true) then
-                return true
+    end
+    return true
+end
+
+function Logic.CoordKey(x, y)
+    if type(x) ~= "number" or type(y) ~= "number" then
+        return nil
+    end
+    return string.format("%.4f:%.4f", x, y)
+end
+
+-- labels[i] is the overlay text for stop i. A later stop that shares an
+-- earlier stop's coordinate returns nil so the caller can hide the
+-- duplicate marker. Combined labels look like "57/60".
+function Logic.CombinedStopLabels(route)
+    local labels, firstAt = {}, {}
+    if type(route) ~= "table" or type(route.order) ~= "table" or type(route.clusters) ~= "table" then
+        return labels
+    end
+    for i = 1, #route.order do
+        local c = route.clusters[route.order[i]]
+        if type(c) == "table" then
+            local key = Logic.CoordKey(c.x, c.y)
+            local first = key and firstAt[key]
+            if first then
+                labels[first] = labels[first] .. "/" .. tostring(i)
+            else
+                if key then
+                    firstAt[key] = i
+                end
+                labels[i] = tostring(i)
             end
         end
     end
-    return false
+    return labels
 end
 
 function Logic.BuildHyjalRoadRoute(nodes, opts)

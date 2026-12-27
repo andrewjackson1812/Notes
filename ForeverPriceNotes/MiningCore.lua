@@ -1458,6 +1458,10 @@ UI.Bind({
     HyjalPreset = function()
         return Logic.NormalizeHyjalPreset(db and db.hyjalPreset)
     end,
+    ShowHyjalPreset = function()
+        local zone = ActiveZone()
+        return Logic.WantsHyjalRoad and Logic.WantsHyjalRoad(zone, LinkedOreIds(), LinkedOreNames()) == true
+    end,
     SetHyjalPreset = function(v)
         ns.Mining_SetHyjalPreset(v)
     end,
@@ -1773,7 +1777,7 @@ function ns.Mining_BlockLegToNext(stopIndex, mapId)
     if type(i) ~= "number" or i < 1 or i > n or i ~= math.floor(i) then
         return false
     end
-    if route.open and i == n then
+    if route.hyjalPreset or (route.open and i == n) then
         return false
     end
     local nxt = (i == n) and 1 or (i + 1)

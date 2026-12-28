@@ -489,7 +489,9 @@ local function BuildArrow()
         return nil
     end
     frame = f
-    frame:SetSize(280, 168)
+    -- 0.20.7: Prev/Next sit on their own row below the chevron so they never
+    -- cover the tip at any rotation. Original 0.20.6 size was 220x168.
+    frame:SetSize(220, 210)
     if frame.SetFrameStrata then
         pcall(frame.SetFrameStrata, frame, "MEDIUM")
     end
@@ -539,7 +541,7 @@ local function BuildArrow()
     PlaceChevron(0)
 
     nameFS = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    nameFS:SetPoint("TOP", head, "BOTTOM", 0, 2)
+    nameFS:SetPoint("TOP", frame, "TOP", 0, -124)
     nameFS:SetTextColor(ORANGE[1], ORANGE[2], ORANGE[3])
     yardsFS = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     yardsFS:SetPoint("TOP", nameFS, "BOTTOM", 0, -2)
@@ -554,7 +556,7 @@ local function BuildArrow()
 
     prevBtn = _G.CreateFrame("Button", "FPNMiningArrowPrev", frame)
     prevBtn:SetSize(NEXT_W, NEXT_H)
-    prevBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6 - NEXT_W - 4, -6)
+    prevBtn:SetPoint("TOP", frame, "TOP", -(NEXT_W / 2 + 2), -92)
     if prevBtn.SetFrameLevel and frame.GetFrameLevel then
         local okLvl, lvl = pcall(frame.GetFrameLevel, frame)
         if okLvl and type(lvl) == "number" then
@@ -620,7 +622,7 @@ local function BuildArrow()
 
     nextBtn = _G.CreateFrame("Button", "FPNMiningArrowNext", frame)
     nextBtn:SetSize(NEXT_W, NEXT_H)
-    nextBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
+    nextBtn:SetPoint("TOP", frame, "TOP", NEXT_W / 2 + 2, -92)
     if nextBtn.SetFrameLevel and frame.GetFrameLevel then
         local okLvl, lvl = pcall(frame.GetFrameLevel, frame)
         if okLvl and type(lvl) == "number" then

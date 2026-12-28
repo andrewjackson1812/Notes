@@ -63,10 +63,45 @@ function UI.Click(id)
   local e = entryById(id)
   if not e then return end
   if e.kind == "slider" then return end
+  if e.kind == "choice" then
+    local cmd = L.Command(e)
+    if cmd then UI.Run(e.via, cmd) end
+    UI.PaintStates()
+    return
+  end
   local cur = L.Get(e, root())
   local cmd = L.Command(e, not cur, cur)
   if cmd then UI.Run(e.via, cmd) end
   UI.PaintStates()
+end
+
+local function makeChoice(parent, e)
+  local b = CreateFrame("Button", nil, parent)
+  b:EnableMouse(true)
+  local bg = b:CreateTexture(nil, "BACKGROUND")
+  bg:SetAllPoints(b)
+  fill(bg, 0.16, 0.15, 0.08, 1)
+  local fsLabel = b:CreateFontString(nil, "OVERLAY")
+  font(fsLabel, "GameFontHighlightSmall")
+  fsLabel:SetPoint("CENTER", b, "CENTER", 0, 0)
+  if fsLabel.SetTextColor then fsLabel:SetTextColor(1, 0.82, 0) end
+  b.fpnText = fsLabel
+  b.fpnId = e.id
+  b:SetScript("OnClick", function(self) UI.Click(self.fpnId) end)
+  b:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if GameTooltip.SetText then GameTooltip:SetText(e.label .. "  (" .. e.slash .. ")") end
+    if GameTooltip.AddLine and e.help then
+      GameTooltip:AddLine(e.help, 0.9, 0.89, 0.82, true)
+    end
+    GameTooltip:Show()
+  end)
+  b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  function b:SetChoice(text)
+    if self.fpnText then self.fpnText:SetText(text or "") end
+  end
+  return b
 end
 
 local function makeSlider(parent, e)
@@ -115,8 +150,13 @@ local function makeSlider(parent, e)
     self._value = v
     self:Repaint()
     if not silent then
-      local cmd = (self._entry.cmd or "minialpha") .. " " .. tostring(v)
-      UI.Run(self._entry.via, cmd)
+      -- Quiet setter: UI sliders must not print the slash confirmation.
+      if self._entry and self._entry.id == "mine_minialpha" and ns.Mining_SetMinimapAlpha then
+        ns.Mining_SetMinimapAlpha(v)
+      else
+        local cmd = (self._entry.cmd or "minialpha") .. " " .. tostring(v)
+        UI.Run(self._entry.via, cmd)
+      end
     end
   end
   function bar:GetValue()
@@ -271,6 +311,9 @@ local function BuildPanel()
     if e.kind == "slider" then
       w.slider = makeSlider(list, e)
       w.check:Hide()
+    elseif e.kind == "choice" then
+      w.choice = makeChoice(list, e)
+      w.check:Hide()
     end
     w.label = fs(list, "GameFontHighlightSmall", 1, 1, 1)
     w.label:SetText(e.label)
@@ -308,6 +351,20 @@ function UI.PaintStates()
         w.slider:SetValue(v, true)
         W.painted[e.id] = v
       end
+    elseif e.kind == "choice" then
+      local dir, isDefault
+      if e.id == "mine_dir" and ns.Mining_EffectiveDirection then
+        dir, isDefault = ns.Mining_EffectiveDirection()
+      else
+        dir = L.Get(e, rt)
+        isDefault = dir == nil
+      end
+      local name = (dir == "ccw") and "Counterclockwise" or "Clockwise"
+      local text = isDefault and ("Direction: " .. name .. " (default)") or ("Direction: " .. name)
+      if w and w.choice and W.painted[e.id] ~= text then
+        w.choice:SetChoice(text)
+        W.painted[e.id] = text
+      end
     else
       local on = L.Get(e, rt)
       if w and w.check and W.painted[e.id] ~= on then
@@ -342,11 +399,16 @@ function UI.PaintRows()
       if w then
         local parts = { w.check, w.label, w.slash }
         if w.slider then parts[#parts + 1] = w.slider end
+        if w.choice then parts[#parts + 1] = w.choice end
         if vis then
           if w.slider and r.slider then
             w.check:Hide()
             place(w.slider, r.slider, off)
             w.slider:Show()
+          elseif w.choice then
+            w.check:Hide()
+            place(w.choice, r.choice or { x = r.label.x, y = r.label.y + 16, w = 220, h = 18 }, off)
+            w.choice:Show()
           else
             place(w.check, r.hit, off)
             w.check:Show()

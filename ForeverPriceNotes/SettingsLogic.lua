@@ -11,6 +11,8 @@ ns.SettingsLogic = L
 -- kind: "onoff"  -> "<cmd> on" / "<cmd> off"
 --       "toggle" -> "<cmd>" flips it (run only when the wanted state differs)
 --       "pair"   -> "<cmd> <onWord>" / "<cmd> <offWord>"
+--       "slider" -> numeric "<cmd> <value>" (min/max/step); UI sliders use a quiet setter
+--       "choice" -> two-state labeled toggle; click runs "<cmd> toggle"
 -- via: "pn" (/pnotes), "ah" (/ahp), "fmine" (/fmine)
 -- key: path under ForeverPriceNotesDB; def: value used when the key is not saved yet;
 -- invert: the saved key means "hidden" (switch on = key false); onValue: a non-boolean saved value.
@@ -239,9 +241,9 @@ L.ENTRIES = {
     min = 0.1, max = 1.0, step = 0.05,
     help = "Opacity of the minimap route lines and hollow node outlines. Lower values keep WoW's gold ore "
       .. "tracking dots easier to see. Default: 0.6." },
-  { id = "mine_dir", group = "mining", label = "Route direction", via = "fmine", kind = "pair",
+  { id = "mine_dir", group = "mining", label = "Route direction", via = "fmine", kind = "choice",
     cmd = "dir", onWord = "cw", offWord = "ccw",
-    slash = "/fmine dir cw|ccw|toggle", key = "mining.direction", def = "cw", onValue = "cw",
+    slash = "/fmine dir cw|ccw|toggle", key = "mining.direction", def = nil,
     help = "Clockwise or Counterclockwise travel around the mining loop. The arrow, Next, Prev, and stop "
       .. "numbers follow this. Default: the way the current route already runs with north up." },
   { id = "mine_map", group = "mining", label = "Route lines on the world map", via = "fmine", kind = "onoff",
@@ -338,6 +340,9 @@ function L.Get(e, root)
     if type(v) ~= "number" then v = e.def end
     return v
   end
+  if e.kind == "choice" then
+    return v
+  end
   if e.onValue ~= nil then return v == e.onValue end
   if e.invert then return not v end
   return v and true or false
@@ -352,6 +357,9 @@ end
 function L.Command(e, on, current)
   if e.kind == "slider" then
     return nil
+  end
+  if e.kind == "choice" then
+    return (e.cmd or "") .. " toggle"
   end
   if e.kind == "toggle" then
     if current == on then return nil end
@@ -424,6 +432,9 @@ function L.Plan(w, entries, groups, measure)
           if e.kind == "slider" then
             r.slider = { x = textX, y = ly + 2, w = math.min(180, textW), h = 14 }
             ly = ly + 20
+          elseif e.kind == "choice" then
+            r.choice = { x = textX, y = ly + 2, w = math.min(240, textW), h = 18 }
+            ly = ly + 22
           end
           r.h = ly - y + L.GAP
           -- the whole entry is clickable on its label row

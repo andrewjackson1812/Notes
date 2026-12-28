@@ -4,8 +4,9 @@
 
 - Mining minimap route nodes are hollow gold outlines (12 px, 2 px stroke) with a transparent center, so WoW's gold Find Minerals blip stays visible. Route lines stop at the outline edge. World map and Notes map markers are unchanged.
 - Minimap route opacity is saved as `ForeverPriceNotesDB.mining.minimapAlpha` (default 0.6, range 0.1-1.0, step 0.05). It applies live to minimap lines and node outlines. Set it with the Mining Options slider under Minimap lines, the Settings tab slider, `/fmine minialpha <0.1-1>`, or `/pnotes mining minialpha <0.1-1>`.
-- Route direction is saved as `ForeverPriceNotesDB.mining.direction` (`cw` or `ccw`). The default matches the way the current route already runs with north up. Clockwise / Counterclockwise is on the Mining pages, Mining Options, and Settings. Slash: `/fmine dir cw|ccw|toggle` and `/pnotes mining dir cw|ccw|toggle`.
-- The mining arrow has a visible **< Prev** button to the left of **Next >**. Right-click on Next still steps back. `/fmine arrow prev` and `/pnotes mining arrow prev` do the same. Prev and Next follow the chosen direction. Both stay click-through in combat.
+- Route direction is saved as `ForeverPriceNotesDB.mining.direction` (`cw` or `ccw`) only after the player picks. Until then each route keeps its own north-up order. The Options toggle sits next to Route on, and Settings shows a labeled Clockwise / Counterclockwise control. Slash: `/fmine dir cw|ccw|toggle` and `/pnotes mining dir cw|ccw|toggle`.
+- The mining arrow has a visible **< Prev** button on a row below the chevron, with **Next >** on the same row. Right-click on Next still steps back. `/fmine arrow prev` and `/pnotes mining arrow prev` do the same. Prev and Next follow the chosen direction. Both stay click-through in combat.
+- Review fixes: square-edge line trim, non-overlapping outline corners, quiet opacity sliders, and Options layout that still fits at 262x258.
 - Version 0.20.7 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/mining_0207.lua`. Checksums: `ForeverPriceNotes_v0.20.7.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.6 (27 Dec 2026): World Map Explorer button visibility

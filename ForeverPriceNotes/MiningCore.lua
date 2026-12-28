@@ -766,10 +766,41 @@ ApplySavedDirection = function(route)
     if not db or type(route) ~= "table" then
         return
     end
-    if db.direction ~= "cw" and db.direction ~= "ccw" then
-        db.direction = Logic.RouteDirection(route) or "cw"
+    -- Leave db.direction nil until the player picks. Only reorient when set.
+    if db.direction == "cw" or db.direction == "ccw" then
+        Logic.ApplyRouteDirection(route, db.direction)
     end
-    Logic.ApplyRouteDirection(route, db.direction)
+end
+
+local function EffectiveDirection()
+    if db and (db.direction == "cw" or db.direction == "ccw") then
+        return db.direction, false
+    end
+    local route = Map.GetRoute()
+    local detected = route and Logic.RouteDirection(route) or nil
+    return detected, true
+end
+
+function ns.Mining_EffectiveDirection()
+    if not db then
+        InitDB()
+    end
+    return EffectiveDirection()
+end
+
+function ns.Mining_SetMinimapAlpha(n)
+    if not db then
+        InitDB()
+    end
+    if not db then
+        return
+    end
+    db.minimapAlpha = Logic.ClampMinimapAlpha(n)
+    if Map.SetMinimapAlpha then
+        Map.SetMinimapAlpha(db.minimapAlpha)
+    end
+    RefreshOptionsUI()
+    return db.minimapAlpha
 end
 
 SetRouteDirection = function(want)
@@ -782,7 +813,7 @@ SetRouteDirection = function(want)
     end
     local route = Map.GetRoute()
     db.direction = want
-    if type(route) == "table" and type(route.order) == "table" and #route.order >= 2 then
+    if type(route) == "table" and type(route.order) == "table" and #route.order >= 3 then
         local reversed = Logic.ApplyRouteDirection(route, want)
         if reversed then
             local n = #route.order
@@ -1114,20 +1145,16 @@ local function Slash(msg)
     local miniAlphaArg = msg:match("^minialpha%s+(%S+)$")
     if miniAlphaArg or msg == "minialpha" then
         if not miniAlphaArg then
-            Say("minimap alpha is " .. tostring(db.minimapAlpha) .. ".")
+            Say("minimap route opacity is " .. tostring(db.minimapAlpha) .. ".")
             return
         end
         local n = tonumber(miniAlphaArg)
         if not n then
-            Say("minimap alpha must be a number from 0.1 to 1.")
+            Say("minimap route opacity must be a number from 0.1 to 1.")
             return
         end
-        db.minimapAlpha = Logic.ClampMinimapAlpha(n)
-        if Map.SetMinimapAlpha then
-            Map.SetMinimapAlpha(db.minimapAlpha)
-        end
-        RefreshOptionsUI()
-        Say("minimap alpha set to " .. tostring(db.minimapAlpha) .. ".")
+        ns.Mining_SetMinimapAlpha(n)
+        Say("minimap route opacity set to " .. tostring(db.minimapAlpha) .. ".")
         return
     end
     local dirArg = msg:match("^dir%s+(%S+)$")
@@ -1139,8 +1166,7 @@ local function Slash(msg)
         if dirArg == "toggle" then
             local cur = db.direction
             if cur ~= "cw" and cur ~= "ccw" then
-                local route = Map.GetRoute()
-                cur = (route and Logic.RouteDirection(route)) or "cw"
+                cur = EffectiveDirection() or "cw"
             end
             SetRouteDirection(cur == "cw" and "ccw" or "cw")
         else
@@ -1442,6 +1468,14 @@ UI.Bind({
     RouteDirection = function()
         return db and db.direction
     end,
+    RouteDirectionEffective = function()
+        local dir = EffectiveDirection()
+        return dir
+    end,
+    RouteDirectionIsDefault = function()
+        local _, isDefault = EffectiveDirection()
+        return isDefault
+    end,
     SetRouteDirection = function(v)
         SetRouteDirection(v)
         RefreshOptionsUI()
@@ -1449,8 +1483,7 @@ UI.Bind({
     ToggleRouteDirection = function()
         local cur = db and db.direction
         if cur ~= "cw" and cur ~= "ccw" then
-            local route = Map.GetRoute()
-            cur = (route and Logic.RouteDirection(route)) or "cw"
+            cur = EffectiveDirection() or "cw"
         end
         SetRouteDirection(cur == "cw" and "ccw" or "cw")
         RefreshOptionsUI()

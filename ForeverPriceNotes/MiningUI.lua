@@ -14,7 +14,7 @@ local PANEL_NAME = "ForeverPriceNotesMining"
 
 UI.PAGES = { "ore", "zone", "options" }
 UI.PAGE_LABELS = { ore = "Ore", zone = "Zone", options = "Options" }
-UI.ACTION_LABELS = { "Build route", "Show on map", "Counterclockwise" }
+UI.ACTION_LABELS = { "Build route", "Show on map" }
 UI.DIR_LABELS = { cw = "Clockwise", ccw = "Counterclockwise" }
 UI.ORE_HINT = "Highest Mining skill first. Click [ ] to link ores. Click a name to pick only that ore."
 UI.ZONE_HINT = "Your zone first. Click a zone for its ores."
@@ -324,32 +324,57 @@ function UI.TabPlan(w, h, opts)
             colW = w
         end
         P.checks = {}
-        local perCol = math.ceil(#labels / cols)
-        for i = 1, #labels do
+        -- Route on sits on the first row with the direction toggle beside it.
+        local routeW = math.min(colW, math.ceil(measure(labels[1] or "Route on") + UI.CHECK_BOX_W + 4))
+        P.checks[1] = { x = 0, y = top, w = routeW, h = UI.CHECK_H, label = labels[1] }
+        local dirLabel = "Direction: Counterclockwise (default)"
+        local dirW = math.min(w - routeW - 4, math.ceil(measure(dirLabel) + 16))
+        P.dir = { x = routeW + 4, y = top, w = math.max(40, dirW), h = UI.CHECK_H, label = dirLabel }
+        local restTop = top + UI.CHECK_H + 2
+        local rest = {}
+        for i = 2, #labels do
+            rest[#rest + 1] = labels[i]
+        end
+        local perCol = math.max(1, math.ceil(#rest / cols))
+        for i = 1, #rest do
             local c = math.floor((i - 1) / perCol)
             local r = (i - 1) % perCol
-            P.checks[i] = {
+            P.checks[i + 1] = {
                 x = c * (colW + 8),
-                y = top + r * (UI.CHECK_H + 2),
+                y = restTop + r * (UI.CHECK_H + 2),
                 w = colW,
                 h = UI.CHECK_H,
-                label = labels[i],
+                label = rest[i],
             }
         end
-        -- 0.20.7: minimap opacity sits directly under the Minimap lines check.
+        -- Minimap route opacity sits directly under the Minimap lines check.
         local miniCheck = P.checks[2]
         local insertY = miniCheck and (miniCheck.y + miniCheck.h + 4)
-            or (top + perCol * (UI.CHECK_H + 2) + 6)
+            or (restTop + 4)
         local shiftAfter = miniCheck and (miniCheck.y + miniCheck.h) or insertY
-        for i = 1, #P.checks do
+        for i = 2, #P.checks do
             if P.checks[i].y >= shiftAfter then
                 P.checks[i].y = P.checks[i].y + UI.SLIDER_ROW_H + 4
             end
         end
-        local mlw = math.ceil(measure("Minimap alpha 100%") + 10)
-        P.miniAlphaLabel = { x = 0, y = insertY, w = mlw, h = UI.SLIDER_ROW_H }
-        P.miniAlpha = { x = mlw + 4, y = insertY + 5, w = math.max(40, w - mlw - 12), h = 14 }
+        local mlw = math.ceil(measure("Minimap route opacity 100%") + 10)
+        if mlw + 52 > w then
+            P.miniAlphaLabel = { x = 0, y = insertY, w = w, h = UI.LINE_H }
+            P.miniAlpha = { x = 0, y = insertY + UI.LINE_H + 2, w = math.max(40, w - 8), h = 14 }
+            local extra = UI.LINE_H + 6
+            for i = 2, #P.checks do
+                if P.checks[i].y >= shiftAfter then
+                    P.checks[i].y = P.checks[i].y + extra
+                end
+            end
+        else
+            P.miniAlphaLabel = { x = 0, y = insertY, w = mlw, h = UI.SLIDER_ROW_H }
+            P.miniAlpha = { x = mlw + 4, y = insertY + 5, w = math.max(40, w - mlw - 12), h = 14 }
+        end
         local checksBottom = insertY + UI.SLIDER_ROW_H
+        if P.miniAlpha.y + P.miniAlpha.h > checksBottom then
+            checksBottom = P.miniAlpha.y + P.miniAlpha.h
+        end
         for i = 1, #P.checks do
             local btm = P.checks[i].y + P.checks[i].h
             if btm > checksBottom then
@@ -357,9 +382,6 @@ function UI.TabPlan(w, h, opts)
             end
         end
         local y = checksBottom + 6
-        local dirW = math.ceil(measure("Counterclockwise") + 16)
-        P.dir = { x = 0, y = y, w = math.min(w, dirW), h = UI.BTN_H, label = "Clockwise" }
-        y = y + UI.BTN_H + 6
         local lw = math.ceil(math.max(measure("Scale 200%"), measure("Alpha 100%")) + 10)
         P.scaleLabel = { x = 0, y = y, w = lw, h = UI.SLIDER_ROW_H }
         P.scale = { x = lw + 4, y = y + 5, w = math.max(40, w - lw - 12), h = 14 }
@@ -820,19 +842,9 @@ local function BuildPanel()
         Tip(self, "Show on map", "Open the route's zone on the Notes map.")
     end)
     showMap:SetScript("OnLeave", HideTip)
-    local dirBtn = MakeButton(panel, UI.DIR_LABELS.cw, true)
-    dirBtn:SetScript("OnClick", function()
-        CB("ToggleRouteDirection")
-    end)
-    dirBtn:SetScript("OnEnter", function(self)
-        Tip(self, "Route direction",
-            "Clockwise or Counterclockwise. The arrow, next/prev, and stop numbers follow this.")
-    end)
-    dirBtn:SetScript("OnLeave", HideTip)
-    W.actions = { build, showMap, dirBtn }
+    W.actions = { build, showMap }
     UI.buildBtn = build
     UI.showMapBtn = showMap
-    UI.dirBtn = dirBtn
 
     local hint = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     hint:SetJustifyH("LEFT")
@@ -1022,17 +1034,17 @@ local function BuildPanel()
     local miniAlphaLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     miniAlphaLabel:SetJustifyH("LEFT")
     miniAlphaLabel:SetTextColor(COLORS.text[1], COLORS.text[2], COLORS.text[3])
-    miniAlphaLabel:SetText("Minimap alpha 60%")
+    miniAlphaLabel:SetText("Minimap route opacity 60%")
     local miniAlphaSlider = MakeSlider(panel, 0.1, 1.0)
     miniAlphaSlider.OnValueChanged = function(_, v)
         CB("SetMinimapAlpha", v)
     end
     miniAlphaSlider:SetScript("OnEnter", function(self)
-        Tip(self, "Minimap alpha",
+        Tip(self, "Minimap route opacity",
             "Opacity of the minimap route lines and hollow node outlines. 1 is solid.")
     end)
     miniAlphaSlider:SetScript("OnLeave", HideTip)
-    local optDir = MakeButton(panel, UI.DIR_LABELS.cw, true)
+    local optDir = MakeButton(panel, "Direction: Clockwise (default)", true)
     optDir:SetScript("OnClick", function()
         CB("ToggleRouteDirection")
     end)
@@ -1204,16 +1216,6 @@ function UI.Layout()
     for i = 1, #W.actions do
         Place(W.actions[i], plan.actions[i])
         W.actions[i]:Show()
-    end
-    do
-        local dir = CB("RouteDirection")
-        if dir ~= "ccw" then
-            dir = "cw"
-        end
-        local dirLabel = UI.DIR_LABELS[dir] or UI.DIR_LABELS.cw
-        if UI.dirBtn and UI.dirBtn.text then
-            UI.dirBtn.text:SetText(dirLabel)
-        end
     end
     hideAll()
     if page == "ore" or page == "zone" then
@@ -1607,15 +1609,18 @@ function UI.PaintOptions()
         UI.miniAlphaSlider:SetValue(miniA, true)
     end
     if UI.miniAlphaLabel then
-        UI.miniAlphaLabel:SetText(string.format("Minimap alpha %d%%", math.floor(miniA * 100 + 0.5)))
+        UI.miniAlphaLabel:SetText(string.format("Minimap route opacity %d%%", math.floor(miniA * 100 + 0.5)))
     end
-    local dir = CB("RouteDirection")
-    if dir ~= "ccw" then
-        dir = "cw"
+    local dir = CB("RouteDirectionEffective")
+    if dir ~= "cw" and dir ~= "ccw" then
+        dir = CB("RouteDirection")
     end
-    local dirLabel = UI.DIR_LABELS[dir] or UI.DIR_LABELS.cw
-    if UI.dirBtn and UI.dirBtn.text then
-        UI.dirBtn.text:SetText(dirLabel)
+    local name = UI.DIR_LABELS[dir] or "Clockwise"
+    local dirLabel = name
+    if CB("RouteDirectionIsDefault") ~= false then
+        dirLabel = "Direction: " .. name .. " (default)"
+    else
+        dirLabel = "Direction: " .. name
     end
     if UI.optDirBtn and UI.optDirBtn.text then
         UI.optDirBtn.text:SetText(dirLabel)

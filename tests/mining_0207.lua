@@ -226,6 +226,16 @@ do
   check("shorten too short", L.ShortenSegmentAtNodes(0, 0, 8, 0, 6, 6) == nil)
   local a1, b1, a2, b2 = L.ShortenSegmentAtNodes(0, 0, 20, 0, 0, 6)
   check("shorten only far node", a1 == 0 and a2 == 14, tostring(a1) .. "," .. tostring(a2))
+  local axis = L.SquareOutlineTrim(1, 0, 6, 2)
+  check("square trim on axis", math.abs(axis - 8) < 1e-9, axis)
+  local diag = L.SquareOutlineTrim(0.70710678118, 0.70710678118, 6, 2)
+  check("square trim on diagonal", diag > 10 and diag < 11, diag)
+  check("two-stop route has no direction", L.RouteDirection({
+    order = { 1, 2 },
+    clusters = { { x = 0.2, y = 0.2 }, { x = 0.8, y = 0.8 } },
+  }) == nil)
+  local two = { order = { 1, 2 }, clusters = { { x = 0.2, y = 0.2 }, { x = 0.8, y = 0.8 } } }
+  check("two-stop route is not reoriented", L.ApplyRouteDirection(two, "cw") == false and two.order[1] == 1)
 
   -- Square, north up: NW -> NE -> SE -> SW is clockwise.
   local cw = {
@@ -267,7 +277,7 @@ do
     order = { 1, 2 },
     clusters = {
       { x = 0.50, y = 0.50 },
-      { x = 0.52, y = 0.50 },
+      { x = 0.58, y = 0.50 },
     },
   })
   local ok, err = pcall(Map.RefreshMinimap)
@@ -307,9 +317,9 @@ do
     local dx = (lines[1]._x2 or 0) - (lines[1]._x1 or 0)
     local dy = (lines[1]._y2 or 0) - (lines[1]._y1 or 0)
     local len = math.sqrt(dx * dx + dy * dy)
-    -- Two nodes 0.02 map-x apart: 0.02*4000 = 80 yards, view 400, radiusPx ~68.
-    -- Unshortened length is about 80/400*68 ≈ 13.6 px. Shortened by 6+6 leaves ~1.6.
-    check("segment shortened at nodes", len < 10, len)
+    -- Two nodes 0.08 map-x apart: 0.08*4000 = 320 yards, view 400, radiusPx ~68.
+    -- Unshortened length is about 320/400*68 ≈ 54 px. Square trim ~8+8 leaves ~38.
+    check("segment shortened at nodes", len < 50 and len > 20, len)
     check("line uses minimap alpha", math.abs((lines[1]._a or 0) - 0.6) < 1e-9, lines[1]._a)
   end
   local src = readFile("ForeverPriceNotes/MiningMap.lua")
@@ -317,6 +327,7 @@ do
   check("minimap no longer 8x8 filled", src:find("dot:SetSize(8, 8)", 1, true) == nil)
   check("overlay stays click-through", src:find("miniFrame:EnableMouse(false)", 1, true) ~= nil)
   check("no Minimap SetScript in MiningMap", src:find("Minimap:SetScript", 1, true) == nil)
+  check("outline sides inset from corners", src:find('SetPoint("TOPLEFT", f, "TOPLEFT", 0, -stroke)', 1, true) ~= nil)
 end
 
 -- ---------------------------------------------------------------- core: defaults, slash, persistence, direction, prev
@@ -367,6 +378,35 @@ do
   -- Default follows the built order.
   local detected = ns.MiningLogic.RouteDirection(square)
   check("unset default detects cw square", detected == "cw", detected)
+  check("unset direction stays nil", db.direction == nil, db.direction)
+
+  -- Regression: unset direction must not lock later routes to the first orientation.
+  local function copyRoute(order, clusters)
+    local o = {}
+    for i = 1, #order do o[i] = order[i] end
+    return { zone = 1429, width = 4000, height = 2000, order = o, clusters = clusters, clusterCount = #o }
+  end
+  local cwOrder = { 1, 2, 3, 4 }
+  local ccwOrder = { 1, 4, 3, 2 }
+  local rCw = copyRoute(cwOrder, square.clusters)
+  if db.direction == "cw" or db.direction == "ccw" then
+    ns.MiningLogic.ApplyRouteDirection(rCw, db.direction)
+  end
+  check("unset keeps first cw route", rCw.order[2] == 2 and db.direction == nil, rCw.order[2])
+  local rCcw = copyRoute(ccwOrder, square.clusters)
+  if db.direction == "cw" or db.direction == "ccw" then
+    ns.MiningLogic.ApplyRouteDirection(rCcw, db.direction)
+  end
+  check("unset keeps later ccw route", rCcw.order[2] == 4 and db.direction == nil, rCcw.order[2])
+  local rCcwFirst = copyRoute(ccwOrder, square.clusters)
+  check("unset keeps first ccw route", rCcwFirst.order[2] == 4)
+  local rCwLater = copyRoute(cwOrder, square.clusters)
+  check("unset keeps later cw route", rCwLater.order[2] == 2)
+  local coreSrc = readFile("ForeverPriceNotes/MiningCore.lua")
+  check("ApplySavedDirection does not save detected dir",
+    coreSrc:find("db.direction = Logic.RouteDirection", 1, true) == nil)
+  check("ApplySavedDirection only reorients when set",
+    coreSrc:find('if db.direction == "cw" or db.direction == "ccw" then', 1, true) ~= nil)
 
   db.direction = "cw"
   ns.Mining_Slash("dir ccw")
@@ -429,11 +469,23 @@ do
   check("status has direction", help:find("direction=%s", 1, true) ~= nil)
 
   local ui = readFile("ForeverPriceNotes/MiningUI.lua")
-  check("options slider under minimap", ui:find("Minimap alpha", 1, true) ~= nil)
-  check("direction action button", ui:find("Counterclockwise", 1, true) ~= nil)
+  check("options slider under minimap", ui:find("Minimap route opacity", 1, true) ~= nil)
+  check("direction next to Route on", ui:find("Route on sits on the first row", 1, true) ~= nil)
+  check("header actions stay two", ui:find('UI.ACTION_LABELS = { "Build route", "Show on map" }', 1, true) ~= nil)
+  local plan = ns.MiningUI.TabPlan(262, 258, {
+    page = "options",
+    measure = ns.MiningUI.EstimateWidth,
+    checkLabels = { "Route on", "Minimap lines", "World map lines", "Arrow", "Arrow text", "Lock arrow" },
+  })
+  check("options fit 262x258", plan.fits == true, plan.optionsBottom)
+  check("headerH 262x258 stays 48", plan.headerH == 48, plan.headerH)
+  check("direction beside Route on", plan.dir and plan.checks[1] and plan.dir.x > plan.checks[1].x, plan.dir and plan.dir.x)
 
   local arrow = readFile("ForeverPriceNotes/MiningArrow.lua")
   check("Prev button frame", arrow:find("FPNMiningArrowPrev", 1, true) ~= nil)
+  check("Prev sits below chevron", arrow:find('prevBtn:SetPoint("TOP", frame, "TOP"', 1, true) ~= nil)
+  check("Next sits below chevron", arrow:find('nextBtn:SetPoint("TOP", frame, "TOP"', 1, true) ~= nil)
+  check("arrow frame grew for button row", arrow:find("frame:SetSize(220, 210)", 1, true) ~= nil)
   check("right-click Next still Prev", arrow:find("UI.PrevArrowStep()", 1, true) ~= nil)
   check("Prev never SetFocus", arrow:find("prevBtn:SetFocus", 1, true) == nil)
 
@@ -464,6 +516,41 @@ do
   local joined = table.concat(prints, "\n")
   check("status prints minialpha", joined:find("minialpha=0.45", 1, true) ~= nil, joined)
   check("status prints direction", joined:find("direction=ccw", 1, true) ~= nil, joined)
+end
+
+-- Quiet slider setter does not print; slash still prints.
+installClient()
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningOreData.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningUI.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningArrow.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
+  loadAddon("ForeverPriceNotes/SettingsLogic.lua", ns)
+  ns.Mining_InitDB()
+  prints = {}
+  ns.Mining_SetMinimapAlpha(0.4)
+  local quiet = table.concat(prints, "\n")
+  check("quiet setter changes opacity", ns.Mining_DB().minimapAlpha == 0.4, ns.Mining_DB().minimapAlpha)
+  check("quiet setter does not print", quiet:find("opacity", 1, true) == nil and quiet:find("alpha", 1, true) == nil, quiet)
+  prints = {}
+  ns.Mining_Slash("minialpha 0.5")
+  local loud = table.concat(prints, "\n")
+  check("slash opacity prints", loud:find("minimap route opacity set to 0.5", 1, true) ~= nil, loud)
+  local sawSlider, sawChoice = false, false
+  for i = 1, #ns.SettingsLogic.ENTRIES do
+    local e = ns.SettingsLogic.ENTRIES[i]
+    if e.id == "mine_minialpha" then
+      sawSlider = e.kind == "slider" and e.min == 0.1 and e.max == 1.0 and e.step == 0.05
+    end
+    if e.id == "mine_dir" then
+      sawChoice = e.kind == "choice" and e.def == nil
+    end
+  end
+  check("settings slider kind", sawSlider)
+  check("settings direction choice kind", sawChoice)
 end
 
 if failed > 0 then

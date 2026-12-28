@@ -5,7 +5,7 @@ Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide no
 ## 0.20.7
 
 - Mining minimap route nodes are hollow gold outlines so WoW's gold ore-tracking dots stay visible. Minimap route opacity is adjustable (default 0.6).
-- Mining routes can run Clockwise or Counterclockwise. The arrow has a visible **< Prev** button next to **Next >**.
+- Mining routes can run Clockwise or Counterclockwise. The arrow has **< Prev** and **Next >** on a row below the chevron.
 
 ## 0.20.6
 

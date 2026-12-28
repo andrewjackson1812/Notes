@@ -1357,6 +1357,21 @@ function Logic.ClampMinimapAlpha(n)
     return n
 end
 
+-- Distance from a square-outline center to the edge along unit direction
+-- (ux, uy). halfSize is half the marker width; stroke is added so the
+-- line stops at the outer edge of the outline, including diagonals.
+function Logic.SquareOutlineTrim(ux, uy, halfSize, stroke)
+    halfSize = tonumber(halfSize) or 0
+    stroke = tonumber(stroke) or 0
+    local ax = math.abs(tonumber(ux) or 0)
+    local ay = math.abs(tonumber(uy) or 0)
+    local m = math.max(ax, ay)
+    if m < 1e-12 then
+        return halfSize + stroke
+    end
+    return (halfSize / m) + stroke
+end
+
 -- Shorten a segment so it stops at each node's hollow-marker edge.
 -- rA / rB are 0 when that end is not a visible node.
 function Logic.ShortenSegmentAtNodes(x1, y1, x2, y2, rA, rB)
@@ -1423,14 +1438,20 @@ function Logic.RouteSignedArea(route)
 end
 
 function Logic.RouteDirection(route)
+    if type(route) ~= "table" or type(route.order) ~= "table" or #route.order < 3 then
+        return nil
+    end
     local area = Logic.RouteSignedArea(route)
     if type(area) ~= "number" then
-        return "cw"
+        return nil
     end
     if area < 0 then
         return "cw"
     end
-    return "ccw"
+    if area > 0 then
+        return "ccw"
+    end
+    return nil
 end
 
 function Logic.ReverseRouteOrder(route)
@@ -1461,17 +1482,21 @@ function Logic.RemapStepAfterReverse(step, n)
 end
 
 -- Orient route.order to want ("cw" or "ccw"). Returns true when reversed.
+-- Routes with fewer than 3 stops are never reoriented.
 function Logic.ApplyRouteDirection(route, want)
-    want = Logic.NormalizeDirection(want) or "cw"
-    if type(route) ~= "table" or type(route.order) ~= "table" or #route.order < 2 then
-        if type(route) == "table" then
+    want = Logic.NormalizeDirection(want)
+    if type(route) ~= "table" or type(route.order) ~= "table" then
+        return false
+    end
+    if not want or #route.order < 3 then
+        if want then
             route.direction = want
         end
         return false
     end
     local have = Logic.RouteDirection(route)
     local reversed = false
-    if have ~= want then
+    if have and have ~= want then
         Logic.ReverseRouteOrder(route)
         reversed = true
     end

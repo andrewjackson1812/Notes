@@ -453,25 +453,30 @@ local function MakeMiniOutline(parent)
     local f = _G.CreateFrame("Frame", nil, parent)
     f:EnableMouse(false)
     f:SetSize(size, size)
-    local function edge(p1, p2, w, h)
+    local function bar()
         local t = f:CreateTexture(nil, "OVERLAY")
-        t:SetPoint(p1)
-        t:SetPoint(p2)
-        if w then
-            t:SetWidth(w)
-        end
-        if h then
-            t:SetHeight(h)
-        end
         t:SetColorTexture(1, 0.77, 0.31, miniAlpha)
         return t
     end
-    f._edges = {
-        edge("TOPLEFT", "TOPRIGHT", nil, stroke),
-        edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, stroke),
-        edge("TOPLEFT", "BOTTOMLEFT", stroke, nil),
-        edge("TOPRIGHT", "BOTTOMRIGHT", stroke, nil),
-    }
+    -- Four non-overlapping bars: top and bottom span the full width;
+    -- left and right sit between them so corners are not drawn twice.
+    local top = bar()
+    top:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+    top:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, 0)
+    top:SetHeight(stroke)
+    local bot = bar()
+    bot:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, 0)
+    bot:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, 0)
+    bot:SetHeight(stroke)
+    local left = bar()
+    left:SetPoint("TOPLEFT", f, "TOPLEFT", 0, -stroke)
+    left:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", 0, stroke)
+    left:SetWidth(stroke)
+    local right = bar()
+    right:SetPoint("TOPRIGHT", f, "TOPRIGHT", 0, -stroke)
+    right:SetPoint("BOTTOMRIGHT", f, "BOTTOMRIGHT", 0, stroke)
+    right:SetWidth(stroke)
+    f._edges = { top, bot, left, right }
     f._hollow = true
     return f
 end
@@ -703,9 +708,21 @@ function Map.RefreshMinimap()
             if a and b then
                 local x1, y1, x2, y2 = Logic.ClipSegmentToCircle(a.x, a.y, b.x, b.y, cx, cy, radiusPx)
                 if x1 then
-                    -- Stop at the hollow marker edge so the node center stays empty.
-                    local rA = (not a.out) and MiniNodeRadius() or 0
-                    local rB = (not b.out) and MiniNodeRadius() or 0
+                    -- Stop at the hollow square edge so the node center stays empty.
+                    local rA, rB = 0, 0
+                    local dx, dy = x2 - x1, y2 - y1
+                    local len = math.sqrt(dx * dx + dy * dy)
+                    if len > 1e-6 and Logic.SquareOutlineTrim then
+                        local ux, uy = dx / len, dy / len
+                        local half = MiniNodeSize() / 2
+                        local stroke = MiniNodeStroke()
+                        if not a.out then
+                            rA = Logic.SquareOutlineTrim(ux, uy, half, stroke)
+                        end
+                        if not b.out then
+                            rB = Logic.SquareOutlineTrim(-ux, -uy, half, stroke)
+                        end
+                    end
                     if Logic.ShortenSegmentAtNodes then
                         x1, y1, x2, y2 = Logic.ShortenSegmentAtNodes(x1, y1, x2, y2, rA, rB)
                     end

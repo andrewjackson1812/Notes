@@ -59,8 +59,8 @@ Mining minimap hollow nodes, opacity, route direction, and a visible Prev button
 
 - **Minimap nodes.** Route nodes on the minimap are hollow gold outlines (12 px, 2 px stroke) with a transparent center. Lines shorten by the marker radius so they do not cover the center. World map and Notes map drawing is unchanged.
 - **Opacity.** `ForeverPriceNotesDB.mining.minimapAlpha` defaults to 0.6 (range 0.1-1.0, step 0.05). Mining Options slider under Minimap lines, Settings slider, `/fmine minialpha`, `/pnotes mining minialpha`. Status line includes `minialpha=%s`.
-- **Direction.** `ForeverPriceNotesDB.mining.direction` is `cw` or `ccw`. Unset saved values take the current route's north-up shoelace direction so existing loops keep today's order. Toggle on Mining pages, Options, Settings, `/fmine dir cw|ccw|toggle`. Status line includes `direction=%s`.
-- **Prev.** The arrow shows **< Prev** left of **Next >**. Right-click on Next still goes back. `/fmine arrow prev`. Combat keeps both buttons click-through.
+- **Direction.** `ForeverPriceNotesDB.mining.direction` stays nil until the player picks `cw` or `ccw`. Unset routes keep their built order. Routes with fewer than 3 stops are never reoriented. Toggle next to Route on, Settings, `/fmine dir cw|ccw|toggle`. Status line includes `direction=%s`.
+- **Prev.** The arrow shows **< Prev** and **Next >** on a row below the chevron. Right-click on Next still goes back. `/fmine arrow prev`. Combat keeps both buttons click-through.
 - Targeted tests: `tests/mining_0207.lua`. Checksums: `ForeverPriceNotes_v0.20.7.FILES.SHA256SUMS`.
 
 Files: `ForeverPriceNotes/MiningLogic.lua`, `MiningMap.lua`, `MiningCore.lua`, `MiningUI.lua`, `MiningArrow.lua`, `SettingsLogic.lua`, `SettingsUI.lua`, `Logic.lua`, TOC, docs, `tests/mining_0207.lua`.

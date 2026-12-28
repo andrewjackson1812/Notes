@@ -228,9 +228,48 @@ fire(_G.WorldMapFrame, "OnSizeChanged")
 check("OnSizeChanged windowed strata DIALOG", btn and btn:GetFrameStrata() == "DIALOG", btn and btn:GetFrameStrata())
 check("OnSizeChanged windowed level 500", btn and btn:GetFrameLevel() == 500, btn and btn:GetFrameLevel())
 
+-- S1: OnSizeChanged can fire before WorldMapFrame strata updates.
+_G.WorldMapFrame._strata = "MEDIUM"
+_G.WorldMapFrame._level = 1
+fire(_G.WorldMapFrame, "OnSizeChanged")
+check(
+  "deferred OnSizeChanged still DIALOG while map is MEDIUM",
+  btn and btn:GetFrameStrata() == "DIALOG",
+  btn and btn:GetFrameStrata()
+)
+check(
+  "deferred OnSizeChanged still level 500 while map is MEDIUM",
+  btn and btn:GetFrameLevel() == 500,
+  btn and btn:GetFrameLevel()
+)
+check("deferred OnSizeChanged schedules one-shot OnUpdate", btn and btn:GetScript("OnUpdate") ~= nil)
+_G.WorldMapFrame._strata = "FULLSCREEN"
+_G.WorldMapFrame._level = 1
+local onUpdate = btn and btn:GetScript("OnUpdate")
+if onUpdate then onUpdate(btn, 0.016) end
+check(
+  "next-frame OnUpdate moves button to FULLSCREEN_DIALOG",
+  btn and btn:GetFrameStrata() == "FULLSCREEN_DIALOG",
+  btn and btn:GetFrameStrata()
+)
+check(
+  "next-frame OnUpdate moves button to level 5000",
+  btn and btn:GetFrameLevel() == 5000,
+  btn and btn:GetFrameLevel()
+)
+check("one-shot OnUpdate clears itself", btn and btn:GetScript("OnUpdate") == nil)
+check("next-frame OnUpdate keeps button shown", btn and btn:IsShown() == true)
+check("next-frame OnUpdate keeps y 32", btn and btn._py == 32, btn and btn._py)
+
+-- HideWorldButton cancels a pending one-shot and does not re-show.
+_G.WorldMapFrame._strata = "MEDIUM"
+_G.WorldMapFrame._level = 1
+fire(_G.WorldMapFrame, "OnSizeChanged")
+check("pending OnUpdate before hide", btn and btn:GetScript("OnUpdate") ~= nil)
 _G.WorldMapFrame:Hide()
 fire(_G.WorldMapFrame, "OnHide")
 check("OnHide hides world button", btn and btn:IsShown() == false)
+check("HideWorldButton clears pending OnUpdate", btn and btn:GetScript("OnUpdate") == nil)
 _G.WorldMapFrame._strata = "FULLSCREEN_DIALOG"
 _G.WorldMapFrame._level = 6000
 local hiddenStrata = btn and btn:GetFrameStrata()
@@ -239,6 +278,26 @@ fire(_G.WorldMapFrame, "OnSizeChanged")
 check("OnSizeChanged does not show hidden button", btn and btn:IsShown() == false)
 check("OnSizeChanged leaves hidden strata", btn and btn:GetFrameStrata() == hiddenStrata, btn and btn:GetFrameStrata())
 check("OnSizeChanged leaves hidden level", btn and btn:GetFrameLevel() == hiddenLevel, btn and btn:GetFrameLevel())
+check("hidden OnSizeChanged does not schedule OnUpdate", btn and btn:GetScript("OnUpdate") == nil)
+
+-- A leftover one-shot that runs after Hide must not re-show or re-place.
+_G.WorldMapFrame:Show()
+fire(_G.WorldMapFrame, "OnShow")
+_G.WorldMapFrame._strata = "MEDIUM"
+_G.WorldMapFrame._level = 1
+fire(_G.WorldMapFrame, "OnSizeChanged")
+local leftover = btn and btn:GetScript("OnUpdate")
+local shownStrata = btn and btn:GetFrameStrata()
+if btn then btn:Hide() end
+_G.WorldMapFrame._strata = "FULLSCREEN"
+if leftover then leftover(btn, 0.016) end
+check("leftover OnUpdate does not re-show hidden button", btn and btn:IsShown() == false)
+check(
+  "leftover OnUpdate does not re-place hidden button",
+  btn and btn:GetFrameStrata() == shownStrata,
+  btn and btn:GetFrameStrata()
+)
+check("leftover OnUpdate still clears itself", btn and btn:GetScript("OnUpdate") == nil)
 
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

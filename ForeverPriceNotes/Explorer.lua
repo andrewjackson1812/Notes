@@ -632,10 +632,33 @@ local function ShowWorldButton()
     worldBtn:Show()
 end
 
+local function ClearWorldButtonUpdate()
+    if worldBtn and type(worldBtn.SetScript) == "function" then
+        pcall(worldBtn.SetScript, worldBtn, "OnUpdate", nil)
+    end
+end
+
 local function HideWorldButton()
     if worldBtn then
+        ClearWorldButtonUpdate()
         worldBtn:Hide()
     end
+end
+
+-- OnSizeChanged can fire before WorldMapFrame strata updates. Re-place
+-- once on the next drawn frame, then drop the one-shot OnUpdate.
+local function ScheduleWorldButtonReplace()
+    if not worldBtn or type(worldBtn.SetScript) ~= "function" then
+        return
+    end
+    pcall(worldBtn.SetScript, worldBtn, "OnUpdate", function(self)
+        pcall(self.SetScript, self, "OnUpdate", nil)
+        local wm = _G.WorldMapFrame
+        if type(self.IsShown) == "function" and self:IsShown()
+            and wm and type(wm.IsShown) == "function" and wm:IsShown() then
+            PlaceWorldButton()
+        end
+    end)
 end
 
 local function BuildWorldButton()
@@ -704,6 +727,7 @@ local function HookWorldMap()
     pcall(wm.HookScript, wm, "OnSizeChanged", function()
         if worldBtn and type(worldBtn.IsShown) == "function" and worldBtn:IsShown() then
             PlaceWorldButton()
+            ScheduleWorldButtonReplace()
         end
     end)
     if wm.IsShown and wm:IsShown() then

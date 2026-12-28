@@ -58,7 +58,7 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 World Map Explorer button visibility. Branch `cursor/fpn-0206-world-map-button-f30e`, based on `main` at 0.20.5. `db.version` is unchanged. Not installed or checked in game yet.
 
 - **Layer.** `PlaceWorldButton()` no longer copies `WorldMapFrame` strata `MEDIUM` and `level + 20`. `ns.Explorer_WorldButtonLayer` picks `DIALOG` / at least 500 for windowed maps, `FULLSCREEN_DIALOG` / at least 5000 for fullscreen maps, and `TOOLTIP` / at least 5000 when the map is `TOOLTIP`. The button stays parented to `UIParent`.
-- **Resize.** `HookWorldMap()` hooks `OnSizeChanged` with `HookScript`. If the button is shown, a windowed/maximized toggle re-runs `PlaceWorldButton()`. A hidden button stays hidden.
+- **Resize.** `HookWorldMap()` hooks `OnSizeChanged` with `HookScript`. If the button is shown, a windowed/maximized toggle re-runs `PlaceWorldButton()` immediately and once more on the next drawn frame, in case strata updates after the size change. `HideWorldButton()` clears that one-shot `OnUpdate`. A hidden button stays hidden.
 - **Anchor.** The button sits at `(12, 32)` from the World Map bottom-left so it clears the `Player:` coordinates line.
 - Targeted tests: `tests/notes_0206.lua`. Checksums: `ForeverPriceNotes_v0.20.6.FILES.SHA256SUMS`.
 

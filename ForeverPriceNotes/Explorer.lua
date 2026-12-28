@@ -1,4 +1,4 @@
--- Notes 0.20.5: Explorer guide runtime.
+-- Notes 0.20.6: Explorer guide runtime.
 -- Click Explorer in an Explore Azeroth zone and the Travel Arrow walks
 -- remaining unexplored subzones, nearest-first, auto-advancing on discovery.
 -- Events and the 1.0s refresh run only while Explorer is active.
@@ -592,23 +592,35 @@ local function PlaceWorldButton()
         return
     end
     worldBtn:ClearAllPoints()
-    -- Bottom-left of the world map, clear of close (top-right) and zoom.
-    worldBtn:SetPoint("BOTTOMLEFT", _G.WorldMapFrame, "BOTTOMLEFT", 12, 12)
+    -- Bottom-left of the world map, 32 px up so the Player: coordinates stay visible.
+    worldBtn:SetPoint("BOTTOMLEFT", _G.WorldMapFrame, "BOTTOMLEFT", 12, 32)
     local wm = _G.WorldMapFrame
+    local strata, lvl
     if type(wm.GetFrameStrata) == "function" then
-        local ok, strata = pcall(wm.GetFrameStrata, wm)
-        strata = ok and Plain(strata) or nil
-        if type(strata) == "string" and strata ~= "" then
-            pcall(worldBtn.SetFrameStrata, worldBtn, strata)
+        local ok, s = pcall(wm.GetFrameStrata, wm)
+        strata = ok and Plain(s) or nil
+        if type(strata) ~= "string" or strata == "" then
+            strata = nil
         end
     end
     if type(wm.GetFrameLevel) == "function" then
-        local ok, lvl = pcall(wm.GetFrameLevel, wm)
-        lvl = ok and PlainNum(lvl) or nil
-        if lvl then
-            pcall(worldBtn.SetFrameLevel, worldBtn, lvl + 20)
-        end
+        local ok, n = pcall(wm.GetFrameLevel, wm)
+        lvl = ok and PlainNum(n) or nil
     end
+    local btnStrata, btnLevel = "DIALOG", 500
+    if type(ns.Explorer_WorldButtonLayer) == "function" then
+        local pickedStrata, pickedLevel = ns.Explorer_WorldButtonLayer(strata, lvl)
+        if type(pickedStrata) == "string" and pickedStrata ~= "" then
+            btnStrata = pickedStrata
+        end
+        if type(pickedLevel) == "number" then
+            btnLevel = pickedLevel
+        end
+    elseif lvl then
+        btnLevel = math.max(lvl + 20, 500)
+    end
+    pcall(worldBtn.SetFrameStrata, worldBtn, btnStrata)
+    pcall(worldBtn.SetFrameLevel, worldBtn, btnLevel)
 end
 
 local function ShowWorldButton()
@@ -620,10 +632,33 @@ local function ShowWorldButton()
     worldBtn:Show()
 end
 
+local function ClearWorldButtonUpdate()
+    if worldBtn and type(worldBtn.SetScript) == "function" then
+        pcall(worldBtn.SetScript, worldBtn, "OnUpdate", nil)
+    end
+end
+
 local function HideWorldButton()
     if worldBtn then
+        ClearWorldButtonUpdate()
         worldBtn:Hide()
     end
+end
+
+-- OnSizeChanged can fire before WorldMapFrame strata updates. Re-place
+-- once on the next drawn frame, then drop the one-shot OnUpdate.
+local function ScheduleWorldButtonReplace()
+    if not worldBtn or type(worldBtn.SetScript) ~= "function" then
+        return
+    end
+    pcall(worldBtn.SetScript, worldBtn, "OnUpdate", function(self)
+        pcall(self.SetScript, self, "OnUpdate", nil)
+        local wm = _G.WorldMapFrame
+        if type(self.IsShown) == "function" and self:IsShown()
+            and wm and type(wm.IsShown) == "function" and wm:IsShown() then
+            PlaceWorldButton()
+        end
+    end)
 end
 
 local function BuildWorldButton()
@@ -687,6 +722,13 @@ local function HookWorldMap()
     end)
     pcall(wm.HookScript, wm, "OnHide", function()
         HideWorldButton()
+    end)
+    -- Windowed vs maximized changes size while the map stays open.
+    pcall(wm.HookScript, wm, "OnSizeChanged", function()
+        if worldBtn and type(worldBtn.IsShown) == "function" and worldBtn:IsShown() then
+            PlaceWorldButton()
+            ScheduleWorldButtonReplace()
+        end
     end)
     if wm.IsShown and wm:IsShown() then
         BuildWorldButton()

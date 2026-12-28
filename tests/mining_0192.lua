@@ -83,7 +83,7 @@ end
 do
   local main = {}
   loadAddon("ForeverPriceNotes/Logic.lua", main)
-  check("version 0.20.5", main.VERSION == "0.20.5", main.VERSION)
+  check("version 0.20.6", main.VERSION == "0.20.6", main.VERSION)
 end
 
 check("43 zones with coords", #zonesWithCoords() == 43, #zonesWithCoords())

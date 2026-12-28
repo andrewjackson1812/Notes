@@ -237,9 +237,9 @@ loadAddon("ForeverPriceNotes/ExplorerData.lua", ns)
 loadAddon("ForeverPriceNotes/ExplorerLogic.lua", ns)
 loadAddon("ForeverPriceNotes/Explorer.lua", ns)
 
-check("version 0.20.5", ns.VERSION == "0.20.5", ns.VERSION)
+check("version 0.20.6", ns.VERSION == "0.20.6", ns.VERSION)
 local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
-check("toc version 0.20.5", toc:find("## Version: 0.20.5", 1, true) ~= nil)
+check("toc version 0.20.6", toc:find("## Version: 0.20.6", 1, true) ~= nil)
 check("toc loads ExplorerData", toc:find("ExplorerData.lua", 1, true) ~= nil)
 check("toc loads ExplorerLogic", toc:find("ExplorerLogic.lua", 1, true) ~= nil)
 check("toc loads Explorer", toc:find("Explorer.lua", 1, true) ~= nil)
@@ -764,6 +764,12 @@ check(
   "world map button does not parent to WorldMapFrame",
   expSrc:find('"FPNExplorerWorldBtn", _G.UIParent', 1, true) ~= nil
 )
+check(
+  "world map button anchors at 12, 32",
+  expSrc:find('"BOTTOMLEFT", _G.WorldMapFrame, "BOTTOMLEFT", 12, 32', 1, true) ~= nil
+)
+check("world map button uses Explorer_WorldButtonLayer", expSrc:find("Explorer_WorldButtonLayer", 1, true) ~= nil)
+check("world map hooks OnSizeChanged", expSrc:find('"OnSizeChanged"', 1, true) ~= nil)
 
 -- ---------------------------------------------------------------- Copy chat blank box
 _G.FPN_TEST_BNET_TOKEN = "BNET_KSTRING_TOKEN"

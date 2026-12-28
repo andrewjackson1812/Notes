@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.20.6 (27 Dec 2026): World Map Explorer button visibility
+
+- The World Map **Explorer** button (`FPNExplorerWorldBtn`) now uses a strata and frame level above `WorldMapFrame` and its `MapCanvas` layers. On WoW Forever 1.60.1 the windowed map is `MEDIUM` level 1, and matching that strata buried the button behind the canvas. Windowed, `HIGH`, and `DIALOG` maps place the button on `DIALOG` at `math.max(level + 20, 500)`. `FULLSCREEN` and `FULLSCREEN_DIALOG` maps use `FULLSCREEN_DIALOG` at `math.max(level + 20, 5000)`. A `TOOLTIP` map uses `TOOLTIP` at the same 5000 floor.
+- The button stays parented to `UIParent`. `HookWorldMap()` also hooks `WorldMapFrame` `OnSizeChanged` so a windowed/maximized toggle while the map is open re-applies strata, level, and anchor. A hidden button stays hidden.
+- `PlaceWorldButton()` anchors at `("BOTTOMLEFT", WorldMapFrame, "BOTTOMLEFT", 12, 32)` so the button clears the `Player:` coordinates text.
+- Version 0.20.6 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/notes_0206.lua`. Checksums: `ForeverPriceNotes_v0.20.6.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.20.5 (27 Dec 2026): Explorer Legacy Point way-arrow guide
 
 - **Explorer** walks remaining unexplored subzones in any of the 43 Explore Azeroth zones (549 areas, including Mount Hyjal and Shen'dralas). The Travel Arrow points nearest-first and auto-advances when a subzone is discovered.

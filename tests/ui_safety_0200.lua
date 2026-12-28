@@ -24,7 +24,7 @@ do
   if not chunk then error(err) end
   chunk("ForeverPriceNotes", ns)
   local L = ns.SettingsLogic
-  check("settings has 60 entries", #L.ENTRIES == 60, tostring(#L.ENTRIES))
+  check("settings has 62 entries", #L.ENTRIES == 62, tostring(#L.ENTRIES))
   check("settings has 9 groups", #L.GROUPS == 9, tostring(#L.GROUPS))
 
   local wantGroups = {
@@ -87,6 +87,8 @@ do
     qw_preview = { slash = "/pnotes qw preview on|off", group = "qw", key = "questWorld.preview" },
     mine_route = { slash = "/fmine on|off", group = "mining", key = "mining.enabled" },
     mine_minimap = { slash = "/fmine minimap on|off", group = "mining", key = "mining.showMinimap" },
+    mine_minialpha = { slash = "/fmine minialpha 0.1-1", group = "mining", key = "mining.minimapAlpha" },
+    mine_dir = { slash = "/fmine dir cw|ccw|toggle", group = "mining", key = "mining.direction" },
     mine_map = { slash = "/fmine map on|off", group = "mining", key = "mining.showWorldMap" },
     mine_arrow = { slash = "/fmine arrow on|off", group = "mining", key = "mining.showArrow" },
     mine_arrowText = { slash = "/fmine arrow text on|off", group = "mining", key = "mining.arrowShowText" },
@@ -108,7 +110,7 @@ do
   }
   local seen, nWant = {}, 0
   for id in pairs(want) do nWant = nWant + 1 end
-  check("expected id map has 60", nWant == 60, tostring(nWant))
+  check("expected id map has 62", nWant == 62, tostring(nWant))
   for i = 1, #L.ENTRIES do
     local e = L.ENTRIES[i]
     local w = want[e.id]
@@ -458,7 +460,7 @@ fire("ADDON_LOADED", name)
 fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD", true, false)
 
-check("addon version", ns.VERSION == "0.20.6", ns.VERSION)
+check("addon version", ns.VERSION == "0.20.7", ns.VERSION)
 
 local function rectsOverlap(a, b)
   if not a or not b then return false end

@@ -1326,6 +1326,159 @@ function Logic.ClampArrowAlpha(n)
     return Logic.ClampNumber(n, Logic.ARROW_ALPHA_MIN, Logic.ARROW_ALPHA_MAX, Logic.ARROW_ALPHA_DEFAULT)
 end
 
+-- 0.20.7: minimap route overlay opacity (lines and hollow node outlines).
+Logic.MINIMAP_ALPHA_MIN = 0.1
+Logic.MINIMAP_ALPHA_MAX = 1.0
+Logic.MINIMAP_ALPHA_DEFAULT = 0.6
+Logic.MINIMAP_ALPHA_STEP = 0.05
+Logic.MINI_NODE_SIZE = 12
+Logic.MINI_NODE_STROKE = 2
+Logic.MINI_NODE_RADIUS = 6
+
+function Logic.ClampMinimapAlpha(n)
+    n = tonumber(n)
+    if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge then
+        return Logic.MINIMAP_ALPHA_DEFAULT
+    end
+    if n < Logic.MINIMAP_ALPHA_MIN then
+        n = Logic.MINIMAP_ALPHA_MIN
+    elseif n > Logic.MINIMAP_ALPHA_MAX then
+        n = Logic.MINIMAP_ALPHA_MAX
+    end
+    local step = Logic.MINIMAP_ALPHA_STEP
+    n = math.floor(n / step + 0.5) * step
+    n = math.floor(n * 100 + 0.5) / 100
+    if n < Logic.MINIMAP_ALPHA_MIN then
+        return Logic.MINIMAP_ALPHA_MIN
+    end
+    if n > Logic.MINIMAP_ALPHA_MAX then
+        return Logic.MINIMAP_ALPHA_MAX
+    end
+    return n
+end
+
+-- Shorten a segment so it stops at each node's hollow-marker edge.
+-- rA / rB are 0 when that end is not a visible node.
+function Logic.ShortenSegmentAtNodes(x1, y1, x2, y2, rA, rB)
+    if type(x1) ~= "number" or type(y1) ~= "number"
+        or type(x2) ~= "number" or type(y2) ~= "number" then
+        return nil
+    end
+    rA = tonumber(rA) or 0
+    rB = tonumber(rB) or 0
+    if rA < 0 then
+        rA = 0
+    end
+    if rB < 0 then
+        rB = 0
+    end
+    local dx, dy = x2 - x1, y2 - y1
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len <= rA + rB + 1e-6 then
+        return nil
+    end
+    local ux, uy = dx / len, dy / len
+    return x1 + ux * rA, y1 + uy * rA, x2 - ux * rB, y2 - uy * rB
+end
+
+function Logic.NormalizeDirection(v)
+    if v == "cw" or v == "ccw" then
+        return v
+    end
+    if type(v) == "string" then
+        local s = string.lower(v)
+        if s == "cw" or s == "clockwise" then
+            return "cw"
+        end
+        if s == "ccw" or s == "counterclockwise" or s == "counter-clockwise" then
+            return "ccw"
+        end
+    end
+    return nil
+end
+
+-- Signed area of route.order with north up (map y grows south, so y is
+-- flipped). Negative = clockwise on screen with north up.
+function Logic.RouteSignedArea(route)
+    if type(route) ~= "table" or type(route.order) ~= "table" or type(route.clusters) ~= "table" then
+        return nil
+    end
+    local n = #route.order
+    if n < 3 then
+        return 0
+    end
+    local sum = 0
+    for i = 1, n do
+        local a = route.clusters[route.order[i]]
+        local b = route.clusters[route.order[(i == n) and 1 or (i + 1)]]
+        if type(a) ~= "table" or type(b) ~= "table"
+            or type(a.x) ~= "number" or type(a.y) ~= "number"
+            or type(b.x) ~= "number" or type(b.y) ~= "number" then
+            return nil
+        end
+        local ay, by = -a.y, -b.y
+        sum = sum + (a.x * by - b.x * ay)
+    end
+    return sum / 2
+end
+
+function Logic.RouteDirection(route)
+    local area = Logic.RouteSignedArea(route)
+    if type(area) ~= "number" then
+        return "cw"
+    end
+    if area < 0 then
+        return "cw"
+    end
+    return "ccw"
+end
+
+function Logic.ReverseRouteOrder(route)
+    if type(route) ~= "table" or type(route.order) ~= "table" then
+        return route
+    end
+    local order = route.order
+    local n = #order
+    local i = 1
+    while i < n - i + 1 do
+        order[i], order[n - i + 1] = order[n - i + 1], order[i]
+        i = i + 1
+    end
+    return route
+end
+
+function Logic.RemapStepAfterReverse(step, n)
+    if type(n) ~= "number" or n < 1 then
+        return 1
+    end
+    local s = step
+    if type(s) ~= "number" or s < 1 or s > n then
+        s = 1
+    else
+        s = math.floor(s)
+    end
+    return n - s + 1
+end
+
+-- Orient route.order to want ("cw" or "ccw"). Returns true when reversed.
+function Logic.ApplyRouteDirection(route, want)
+    want = Logic.NormalizeDirection(want) or "cw"
+    if type(route) ~= "table" or type(route.order) ~= "table" or #route.order < 2 then
+        if type(route) == "table" then
+            route.direction = want
+        end
+        return false
+    end
+    local have = Logic.RouteDirection(route)
+    local reversed = false
+    if have ~= want then
+        Logic.ReverseRouteOrder(route)
+        reversed = true
+    end
+    route.direction = want
+    return reversed
+end
+
 function Logic.CanDragArrow(locked, inCombat)
     return locked ~= true and inCombat ~= true
 end

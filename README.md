@@ -1,11 +1,16 @@
-# Notes 0.20.6 (ForeverPriceNotes)
+# Notes 0.20.7 (ForeverPriceNotes)
 
 Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), a waypoint arrow, and an Explorer guide for remaining unexplored subzones. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+
+## 0.20.7
+
+- Mining minimap route nodes are hollow gold outlines so WoW's gold ore-tracking dots stay visible. Minimap route opacity is adjustable (default 0.6).
+- Mining routes can run Clockwise or Counterclockwise. The arrow has a visible **< Prev** button next to **Next >**.
 
 ## 0.20.6
 
 - The World Map Explorer button draws above the map canvas, stays on `UIParent`, and sits at `(12, 32)` so the `Player:` coordinates stay visible.
-- Toggling the World Map between windowed and maximized re-places the button while the map is open.
+- Toggling the World Map between windowed and maximized re-places the button while the map is open, then once more on the next drawn frame.
 
 ## 0.20.5
 

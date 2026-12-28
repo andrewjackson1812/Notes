@@ -21,6 +21,7 @@ local miniAccum = 0
 local miniEnabled = true
 local worldEnabled = true
 local miniIdle = false -- 0.20.0 C5: HideMiniKids once on the idle transition
+local miniAlpha = 0.6 -- 0.20.7: ForeverPriceNotesDB.mining.minimapAlpha
 
 local Secret = function(v)
     return Logic.Secret(v, _G.issecretvalue)
@@ -348,6 +349,21 @@ function Map.GetRoute()
     return route
 end
 
+function Map.SetMinimapAlpha(a)
+    if Logic and Logic.ClampMinimapAlpha then
+        miniAlpha = Logic.ClampMinimapAlpha(a)
+    elseif type(a) == "number" then
+        miniAlpha = a
+    end
+    if miniFrame and not miniIdle then
+        pcall(Map.RefreshMinimap)
+    end
+end
+
+function Map.GetMinimapAlpha()
+    return miniAlpha
+end
+
 function Map.SetEnabled(world, mini)
     if world ~= nil then
         worldEnabled = world and true or false
@@ -417,14 +433,84 @@ local function EnsureMini()
     return miniFrame
 end
 
+local function MiniNodeSize()
+    return (Logic and Logic.MINI_NODE_SIZE) or 12
+end
+
+local function MiniNodeStroke()
+    return (Logic and Logic.MINI_NODE_STROKE) or 2
+end
+
+local function MiniNodeRadius()
+    return (Logic and Logic.MINI_NODE_RADIUS) or 6
+end
+
+-- Hollow square outline: four edge textures, fully transparent center so
+-- WoW's gold Find Minerals blip stays visible under the route node.
+local function MakeMiniOutline(parent)
+    local size = MiniNodeSize()
+    local stroke = MiniNodeStroke()
+    local f = _G.CreateFrame("Frame", nil, parent)
+    f:EnableMouse(false)
+    f:SetSize(size, size)
+    local function edge(p1, p2, w, h)
+        local t = f:CreateTexture(nil, "OVERLAY")
+        t:SetPoint(p1)
+        t:SetPoint(p2)
+        if w then
+            t:SetWidth(w)
+        end
+        if h then
+            t:SetHeight(h)
+        end
+        t:SetColorTexture(1, 0.77, 0.31, miniAlpha)
+        return t
+    end
+    f._edges = {
+        edge("TOPLEFT", "TOPRIGHT", nil, stroke),
+        edge("BOTTOMLEFT", "BOTTOMRIGHT", nil, stroke),
+        edge("TOPLEFT", "BOTTOMLEFT", stroke, nil),
+        edge("TOPRIGHT", "BOTTOMRIGHT", stroke, nil),
+    }
+    f._hollow = true
+    return f
+end
+
+local function PaintMiniOutline(dot, alpha)
+    if not dot then
+        return
+    end
+    local size = MiniNodeSize()
+    local stroke = MiniNodeStroke()
+    dot:SetSize(size, size)
+    local edges = dot._edges
+    if type(edges) == "table" then
+        for i = 1, #edges do
+            local t = edges[i]
+            if t and t.SetColorTexture then
+                t:SetColorTexture(1, 0.77, 0.31, alpha)
+            end
+        end
+        if edges[1] and edges[1].SetHeight then
+            edges[1]:SetHeight(stroke)
+        end
+        if edges[2] and edges[2].SetHeight then
+            edges[2]:SetHeight(stroke)
+        end
+        if edges[3] and edges[3].SetWidth then
+            edges[3]:SetWidth(stroke)
+        end
+        if edges[4] and edges[4].SetWidth then
+            edges[4]:SetWidth(stroke)
+        end
+    end
+end
+
 local function AcquireMiniDot()
     usedDots = usedDots + 1
     local i = usedDots
     if not miniDots[i] then
-        local t = miniFrame:CreateTexture(nil, "OVERLAY")
-        t:SetColorTexture(0.90, 0.35, 0.12, 1)
-        t:SetSize(6, 6)
-        miniDots[i] = t
+        miniDots[i] = MakeMiniOutline(miniFrame)
     end
     return miniDots[i]
 end
@@ -435,9 +521,9 @@ local function AcquireMiniLine()
     if not miniLines[i] then
         local line = miniFrame:CreateLine()
         if line.SetColorTexture then
-            line:SetColorTexture(1, 0.77, 0.31, 0.95)
+            line:SetColorTexture(1, 0.77, 0.31, miniAlpha)
         elseif line.SetVertexColor then
-            line:SetVertexColor(1, 0.77, 0.31, 0.95)
+            line:SetVertexColor(1, 0.77, 0.31, miniAlpha)
         end
         if line.SetThickness then
             line:SetThickness(2)
@@ -596,8 +682,7 @@ function Map.RefreshMinimap()
                     local dot = AcquireMiniDot()
                     dot:ClearAllPoints()
                     dot:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
-                    dot:SetSize(8, 8)
-                    dot:SetColorTexture(1, 0.77, 0.31, 1)
+                    PaintMiniOutline(dot, miniAlpha)
                     dot:Show()
                 end
                 pts[#pts + 1] = { x = sx, y = sy, i = i }
@@ -618,11 +703,24 @@ function Map.RefreshMinimap()
             if a and b then
                 local x1, y1, x2, y2 = Logic.ClipSegmentToCircle(a.x, a.y, b.x, b.y, cx, cy, radiusPx)
                 if x1 then
+                    -- Stop at the hollow marker edge so the node center stays empty.
+                    local rA = (not a.out) and MiniNodeRadius() or 0
+                    local rB = (not b.out) and MiniNodeRadius() or 0
+                    if Logic.ShortenSegmentAtNodes then
+                        x1, y1, x2, y2 = Logic.ShortenSegmentAtNodes(x1, y1, x2, y2, rA, rB)
+                    end
+                end
+                if x1 then
                     local line = AcquireMiniLine()
                     line:SetStartPoint("BOTTOMLEFT", frame, x1, y1)
                     line:SetEndPoint("BOTTOMLEFT", frame, x2, y2)
                     if line.SetThickness then
                         line:SetThickness(2)
+                    end
+                    if line.SetColorTexture then
+                        line:SetColorTexture(1, 0.77, 0.31, miniAlpha)
+                    elseif line.SetVertexColor then
+                        line:SetVertexColor(1, 0.77, 0.31, miniAlpha)
                     end
                     line:Show()
                 end

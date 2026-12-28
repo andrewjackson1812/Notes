@@ -62,10 +62,112 @@ end
 function UI.Click(id)
   local e = entryById(id)
   if not e then return end
+  if e.kind == "slider" then return end
   local cur = L.Get(e, root())
   local cmd = L.Command(e, not cur, cur)
   if cmd then UI.Run(e.via, cmd) end
   UI.PaintStates()
+end
+
+local function makeSlider(parent, e)
+  local bar = CreateFrame("Frame", nil, parent)
+  bar:SetSize(180, 14)
+  bar:EnableMouse(true)
+  local track = bar:CreateTexture(nil, "BACKGROUND")
+  track:SetAllPoints(bar)
+  fill(track, 0.16, 0.16, 0.12, 1)
+  local fillTex = bar:CreateTexture(nil, "ARTWORK")
+  fillTex:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
+  fillTex:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
+  fillTex:SetWidth(60)
+  fill(fillTex, 1, 0.82, 0.2, 1)
+  local thumb = CreateFrame("Button", nil, bar)
+  thumb:SetSize(10, 18)
+  thumb:EnableMouse(true)
+  local tbg = thumb:CreateTexture(nil, "OVERLAY")
+  tbg:SetAllPoints(thumb)
+  fill(tbg, 1, 1, 1, 1)
+  bar._lo, bar._hi, bar._value = e.min or 0.1, e.max or 1, e.def or 0.6
+  bar._fill, bar._thumb = fillTex, thumb
+  bar._entry = e
+  bar._dragging = false
+  function bar:Repaint()
+    local width = tonumber(plain(self:GetWidth())) or 180
+    local t = 0
+    if self._hi > self._lo then
+      t = (self._value - self._lo) / (self._hi - self._lo)
+    end
+    local x = t * width
+    if x < 4 then x = 4 end
+    if self._fill.SetWidth then self._fill:SetWidth(x) end
+    if self._thumb.ClearAllPoints then self._thumb:ClearAllPoints() end
+    self._thumb:SetPoint("CENTER", self, "LEFT", x, 0)
+  end
+  function bar:SetValue(v, silent)
+    v = tonumber(v)
+    if type(v) ~= "number" then return end
+    if v < self._lo then v = self._lo elseif v > self._hi then v = self._hi end
+    local step = self._entry and self._entry.step
+    if type(step) == "number" and step > 0 then
+      v = math.floor(v / step + 0.5) * step
+      v = math.floor(v * 100 + 0.5) / 100
+    end
+    self._value = v
+    self:Repaint()
+    if not silent then
+      local cmd = (self._entry.cmd or "minialpha") .. " " .. tostring(v)
+      UI.Run(self._entry.via, cmd)
+    end
+  end
+  function bar:GetValue()
+    return self._value
+  end
+  local function applyFromCursor()
+    local left = tonumber(plain(bar.GetLeft and bar:GetLeft()))
+    local width = tonumber(plain(bar:GetWidth())) or 180
+    local scale = 1
+    if bar.GetEffectiveScale then
+      local ok, s = pcall(bar.GetEffectiveScale, bar)
+      s = tonumber(plain(ok and s or nil))
+      if ok and type(s) == "number" and s > 0 then scale = s end
+    end
+    if type(GetCursorPosition) ~= "function" or type(left) ~= "number" or width <= 0 then
+      return
+    end
+    local ok, cx = pcall(GetCursorPosition)
+    cx = tonumber(plain(ok and cx or nil))
+    if type(cx) ~= "number" then return end
+    local t = (cx / scale - left) / width
+    if t < 0 then t = 0 elseif t > 1 then t = 1 end
+    bar:SetValue(bar._lo + t * (bar._hi - bar._lo))
+  end
+  local function startDrag()
+    bar._dragging = true
+    bar:SetScript("OnUpdate", function()
+      if bar._dragging then applyFromCursor() end
+    end)
+    applyFromCursor()
+  end
+  local function stopDrag()
+    bar._dragging = false
+    bar:SetScript("OnUpdate", nil)
+  end
+  bar:SetScript("OnMouseDown", startDrag)
+  bar:SetScript("OnMouseUp", stopDrag)
+  thumb:SetScript("OnMouseDown", startDrag)
+  thumb:SetScript("OnMouseUp", stopDrag)
+  bar:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+    if GameTooltip.SetText then GameTooltip:SetText(e.label .. "  (" .. e.slash .. ")") end
+    if GameTooltip.AddLine and e.help then
+      GameTooltip:AddLine(e.help, 0.9, 0.89, 0.82, true)
+    end
+    GameTooltip:Show()
+  end)
+  bar:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  bar:Repaint()
+  return bar
 end
 
 local function makeCheck(parent, e)
@@ -166,6 +268,10 @@ local function BuildPanel()
     local e = L.ENTRIES[i]
     local w = {}
     w.check = makeCheck(list, e)
+    if e.kind == "slider" then
+      w.slider = makeSlider(list, e)
+      w.check:Hide()
+    end
     w.label = fs(list, "GameFontHighlightSmall", 1, 1, 1)
     w.label:SetText(e.label)
     w.slash = fs(list, "GameFontDisableSmall", 0.55, 0.75, 1)
@@ -196,10 +302,18 @@ function UI.PaintStates()
   for i = 1, #L.ENTRIES do
     local e = L.ENTRIES[i]
     local w = rowsW[e.id]
-    local on = L.Get(e, rt)
-    if w and w.check and W.painted[e.id] ~= on then
-      w.check:SetChecked(on)
-      W.painted[e.id] = on
+    if e.kind == "slider" then
+      local v = L.GetNumber(e, rt)
+      if w and w.slider and W.painted[e.id] ~= v then
+        w.slider:SetValue(v, true)
+        W.painted[e.id] = v
+      end
+    else
+      local on = L.Get(e, rt)
+      if w and w.check and W.painted[e.id] ~= on then
+        w.check:SetChecked(on)
+        W.painted[e.id] = on
+      end
     end
   end
 end
@@ -227,11 +341,20 @@ function UI.PaintRows()
       local w = rowsW[r.id]
       if w then
         local parts = { w.check, w.label, w.slash }
+        if w.slider then parts[#parts + 1] = w.slider end
         if vis then
-          place(w.check, r.hit, off)
+          if w.slider and r.slider then
+            w.check:Hide()
+            place(w.slider, r.slider, off)
+            w.slider:Show()
+          else
+            place(w.check, r.hit, off)
+            w.check:Show()
+          end
           place(w.label, r.label, off)
           place(w.slash, r.slash, off)
-          for _, p in ipairs(parts) do p:Show() end
+          w.label:Show()
+          w.slash:Show()
           for li = 1, #r.lines do
             local hf = w.help[li]
             if not hf then

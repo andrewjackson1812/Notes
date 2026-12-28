@@ -17,11 +17,14 @@ local evFrame
 local lastMapID
 local RefreshLists
 local Build
+local ApplySavedDirection
+local SetRouteDirection
 
 local DEFAULTS = {
     enabled = true,
     showWindow = false,
     showMinimap = true,
+    minimapAlpha = 0.6,
     showWorldMap = true,
     showArrow = true,
     arrowLocked = false,
@@ -80,6 +83,8 @@ local function CopyDefaults(dst)
     end
     dst.arrowScale = Logic.ClampArrowScale(dst.arrowScale)
     dst.arrowAlpha = Logic.ClampArrowAlpha(dst.arrowAlpha)
+    dst.minimapAlpha = Logic.ClampMinimapAlpha(dst.minimapAlpha)
+    dst.direction = Logic.NormalizeDirection(dst.direction)
     if dst.arrowShowText ~= false then
         dst.arrowShowText = true
     end
@@ -757,6 +762,45 @@ function RefreshLists()
     end
 end
 
+ApplySavedDirection = function(route)
+    if not db or type(route) ~= "table" then
+        return
+    end
+    if db.direction ~= "cw" and db.direction ~= "ccw" then
+        db.direction = Logic.RouteDirection(route) or "cw"
+    end
+    Logic.ApplyRouteDirection(route, db.direction)
+end
+
+SetRouteDirection = function(want)
+    if not db then
+        return
+    end
+    want = Logic.NormalizeDirection(want)
+    if not want then
+        return
+    end
+    local route = Map.GetRoute()
+    db.direction = want
+    if type(route) == "table" and type(route.order) == "table" and #route.order >= 2 then
+        local reversed = Logic.ApplyRouteDirection(route, want)
+        if reversed then
+            local n = #route.order
+            local step = UI.ArrowStep and UI.ArrowStep() or 1
+            if UI.SetArrowStep then
+                UI.SetArrowStep(Logic.RemapStepAfterReverse(step, n))
+            elseif UI.SetArrowStepForTest then
+                UI.SetArrowStepForTest(Logic.RemapStepAfterReverse(step, n))
+            end
+        end
+        Map.SetRoute(route)
+        if UI.RefreshArrow then
+            UI.RefreshArrow()
+        end
+    end
+    RefreshOptionsUI()
+end
+
 function Build(reason)
     if not db then
         return nil
@@ -820,6 +864,7 @@ function Build(reason)
     route.nodes = nodes
     route.width = width
     route.height = height
+    ApplySavedDirection(route)
     Map.SetRoute(route)
     Map.SetEnabled(db.showWorldMap, db.showMinimap)
     if UI.OnArrowRouteChanged then
@@ -922,6 +967,8 @@ local function PrintHelp()
     Say("/fmine build  rebuild the loop (also runs on zone change when using the current zone)")
     Say("/fmine cluster <yards>  cluster range (default 80)")
     Say("/fmine minimap on|off  click-through route overlay on the minimap")
+    Say("/fmine minialpha <0.1-1>  minimap route opacity (default 0.6)")
+    Say("/fmine dir cw|ccw|toggle  route direction, clockwise or counterclockwise")
     Say("/fmine arrow on|off  show or hide the on-screen direction arrow")
     Say("/fmine arrow lock|unlock  lock or unlock dragging the arrow")
     Say("/fmine arrow scale <50-200>  arrow size percent (default 100)")
@@ -929,6 +976,7 @@ local function PrintHelp()
     Say("/fmine arrow text on|off  show or hide the name, yards, and step")
     Say("/fmine arrow reset  restore arrow place, size, and transparency")
     Say("/fmine arrow skip  go to the next stop on the loop")
+    Say("/fmine arrow prev  go to the previous stop on the loop")
     Say("/fmine map on|off")
     Say("/fmine log  /fmine log on|off|clear")
     Say("/fmine reset  restore defaults")
@@ -941,13 +989,16 @@ local function PrintStatus()
     local route = Map.GetRoute()
     Say(StatusText(route, zone, db and db.oreId, gm))
     Say(string.format(
-        "enabled=%s  ore=%s  zone=%s  cluster=%s  map=%s  minimap=%s  arrow=%s  scale=%s  alpha=%s  lock=%s  gm2=%s",
+        "enabled=%s  ore=%s  zone=%s  cluster=%s  map=%s  minimap=%s"
+            .. "  minialpha=%s  direction=%s  arrow=%s  scale=%s  alpha=%s  lock=%s  gm2=%s",
         tostring(db and db.enabled),
         OreName(db and db.oreId),
         (zone and Map.MapName(zone)) or "unknown zone",
         tostring(db and db.clusterYards),
         db and db.showWorldMap and "on" or "off",
         db and db.showMinimap and "on" or "off",
+        tostring(db and db.minimapAlpha),
+        tostring(db and db.direction or "unset"),
         db and db.showArrow and "on" or "off",
         tostring(db and db.arrowScale),
         tostring(db and db.arrowAlpha),
@@ -1017,6 +1068,8 @@ local function Slash(msg)
     if msg == "reset" then
         db.enabled = true
         db.showMinimap = true
+        db.minimapAlpha = Logic.MINIMAP_ALPHA_DEFAULT
+        db.direction = nil
         db.showWorldMap = true
         db.showArrow = true
         db.arrowLocked = false
@@ -1056,6 +1109,49 @@ local function Slash(msg)
         Map.SetEnabled(nil, false)
         RefreshOptionsUI()
         Say("minimap overlay off.")
+        return
+    end
+    local miniAlphaArg = msg:match("^minialpha%s+(%S+)$")
+    if miniAlphaArg or msg == "minialpha" then
+        if not miniAlphaArg then
+            Say("minimap alpha is " .. tostring(db.minimapAlpha) .. ".")
+            return
+        end
+        local n = tonumber(miniAlphaArg)
+        if not n then
+            Say("minimap alpha must be a number from 0.1 to 1.")
+            return
+        end
+        db.minimapAlpha = Logic.ClampMinimapAlpha(n)
+        if Map.SetMinimapAlpha then
+            Map.SetMinimapAlpha(db.minimapAlpha)
+        end
+        RefreshOptionsUI()
+        Say("minimap alpha set to " .. tostring(db.minimapAlpha) .. ".")
+        return
+    end
+    local dirArg = msg:match("^dir%s+(%S+)$")
+    if dirArg or msg == "dir" then
+        if not dirArg then
+            Say("direction is " .. tostring(db.direction or "unset") .. ".")
+            return
+        end
+        if dirArg == "toggle" then
+            local cur = db.direction
+            if cur ~= "cw" and cur ~= "ccw" then
+                local route = Map.GetRoute()
+                cur = (route and Logic.RouteDirection(route)) or "cw"
+            end
+            SetRouteDirection(cur == "cw" and "ccw" or "cw")
+        else
+            local want = Logic.NormalizeDirection(dirArg)
+            if not want then
+                Say("direction must be cw, ccw, or toggle.")
+                return
+            end
+            SetRouteDirection(want)
+        end
+        Say("direction set to " .. tostring(db.direction) .. ".")
         return
     end
     if msg == "map on" then
@@ -1228,6 +1324,13 @@ local function Slash(msg)
         Say("arrow skipped to the next stop.")
         return
     end
+    if msg == "arrow prev" then
+        if UI.PrevArrowStep then
+            UI.PrevArrowStep()
+        end
+        Say("arrow stepped back to the previous stop.")
+        return
+    end
     local scaleArg = msg:match("^arrow scale%s+([%-%d.]+)$")
     if scaleArg then
         local n = tonumber(scaleArg)
@@ -1321,6 +1424,35 @@ UI.Bind({
         end
         db.showMinimap = v and true or false
         Map.SetEnabled(nil, db.showMinimap)
+        RefreshOptionsUI()
+    end,
+    MinimapAlpha = function()
+        return db and db.minimapAlpha
+    end,
+    SetMinimapAlpha = function(n)
+        if not db then
+            return
+        end
+        db.minimapAlpha = Logic.ClampMinimapAlpha(n)
+        if Map.SetMinimapAlpha then
+            Map.SetMinimapAlpha(db.minimapAlpha)
+        end
+        RefreshOptionsUI()
+    end,
+    RouteDirection = function()
+        return db and db.direction
+    end,
+    SetRouteDirection = function(v)
+        SetRouteDirection(v)
+        RefreshOptionsUI()
+    end,
+    ToggleRouteDirection = function()
+        local cur = db and db.direction
+        if cur ~= "cw" and cur ~= "ccw" then
+            local route = Map.GetRoute()
+            cur = (route and Logic.RouteDirection(route)) or "cw"
+        end
+        SetRouteDirection(cur == "cw" and "ccw" or "cw")
         RefreshOptionsUI()
     end,
     ShowWorldMapLines = function()
@@ -1850,6 +1982,9 @@ local function StartUp(event)
     Map.Ensure()
     if UI.EnsureArrow then
         UI.EnsureArrow()
+    end
+    if Map.SetMinimapAlpha then
+        Map.SetMinimapAlpha(db.minimapAlpha)
     end
     Map.SetEnabled(db.showWorldMap, db.showMinimap)
     lastMapID = Map.WalkToZoneMap(Map.PlayerMapID())

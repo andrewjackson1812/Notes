@@ -1,0 +1,473 @@
+-- Lua 5.1 targeted tests for Notes 0.20.7 mining:
+-- hollow minimap nodes, minimapAlpha, route direction, arrow Prev.
+-- Not loaded by any TOC. Run: lua5.1 tests/mining_0207.lua
+
+local root = arg and arg[0] and arg[0]:match("^(.*)/tests/") or "."
+if root == "" then root = "." end
+
+local passed, failed = 0, 0
+local function check(name, cond, detail)
+  if cond then
+    passed = passed + 1
+    print("OK  " .. name)
+  else
+    failed = failed + 1
+    io.stderr:write("FAIL " .. name .. (detail and (": " .. tostring(detail)) or "") .. "\n")
+    print("FAIL " .. name .. (detail and (": " .. tostring(detail)) or ""))
+  end
+end
+
+local function loadAddon(path, ns)
+  local chunk, err = loadfile(root .. "/" .. path)
+  if not chunk then error(err) end
+  return chunk("ForeverPriceNotes", ns)
+end
+
+local function readFile(path)
+  local f = io.open(root .. "/" .. path, "r")
+  if not f then return "" end
+  local s = f:read("*a")
+  f:close()
+  return s
+end
+
+local frames = {}
+local prints = {}
+local realprint = print
+
+local function widget(name, typ, parent)
+  local t = {
+    _name = name, _type = typ or "Frame", _scripts = {}, _events = {},
+    _shown = true, _kids = {}, _parent = parent, _w = 140, _h = 140,
+    _alpha = 1, _text = "", _mouse = true, _clicks = {},
+    _points = {}, _textures = {},
+  }
+  function t:SetScript(ev, fn) self._scripts[ev] = fn end
+  function t:GetScript(ev) return self._scripts[ev] end
+  function t:RegisterEvent(ev) self._events[ev] = true end
+  function t:UnregisterEvent(ev) self._events[ev] = nil end
+  function t:SetParent(p) self._parent = p end
+  function t:GetParent() return self._parent end
+  function t:SetPoint(...) self._points[#self._points + 1] = { ... } end
+  function t:ClearAllPoints() self._points = {} end
+  function t:SetAllPoints() end
+  function t:SetSize(w, h) self._w, self._h = w, h end
+  function t:SetWidth(w) self._w = w end
+  function t:SetHeight(h) self._h = h end
+  function t:GetWidth() return self._w or 140 end
+  function t:GetHeight() return self._h or 140 end
+  function t:GetLeft() return 100 end
+  function t:GetBottom() return 100 end
+  function t:GetEffectiveScale() return 1 end
+  function t:SetFrameStrata() end
+  function t:SetFrameLevel(n) self._level = n end
+  function t:GetFrameLevel() return self._level or 1 end
+  function t:Show() self._shown = true end
+  function t:Hide() self._shown = false end
+  function t:IsShown() return self._shown end
+  function t:IsVisible() return self._shown end
+  function t:SetAlpha(a) self._alpha = a end
+  function t:GetAlpha() return self._alpha end
+  function t:EnableMouse(v) self._mouse = v and true or false end
+  function t:IsMouseEnabled() return self._mouse end
+  function t:RegisterForDrag() end
+  function t:RegisterForClicks(...) self._clicks = { ... } end
+  function t:SetMovable() end
+  function t:SetClampedToScreen() end
+  function t:SetScale(s) self._scale = s end
+  function t:GetScale() return self._scale or 1 end
+  function t:SetText(s) self._text = s end
+  function t:GetText() return self._text or "" end
+  function t:SetTextColor() end
+  function t:SetJustifyH() end
+  function t:SetWordWrap() end
+  function t:SetAutoFocus(v) self._autoFocus = v end
+  function t:CreateFontString()
+    local fs = widget((self._name or "anon") .. "FS", "FontString", self)
+    self._kids[#self._kids + 1] = fs
+    return fs
+  end
+  function t:CreateTexture()
+    local tex = widget((self._name or "anon") .. "Tex", "Texture", self)
+    function tex:SetTexture() end
+    function tex:SetColorTexture(r, g, b, a)
+      self._r, self._g, self._b, self._a = r, g, b, a
+    end
+    function tex:SetVertexColor() end
+    function tex:SetRotation() end
+    self._kids[#self._kids + 1] = tex
+    self._textures[#self._textures + 1] = tex
+    return tex
+  end
+  function t:CreateLine()
+    local line = widget((self._name or "anon") .. "Line", "Line", self)
+    function line:SetStartPoint(_, _, x, y) self._x1, self._y1 = x, y end
+    function line:SetEndPoint(_, _, x, y) self._x2, self._y2 = x, y end
+    function line:SetThickness(n) self._thick = n end
+    function line:SetColorTexture(r, g, b, a)
+      self._r, self._g, self._b, self._a = r, g, b, a
+    end
+    function line:SetVertexColor() end
+    self._kids[#self._kids + 1] = line
+    return line
+  end
+  function t:SetOwner() end
+  function t:AddLine(s)
+    self._tip = s
+    self._lines = self._lines or {}
+    self._lines[#self._lines + 1] = s
+  end
+  function t:ClearLines()
+    self._tip = nil
+    self._lines = {}
+  end
+  function t:StartMoving() end
+  function t:StopMovingOrSizing() end
+  setmetatable(t, {
+    __index = function(self, k)
+      if type(k) ~= "string" or k:sub(1, 1) == "_" then return nil end
+      if not k:sub(1, 1):match("%u") then return nil end
+      local fn = function(s) return s end
+      rawset(self, k, fn)
+      return fn
+    end,
+  })
+  return t
+end
+
+local function installClient()
+  frames = {}
+  prints = {}
+  _G.print = function(...)
+    local parts = {}
+    for i = 1, select("#", ...) do
+      parts[i] = tostring(select(i, ...))
+    end
+    prints[#prints + 1] = table.concat(parts, " ")
+    realprint(...)
+  end
+  _G.UIParent = widget("UIParent", "Frame")
+  _G.UIParent._w, _G.UIParent._h = 1920, 1080
+  _G.Minimap = widget("Minimap", "Frame")
+  _G.Minimap._shown = true
+  _G.Minimap._w, _G.Minimap._h = 140, 140
+  _G.WorldMapFrame = widget("WorldMapFrame", "Frame")
+  _G.WorldMapFrame:Hide()
+  _G.GameTooltip = widget("GameTooltip", "GameTooltip")
+  _G.SlashCmdList = {}
+  _G.CreateFrame = function(typ, fname, parent)
+    local f = widget(fname or typ or "Frame", typ, parent or _G.UIParent)
+    frames[#frames + 1] = f
+    if parent and parent._kids then parent._kids[#parent._kids + 1] = f end
+    if fname then _G[fname] = f end
+    return f
+  end
+  _G.GetTime = function() return 100 end
+  _G.InCombatLockdown = function() return _G.__combat == true end
+  _G.issecretvalue = function() return false end
+  _G.GetCVar = function(name)
+    if name == "rotateMinimap" then
+      return _G.__rotate or "0"
+    end
+    return "0"
+  end
+  _G.GetPlayerFacing = function() return _G.__facing or 0 end
+  _G.CreateVector2D = function(x, y) return { x = x, y = y } end
+  _G.C_Map = {
+    GetBestMapForUnit = function() return _G.__map or 1429 end,
+    GetPlayerMapPosition = function()
+      if _G.__noPos then return nil end
+      return { x = _G.__px or 0.50, y = _G.__py or 0.50, GetXY = function(self) return self.x, self.y end }
+    end,
+    GetWorldPosFromMapPos = function(_, vec)
+      local nx = (vec and (vec.x or vec[1])) or 0
+      local ny = (vec and (vec.y or vec[2])) or 0
+      local ew = (_G.__ew or 4000) * nx
+      local ns = (_G.__ns or 2000) * ny
+      return 1, { x = ns, y = ew, GetXY = function(self) return self.x, self.y end }
+    end,
+    GetMapInfo = function() return { name = "Elwynn Forest", mapType = 3, parentMapID = 1415 } end,
+  }
+  _G.C_Minimap = { GetViewRadius = function() return _G.__radius or 80 end }
+  _G.__combat = false
+  _G.__noPos = false
+  _G.__map = 1429
+  _G.__px, _G.__py = 0.50, 0.50
+  _G.__facing = 0
+  _G.__radius = 80
+  _G.__rotate = "0"
+  _G.__ew, _G.__ns = 4000, 2000
+  _G.ForeverPriceNotesDB = { mining = {} }
+end
+
+-- ---------------------------------------------------------------- version
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/Logic.lua", ns)
+  check("version 0.20.7", ns.VERSION == "0.20.7", ns.VERSION)
+  check("toc version 0.20.7", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.7", 1, true) ~= nil)
+end
+
+-- ---------------------------------------------------------------- logic: alpha, shorten, direction
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  local L = ns.MiningLogic
+  check("minialpha default", L.MINIMAP_ALPHA_DEFAULT == 0.6)
+  check("minialpha clamp nil", L.ClampMinimapAlpha(nil) == 0.6)
+  check("minialpha clamp low", L.ClampMinimapAlpha(0) == 0.1)
+  check("minialpha clamp high", L.ClampMinimapAlpha(2) == 1.0)
+  check("minialpha step 0.05", math.abs(L.ClampMinimapAlpha(0.62) - 0.60) < 1e-9, L.ClampMinimapAlpha(0.62))
+  check("minialpha keeps 0.75", math.abs(L.ClampMinimapAlpha(0.75) - 0.75) < 1e-9)
+
+  local x1, y1, x2, y2 = L.ShortenSegmentAtNodes(0, 0, 20, 0, 6, 6)
+  check("shorten both ends", x1 == 6 and y1 == 0 and x2 == 14 and y2 == 0,
+    tostring(x1) .. "," .. tostring(x2))
+  check("shorten too short", L.ShortenSegmentAtNodes(0, 0, 8, 0, 6, 6) == nil)
+  local a1, b1, a2, b2 = L.ShortenSegmentAtNodes(0, 0, 20, 0, 0, 6)
+  check("shorten only far node", a1 == 0 and a2 == 14, tostring(a1) .. "," .. tostring(a2))
+
+  -- Square, north up: NW -> NE -> SE -> SW is clockwise.
+  local cw = {
+    order = { 1, 2, 3, 4 },
+    clusters = {
+      { x = 0.20, y = 0.20 },
+      { x = 0.80, y = 0.20 },
+      { x = 0.80, y = 0.80 },
+      { x = 0.20, y = 0.80 },
+    },
+  }
+  check("square NW-NE-SE-SW is cw", L.RouteDirection(cw) == "cw", L.RouteDirection(cw))
+  check("cw signed area negative", (L.RouteSignedArea(cw) or 0) < 0, L.RouteSignedArea(cw))
+  local ccw = {
+    order = { 1, 4, 3, 2 },
+    clusters = cw.clusters,
+  }
+  check("square NW-SW-SE-NE is ccw", L.RouteDirection(ccw) == "ccw", L.RouteDirection(ccw))
+  check("apply cw keeps cw order", L.ApplyRouteDirection(cw, "cw") == false and cw.order[2] == 2)
+  check("apply ccw reverses cw square", L.ApplyRouteDirection(cw, "ccw") == true and cw.order[1] == 4 and cw.order[2] == 3)
+  check("remap step 1 of 4", L.RemapStepAfterReverse(1, 4) == 4)
+  check("remap step 2 of 4", L.RemapStepAfterReverse(2, 4) == 3)
+  check("normalize dir", L.NormalizeDirection("CW") == "cw" and L.NormalizeDirection("ccw") == "ccw")
+end
+
+-- ---------------------------------------------------------------- minimap hollow nodes and shortened lines
+installClient()
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  local Map = ns.MiningMap
+  Map.Ensure()
+  Map.SetMinimapAlpha(0.6)
+  _G.__px, _G.__py = 0.50, 0.50
+  _G.__radius = 400
+  Map.SetRoute({
+    zone = 1429, width = 4000, height = 2000,
+    order = { 1, 2 },
+    clusters = {
+      { x = 0.50, y = 0.50 },
+      { x = 0.52, y = 0.50 },
+    },
+  })
+  local ok, err = pcall(Map.RefreshMinimap)
+  check("minimap draw ok", ok == true, err)
+  local overlay = _G.FPNMiningMiniOverlay
+  check("overlay exists", overlay ~= nil)
+  local hollow, filled, lines = 0, 0, {}
+  local function walk(f)
+    if not f then return end
+    if f._hollow then
+      hollow = hollow + 1
+      local edges = f._edges or {}
+      check("hollow has 4 edges", #edges == 4, #edges)
+      local hasFill = false
+      for i = 1, #(f._textures or {}) do
+        local tex = f._textures[i]
+        -- A fill would cover the whole 12x12 node; edges are 2 px.
+        if tex._w == 12 and tex._h == 12 then
+          hasFill = true
+        end
+      end
+      if hasFill then filled = filled + 1 end
+      check("hollow frame mouse off", f._mouse == false)
+    end
+    if f._type == "Line" and f._shown and f._x1 then
+      lines[#lines + 1] = f
+    end
+    for i = 1, #(f._kids or {}) do
+      walk(f._kids[i])
+    end
+  end
+  walk(overlay)
+  check("drew hollow nodes", hollow >= 2, hollow)
+  check("no filled node center", filled == 0, filled)
+  check("drew a route line", #lines >= 1, #lines)
+  if lines[1] then
+    local dx = (lines[1]._x2 or 0) - (lines[1]._x1 or 0)
+    local dy = (lines[1]._y2 or 0) - (lines[1]._y1 or 0)
+    local len = math.sqrt(dx * dx + dy * dy)
+    -- Two nodes 0.02 map-x apart: 0.02*4000 = 80 yards, view 400, radiusPx ~68.
+    -- Unshortened length is about 80/400*68 ≈ 13.6 px. Shortened by 6+6 leaves ~1.6.
+    check("segment shortened at nodes", len < 10, len)
+    check("line uses minimap alpha", math.abs((lines[1]._a or 0) - 0.6) < 1e-9, lines[1]._a)
+  end
+  local src = readFile("ForeverPriceNotes/MiningMap.lua")
+  check("world map still uses filled 8x8", src:find("t:SetSize(8 * inv, 8 * inv)", 1, true) ~= nil)
+  check("minimap no longer 8x8 filled", src:find("dot:SetSize(8, 8)", 1, true) == nil)
+  check("overlay stays click-through", src:find("miniFrame:EnableMouse(false)", 1, true) ~= nil)
+  check("no Minimap SetScript in MiningMap", src:find("Minimap:SetScript", 1, true) == nil)
+end
+
+-- ---------------------------------------------------------------- core: defaults, slash, persistence, direction, prev
+installClient()
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningOreData.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningUI.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningArrow.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
+  ns.Mining_InitDB()
+  local db = ns.Mining_DB()
+  check("fresh minimapAlpha default 0.6", db.minimapAlpha == 0.6, db.minimapAlpha)
+  check("fresh direction unset", db.direction == nil, db.direction)
+
+  ns.Mining_Slash("minialpha 0.35")
+  check("slash minialpha snaps to 0.35", db.minimapAlpha == 0.35, db.minimapAlpha)
+  ns.Mining_Slash("minialpha 0")
+  check("slash minialpha clamps low", db.minimapAlpha == 0.1, db.minimapAlpha)
+  ns.Mining_Slash("minialpha 9")
+  check("slash minialpha clamps high", db.minimapAlpha == 1.0, db.minimapAlpha)
+  ns.Mining_Slash("minialpha 0.62")
+  check("slash minialpha step", db.minimapAlpha == 0.6, db.minimapAlpha)
+
+  -- Persistence: CopyDefaults keeps a saved value across a fake reload.
+  _G.ForeverPriceNotesDB.mining.minimapAlpha = 0.45
+  _G.ForeverPriceNotesDB.mining.direction = "ccw"
+  -- Force a new DB table the way /reload would.
+  local saved = _G.ForeverPriceNotesDB.mining
+  check("saved minialpha 0.45", saved.minimapAlpha == 0.45)
+  check("saved direction ccw", saved.direction == "ccw")
+
+  local square = {
+    zone = 1429, width = 4000, height = 2000,
+    order = { 1, 2, 3, 4 },
+    clusters = {
+      { x = 0.20, y = 0.20 },
+      { x = 0.80, y = 0.20 },
+      { x = 0.80, y = 0.80 },
+      { x = 0.20, y = 0.80 },
+    },
+    clusterCount = 4,
+  }
+  ns.MiningMap.SetRoute(square)
+  db.direction = nil
+  -- Default follows the built order.
+  local detected = ns.MiningLogic.RouteDirection(square)
+  check("unset default detects cw square", detected == "cw", detected)
+
+  db.direction = "cw"
+  ns.Mining_Slash("dir ccw")
+  check("slash dir ccw", db.direction == "ccw", db.direction)
+  local route = ns.MiningMap.GetRoute()
+  check("ccw reversed order", route.order[1] == 4 and route.order[2] == 3, route.order[1])
+  check("ccw is truly ccw", ns.MiningLogic.RouteDirection(route) == "ccw", ns.MiningLogic.RouteDirection(route))
+  ns.Mining_Slash("dir toggle")
+  check("slash dir toggle back to cw", db.direction == "cw", db.direction)
+  route = ns.MiningMap.GetRoute()
+  check("toggle restored cw", ns.MiningLogic.RouteDirection(route) == "cw")
+
+  ns.MiningUI.EnsureArrow()
+  ns.MiningMap.SetRoute({
+    zone = 1429, width = 4000, height = 2000,
+    order = { 1, 2, 3 },
+    clusters = {
+      { x = 0.50, y = 0.50 },
+      { x = 0.55, y = 0.50 },
+      { x = 0.60, y = 0.50 },
+    },
+    clusterCount = 3,
+  })
+  _G.__px, _G.__py = 0.20, 0.20
+  ns.MiningUI.SetArrowStep(1)
+  ns.MiningUI.RefreshArrow()
+  local prev = ns.MiningUI.PrevButton()
+  local nxt = ns.MiningUI.NextButton()
+  check("Prev button exists", prev ~= nil)
+  check("Prev label", prev and prev._kids and true)
+  local prevClick = prev and prev:GetScript("OnClick")
+  check("Prev OnClick", type(prevClick) == "function")
+  ns.MiningUI.SetArrowStep(1)
+  if type(prevClick) == "function" then prevClick(prev, "LeftButton") end
+  check("Prev wraps 1 to last", ns.MiningUI.ArrowStep() == 3, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SkipArrowStep()
+  check("Next from last wraps to 1", ns.MiningUI.ArrowStep() == 1, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SetArrowStep(2)
+  ns.MiningUI.SkipArrowStep()
+  check("Next advances in current order", ns.MiningUI.ArrowStep() == 3, ns.MiningUI.ArrowStep())
+
+  -- Reverse order: next/prev follow the new traversal.
+  local live = ns.MiningMap.GetRoute()
+  ns.MiningLogic.ReverseRouteOrder(live)
+  ns.MiningMap.SetRoute(live)
+  ns.MiningUI.SetArrowStep(1)
+  ns.MiningUI.SkipArrowStep()
+  check("after reverse Next still walks order index", ns.MiningUI.ArrowStep() == 2, ns.MiningUI.ArrowStep())
+  ns.MiningUI.PrevArrowStep()
+  check("after reverse Prev walks back", ns.MiningUI.ArrowStep() == 1, ns.MiningUI.ArrowStep())
+
+  ns.Mining_Slash("arrow prev")
+  check("slash arrow prev", ns.MiningUI.ArrowStep() == 3, ns.MiningUI.ArrowStep())
+
+  local help = readFile("ForeverPriceNotes/MiningCore.lua")
+  check("help lists minialpha", help:find("/fmine minialpha", 1, true) ~= nil)
+  check("help lists dir", help:find("/fmine dir cw|ccw|toggle", 1, true) ~= nil)
+  check("help lists arrow prev", help:find("/fmine arrow prev", 1, true) ~= nil)
+  check("status has minialpha", help:find("minialpha=%s", 1, true) ~= nil)
+  check("status has direction", help:find("direction=%s", 1, true) ~= nil)
+
+  local ui = readFile("ForeverPriceNotes/MiningUI.lua")
+  check("options slider under minimap", ui:find("Minimap alpha", 1, true) ~= nil)
+  check("direction action button", ui:find("Counterclockwise", 1, true) ~= nil)
+
+  local arrow = readFile("ForeverPriceNotes/MiningArrow.lua")
+  check("Prev button frame", arrow:find("FPNMiningArrowPrev", 1, true) ~= nil)
+  check("right-click Next still Prev", arrow:find("UI.PrevArrowStep()", 1, true) ~= nil)
+  check("Prev never SetFocus", arrow:find("prevBtn:SetFocus", 1, true) == nil)
+
+  -- Reload persistence through InitDB CopyDefaults.
+  ns.Mining_DB().minimapAlpha = 0.45
+  ns.Mining_DB().direction = "ccw"
+  -- Mining_InitDB returns early if db is already set; CopyDefaults is the persist path.
+  check("db still 0.45", ns.Mining_DB().minimapAlpha == 0.45)
+  check("db still ccw", ns.Mining_DB().direction == "ccw")
+end
+
+-- Persistence across a fresh load (simulates /reload).
+installClient()
+do
+  _G.ForeverPriceNotesDB = { mining = { minimapAlpha = 0.45, direction = "ccw" } }
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningOreData.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningUI.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningArrow.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
+  ns.Mining_InitDB()
+  local db = ns.Mining_DB()
+  check("reload keeps minialpha 0.45", db.minimapAlpha == 0.45, db.minimapAlpha)
+  check("reload keeps direction ccw", db.direction == "ccw", db.direction)
+  ns.Mining_Slash("status")
+  local joined = table.concat(prints, "\n")
+  check("status prints minialpha", joined:find("minialpha=0.45", 1, true) ~= nil, joined)
+  check("status prints direction", joined:find("direction=ccw", 1, true) ~= nil, joined)
+end
+
+if failed > 0 then
+  io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))
+  os.exit(1)
+end
+print(string.format("%d passed, 0 failed", passed))

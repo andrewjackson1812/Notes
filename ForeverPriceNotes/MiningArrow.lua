@@ -21,6 +21,7 @@ local PLATE = { 0.05, 0.06, 0.04, 0.92 }
 
 local frame, head, nameFS, yardsFS, stepFS, hintFS
 local nextBtn, nextFS
+local prevBtn, prevFS
 local lineA, lineB, lineC
 local built = false
 local dragging = false
@@ -80,24 +81,29 @@ local function ShownSetting()
     return true
 end
 
-local function ApplyNextButton()
-    if not nextBtn then
+local function ApplyStepButton(btn, fs)
+    if not btn then
         return
     end
     local combat = InCombat()
-    if nextBtn.EnableMouse then
-        nextBtn:EnableMouse(not combat)
+    if btn.EnableMouse then
+        btn:EnableMouse(not combat)
     end
-    if nextBtn.SetAlpha then
-        pcall(nextBtn.SetAlpha, nextBtn, combat and 0.35 or 1)
+    if btn.SetAlpha then
+        pcall(btn.SetAlpha, btn, combat and 0.35 or 1)
     end
-    if nextFS and nextFS.SetTextColor then
+    if fs and fs.SetTextColor then
         if combat then
-            nextFS:SetTextColor(DIM[1], DIM[2], DIM[3])
+            fs:SetTextColor(DIM[1], DIM[2], DIM[3])
         else
-            nextFS:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+            fs:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
         end
     end
+end
+
+local function ApplyNextButton()
+    ApplyStepButton(nextBtn, nextFS)
+    ApplyStepButton(prevBtn, prevFS)
 end
 
 local function ApplyMouse()
@@ -483,7 +489,7 @@ local function BuildArrow()
         return nil
     end
     frame = f
-    frame:SetSize(220, 168)
+    frame:SetSize(280, 168)
     if frame.SetFrameStrata then
         pcall(frame.SetFrameStrata, frame, "MEDIUM")
     end
@@ -545,6 +551,72 @@ local function BuildArrow()
     hintFS:SetPoint("BOTTOM", 0, 8)
     hintFS:SetTextColor(DIM[1], DIM[2], DIM[3])
     hintFS:SetText("unlocked  ·  drag to move")
+
+    prevBtn = _G.CreateFrame("Button", "FPNMiningArrowPrev", frame)
+    prevBtn:SetSize(NEXT_W, NEXT_H)
+    prevBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6 - NEXT_W - 4, -6)
+    if prevBtn.SetFrameLevel and frame.GetFrameLevel then
+        local okLvl, lvl = pcall(frame.GetFrameLevel, frame)
+        if okLvl and type(lvl) == "number" then
+            pcall(prevBtn.SetFrameLevel, prevBtn, lvl + 5)
+        end
+    end
+    prevBtn:EnableMouse(true)
+    if prevBtn.RegisterForClicks then
+        pcall(prevBtn.RegisterForClicks, prevBtn, "LeftButtonUp")
+    end
+    if prevBtn.SetAutoFocus then
+        pcall(prevBtn.SetAutoFocus, prevBtn, false)
+    end
+    local prevBg = prevBtn:CreateTexture(nil, "BACKGROUND")
+    prevBg:SetAllPoints()
+    Paint(prevBg, { 0.12, 0.10, 0.05, 1 })
+    local function prevEdge(pointA, pointB, w, h)
+        local e = prevBtn:CreateTexture(nil, "BORDER")
+        e:SetPoint(pointA)
+        e:SetPoint(pointB)
+        if w then e:SetWidth(w) end
+        if h then e:SetHeight(h) end
+        Paint(e, GOLD)
+        return e
+    end
+    prevEdge("TOPLEFT", "TOPRIGHT", nil, 1)
+    prevEdge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
+    prevEdge("TOPLEFT", "BOTTOMLEFT", 1, nil)
+    prevEdge("TOPRIGHT", "BOTTOMRIGHT", 1, nil)
+    prevFS = prevBtn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    prevFS:SetPoint("CENTER", prevBtn, "CENTER", 0, 0)
+    prevFS:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    prevFS:SetText("< Prev")
+    prevBtn:SetScript("OnClick", function()
+        if InCombat() then
+            return
+        end
+        UI.PrevArrowStep()
+    end)
+    prevBtn:SetScript("OnEnter", function(self)
+        local tip = _G.GameTooltip
+        if not tip or type(tip.SetOwner) ~= "function" then
+            return
+        end
+        tip:SetOwner(self, "ANCHOR_RIGHT")
+        if tip.ClearLines then
+            tip:ClearLines()
+        end
+        if tip.SetText then
+            tip:SetText("< Prev")
+        end
+        if tip.AddLine then
+            tip:AddLine("Left-click: Previous stop", 0.9, 0.89, 0.82, true)
+        end
+        tip:Show()
+    end)
+    prevBtn:SetScript("OnLeave", function()
+        local tip = _G.GameTooltip
+        if tip and type(tip.Hide) == "function" then
+            tip:Hide()
+        end
+    end)
 
     nextBtn = _G.CreateFrame("Button", "FPNMiningArrowNext", frame)
     nextBtn:SetSize(NEXT_W, NEXT_H)
@@ -676,11 +748,21 @@ function UI.NextButton()
     return nextBtn
 end
 
+function UI.PrevButton()
+    return prevBtn
+end
+
+function UI.SetArrowStep(s)
+    if type(s) == "number" then
+        step = math.floor(s)
+        heldStep = nil
+    end
+end
+
 function UI.ArrowStep()
     return step
 end
 
 function UI.SetArrowStepForTest(s)
-    step = s
-    heldStep = nil
+    UI.SetArrowStep(s)
 end

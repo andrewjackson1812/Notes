@@ -1,11 +1,11 @@
-# Notes (ForeverPriceNotes) 0.20.6: handoff notes
+# Notes (ForeverPriceNotes) 0.20.7: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.6** (Interface 16001). This branch is 0.20.6 (World Map Explorer button visibility), based on `main` at 0.20.5.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6 is not installed or checked in game yet.
+- Version **0.20.7** (Interface 16001). This branch is 0.20.7 (Mining minimap hollow nodes, opacity, route direction, Prev), based on `main` at 0.20.6.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6 and 0.20.7 are not installed or checked in game yet.
 - Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), #24 (0.20.4), and #25 (0.20.5) are merged into `main`.
 
 ## What the addon does
@@ -52,6 +52,18 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.20.7
+
+Mining minimap hollow nodes, opacity, route direction, and a visible Prev button. Branch `cursor/fpn-0207-minimap-route-66a9`, based on `main` at 0.20.6. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **Minimap nodes.** Route nodes on the minimap are hollow gold outlines (12 px, 2 px stroke) with a transparent center. Lines shorten by the marker radius so they do not cover the center. World map and Notes map drawing is unchanged.
+- **Opacity.** `ForeverPriceNotesDB.mining.minimapAlpha` defaults to 0.6 (range 0.1-1.0, step 0.05). Mining Options slider under Minimap lines, Settings slider, `/fmine minialpha`, `/pnotes mining minialpha`. Status line includes `minialpha=%s`.
+- **Direction.** `ForeverPriceNotesDB.mining.direction` is `cw` or `ccw`. Unset saved values take the current route's north-up shoelace direction so existing loops keep today's order. Toggle on Mining pages, Options, Settings, `/fmine dir cw|ccw|toggle`. Status line includes `direction=%s`.
+- **Prev.** The arrow shows **< Prev** left of **Next >**. Right-click on Next still goes back. `/fmine arrow prev`. Combat keeps both buttons click-through.
+- Targeted tests: `tests/mining_0207.lua`. Checksums: `ForeverPriceNotes_v0.20.7.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/MiningLogic.lua`, `MiningMap.lua`, `MiningCore.lua`, `MiningUI.lua`, `MiningArrow.lua`, `SettingsLogic.lua`, `SettingsUI.lua`, `Logic.lua`, TOC, docs, `tests/mining_0207.lua`.
 
 ## 0.20.6
 

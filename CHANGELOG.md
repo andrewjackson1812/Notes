@@ -1,9 +1,17 @@
 # Changelog
 
+## 0.20.7 (28 Dec 2026): Mining minimap hollow nodes, opacity, route direction, Prev
+
+- Mining minimap route nodes are hollow gold outlines (12 px, 2 px stroke) with a transparent center, so WoW's gold Find Minerals blip stays visible. Route lines stop at the outline edge. World map and Notes map markers are unchanged.
+- Minimap route opacity is saved as `ForeverPriceNotesDB.mining.minimapAlpha` (default 0.6, range 0.1-1.0, step 0.05). It applies live to minimap lines and node outlines. Set it with the Mining Options slider under Minimap lines, the Settings tab slider, `/fmine minialpha <0.1-1>`, or `/pnotes mining minialpha <0.1-1>`.
+- Route direction is saved as `ForeverPriceNotesDB.mining.direction` (`cw` or `ccw`). The default matches the way the current route already runs with north up. Clockwise / Counterclockwise is on the Mining pages, Mining Options, and Settings. Slash: `/fmine dir cw|ccw|toggle` and `/pnotes mining dir cw|ccw|toggle`.
+- The mining arrow has a visible **< Prev** button to the left of **Next >**. Right-click on Next still steps back. `/fmine arrow prev` and `/pnotes mining arrow prev` do the same. Prev and Next follow the chosen direction. Both stay click-through in combat.
+- Version 0.20.7 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/mining_0207.lua`. Checksums: `ForeverPriceNotes_v0.20.7.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.20.6 (27 Dec 2026): World Map Explorer button visibility
 
 - The World Map **Explorer** button (`FPNExplorerWorldBtn`) now uses a strata and frame level above `WorldMapFrame` and its `MapCanvas` layers. On WoW Forever 1.60.1 the windowed map is `MEDIUM` level 1, and matching that strata buried the button behind the canvas. Windowed, `HIGH`, and `DIALOG` maps place the button on `DIALOG` at `math.max(level + 20, 500)`. `FULLSCREEN` and `FULLSCREEN_DIALOG` maps use `FULLSCREEN_DIALOG` at `math.max(level + 20, 5000)`. A `TOOLTIP` map uses `TOOLTIP` at the same 5000 floor.
-- The button stays parented to `UIParent`. `HookWorldMap()` also hooks `WorldMapFrame` `OnSizeChanged` so a windowed/maximized toggle while the map is open re-applies strata, level, and anchor. A hidden button stays hidden.
+- The button stays parented to `UIParent`. `HookWorldMap()` also hooks `WorldMapFrame` `OnSizeChanged` so a windowed/maximized toggle while the map is open re-applies strata, level, and anchor, then re-places the button once more on the next drawn frame. A hidden button stays hidden.
 - `PlaceWorldButton()` anchors at `("BOTTOMLEFT", WorldMapFrame, "BOTTOMLEFT", 12, 32)` so the button clears the `Player:` coordinates text.
 - Version 0.20.6 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/notes_0206.lua`. Checksums: `ForeverPriceNotes_v0.20.6.FILES.SHA256SUMS`. Not installed or checked in game yet.
 

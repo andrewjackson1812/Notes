@@ -1105,6 +1105,65 @@ do
     readFile("ForeverPriceNotes/MiningCore.lua"):find(blockGuard, 1, true) ~= nil)
 end
 
+-- Settings direction-row tooltip follows the current route.
+installClient()
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/SettingsLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/SettingsUI.lua", ns)
+  local win = _G.CreateFrame("Frame", "NotesWinTip", _G.UIParent)
+  ns.Settings_Build(win, {})
+  local choice
+  for i = 1, #frames do
+    if frames[i].fpnId == "mine_dir" and frames[i].fpnText ~= nil then
+      choice = frames[i]
+      break
+    end
+  end
+  check("settings direction choice exists", choice ~= nil)
+  local function hover()
+    _G.GameTooltip._text = ""
+    _G.GameTooltip._lines = {}
+    local enter = choice and choice:GetScript("OnEnter")
+    if type(enter) == "function" then enter(choice) end
+    local lines = _G.GameTooltip._lines or {}
+    return _G.GameTooltip._text or "", lines[1] or ""
+  end
+  local road = ns.MiningLogic.BuildHyjalRoadRoute({}, {
+    preset = "full", width = 4000, height = 2000,
+  })
+  ns.MiningMap.SetRoute(road)
+  local title, help = hover()
+  check("road settings tip title", title == "Road count  (/fmine count up|down|toggle)", title)
+  check("road settings tip text",
+    help == "Node numbers stay the same. Up runs 1, 2, 3. Down runs 3, 2, 1.", help)
+
+  ns.MiningMap.SetRoute({
+    zone = 1429, width = 4000, height = 2000,
+    order = { 1, 2, 3, 4 },
+    clusters = {
+      { x = 0.20, y = 0.20 },
+      { x = 0.80, y = 0.20 },
+      { x = 0.80, y = 0.80 },
+      { x = 0.20, y = 0.80 },
+    },
+  })
+  title, help = hover()
+  check("loop settings tip title",
+    title == "Route direction  (/fmine dir cw|ccw|toggle)", title)
+  check("loop settings tip keeps general help",
+    help:find("Clockwise or Counterclockwise", 1, true) ~= nil, help)
+
+  ns.MiningMap.SetRoute(nil)
+  title, help = hover()
+  check("no route settings tip title",
+    title == "Route direction  (/fmine dir cw|ccw|toggle)", title)
+  check("no route settings tip keeps general help",
+    help:find("Clockwise or Counterclockwise", 1, true) ~= nil, help)
+end
+
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))
   os.exit(1)

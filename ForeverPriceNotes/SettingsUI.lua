@@ -103,9 +103,17 @@ local function makeChoice(parent, e)
   b:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    if GameTooltip.SetText then GameTooltip:SetText(e.label .. "  (" .. e.slash .. ")") end
-    if GameTooltip.AddLine and e.help then
-      GameTooltip:AddLine(e.help, 0.9, 0.89, 0.82, true)
+    local title = e.label .. "  (" .. e.slash .. ")"
+    local help = e.help
+    if e.id == "mine_dir" and ns.MiningMap and ns.MiningMap.GetRoute
+        and ns.MiningLogic and ns.MiningLogic.IsRoadRoute
+        and ns.MiningLogic.IsRoadRoute(ns.MiningMap.GetRoute()) then
+      title = "Road count  (/fmine count up|down|toggle)"
+      help = "Node numbers stay the same. Up runs 1, 2, 3. Down runs 3, 2, 1."
+    end
+    if GameTooltip.SetText then GameTooltip:SetText(title) end
+    if GameTooltip.AddLine and help then
+      GameTooltip:AddLine(help, 0.9, 0.89, 0.82, true)
     end
     GameTooltip:Show()
   end)

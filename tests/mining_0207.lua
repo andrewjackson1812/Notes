@@ -695,7 +695,10 @@ do
   loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
   ns.Mining_InitDB()
   local db = ns.Mining_DB()
-  check("arrow y migrated down by 42", db.arrowY == 158, db.arrowY)
+  check("arrow y migrated down by 42 at 100%", db.arrowY == 158, db.arrowY)
+  local oldTop = 200 + 168
+  local newTop = db.arrowY + 210
+  check("arrow top edge stays at 100%", math.abs(newTop - oldTop) < 1e-6, newTop)
   check("arrow height migration flag", db.arrow0207Height == true)
   db.arrowY = 158
   -- CopyDefaults runs only on first InitDB; a second load with the flag set must keep y.
@@ -749,6 +752,93 @@ do
   loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
   ns.Mining_InitDB()
   check("migrated arrow y clamps at 0", ns.Mining_DB().arrowY == 0, ns.Mining_DB().arrowY)
+end
+
+local function loadMiningCore()
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningOreData.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningUI.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningArrow.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
+  ns.Mining_InitDB()
+  return ns
+end
+
+installClient()
+do
+  _G.ForeverPriceNotesDB = { mining = { arrowX = 40, arrowY = 200, arrowScale = 50 } }
+  local ns = loadMiningCore()
+  -- 42 * 50/100 = 21. Old top = 200 + 168*0.5 = 284. New y = 179, top = 179 + 105 = 284.
+  check("arrow y migrates by scaled 21 at 50%", ns.Mining_DB().arrowY == 179, ns.Mining_DB().arrowY)
+  check("arrow top stays at 50%", math.abs((ns.Mining_DB().arrowY + 210 * 0.5) - (200 + 168 * 0.5)) < 1e-6)
+end
+
+installClient()
+do
+  _G.ForeverPriceNotesDB = { mining = { arrowX = 40, arrowY = 300, arrowScale = 200 } }
+  local ns = loadMiningCore()
+  -- 42 * 2 = 84. Old top = 300 + 336 = 636. New y = 216, top = 216 + 420 = 636.
+  check("arrow y migrates by scaled 84 at 200%", ns.Mining_DB().arrowY == 216, ns.Mining_DB().arrowY)
+  check("arrow top stays at 200%", math.abs((ns.Mining_DB().arrowY + 420) - 636) < 1e-6)
+end
+
+installClient()
+do
+  _G.ForeverPriceNotesDB = { mining = { arrowX = 40, arrowY = 200, arrowScale = "wide" } }
+  local ns = loadMiningCore()
+  check("missing or bad scale migrates as 100%", ns.Mining_DB().arrowY == 158, ns.Mining_DB().arrowY)
+end
+
+-- Hidden outline: line runs to the node point instead of trimming to the undrawn square.
+installClient()
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  local Map = ns.MiningMap
+  Map.Ensure()
+  _G.__px, _G.__py = 0.50, 0.50
+  _G.__radius = 400
+  Map.SetRoute({
+    zone = 1429, width = 4000, height = 2000,
+    order = { 1, 2 },
+    clusters = {
+      { x = 0.50, y = 0.50 },
+      { x = 0.592, y = 0.50 },
+    },
+  })
+  Map.RefreshMinimap()
+  local overlay = _G.FPNMiningMiniOverlay
+  local line
+  local function walk(f)
+    if not f then return end
+    if f._type == "Line" and f._shown and f._x1 then line = f end
+    for i = 1, #(f._kids or {}) do walk(f._kids[i]) end
+  end
+  walk(overlay)
+  check("line to hidden outline exists", line ~= nil)
+  if line then
+    local endX = math.max(line._x1 or 0, line._x2 or 0)
+    -- Edge node projects near x=132.6. An untrimmed end stays at the node point.
+    check("line reaches hidden node point", endX > 130, endX)
+  end
+end
+
+-- Mining Options opacity slider skips an unchanged value and still saves the final one.
+installClient()
+do
+  local ns = loadMiningCore()
+  local cb = ns.MiningUI.Callbacks()
+  cb.SetMinimapAlpha(0.55)
+  check("options opacity saves", ns.Mining_DB().minimapAlpha == 0.55, ns.Mining_DB().minimapAlpha)
+  cb.SetMinimapAlpha(0.55)
+  check("options opacity unchanged stays saved", ns.Mining_DB().minimapAlpha == 0.55)
+  ns.MiningUI.Ensure()
+  ns.MiningUI.PaintOptions()
+  local label = ns.MiningUI.miniAlphaLabel and ns.MiningUI.miniAlphaLabel:GetText() or ""
+  check("options opacity shown", label:find("55", 1, true) ~= nil, label)
 end
 
 if failed > 0 then

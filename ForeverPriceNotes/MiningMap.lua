@@ -678,16 +678,16 @@ function Map.RefreshMinimap()
             local sx, sy = toOffset(c.x, c.y)
             if sx and inside(sx, sy) then
                 local key = Logic and Logic.CoordKey and Logic.CoordKey(c.x, c.y)
+                -- Hide the outline when any corner of the 12 px square
+                -- would stick out past the round minimap edge.
+                local half = MiniNodeSize() / 2
+                local fits = true
+                if Logic and Logic.MiniNodeSquareFits then
+                    fits = Logic.MiniNodeSquareFits(sx, sy, half, cx, cy, radiusPx)
+                end
                 if not (key and seenMini[key]) then
                     if key then
                         seenMini[key] = true
-                    end
-                    -- Hide the outline when any corner of the 12 px square
-                    -- would stick out past the round minimap edge.
-                    local half = MiniNodeSize() / 2
-                    local fits = true
-                    if Logic and Logic.MiniNodeSquareFits then
-                        fits = Logic.MiniNodeSquareFits(sx, sy, half, cx, cy, radiusPx)
                     end
                     if fits then
                         local dot = AcquireMiniDot()
@@ -697,7 +697,7 @@ function Map.RefreshMinimap()
                         dot:Show()
                     end
                 end
-                pts[#pts + 1] = { x = sx, y = sy, i = i }
+                pts[#pts + 1] = { x = sx, y = sy, i = i, trim = fits }
             elseif sx then
                 pts[#pts + 1] = { x = sx, y = sy, i = i, out = true }
             end
@@ -722,10 +722,10 @@ function Map.RefreshMinimap()
                     if len > 1e-6 and Logic.SquareOutlineTrim then
                         local ux, uy = dx / len, dy / len
                         local half = MiniNodeSize() / 2
-                        if not a.out then
+                        if not a.out and a.trim ~= false then
                             rA = Logic.SquareOutlineTrim(ux, uy, half)
                         end
-                        if not b.out then
+                        if not b.out and b.trim ~= false then
                             rB = Logic.SquareOutlineTrim(-ux, -uy, half)
                         end
                     end

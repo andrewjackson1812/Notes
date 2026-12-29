@@ -88,10 +88,16 @@ local function CopyDefaults(dst)
     dst.minimapAlpha = Logic.ClampMinimapAlpha(dst.minimapAlpha)
     dst.direction = Logic.NormalizeDirection(dst.direction)
     -- 0.20.7: the arrow frame grew from 168 to 210. Saved place is the
-    -- bottom-left, so lower an existing y by 42 once and keep the top edge.
+    -- bottom-left in UIParent units (SavePos stores bottom * frameScale /
+    -- UIParentScale). Frame scale is arrowScale/100, so the visual growth
+    -- is 42 * arrowScale/100. Lower y by that amount once.
     if dst.arrow0207Height ~= true then
         if type(dst.arrowY) == "number" then
-            dst.arrowY = dst.arrowY - 42
+            local scalePct = dst.arrowScale
+            if type(scalePct) ~= "number" then
+                scalePct = 100
+            end
+            dst.arrowY = dst.arrowY - 42 * (scalePct / 100)
             if dst.arrowY < 0 then
                 dst.arrowY = 0
             end
@@ -1486,14 +1492,7 @@ UI.Bind({
         return db and db.minimapAlpha
     end,
     SetMinimapAlpha = function(n)
-        if not db then
-            return
-        end
-        db.minimapAlpha = Logic.ClampMinimapAlpha(n)
-        if Map.SetMinimapAlpha then
-            Map.SetMinimapAlpha(db.minimapAlpha)
-        end
-        RefreshOptionsUI()
+        ns.Mining_SetMinimapAlpha(n)
     end,
     RouteDirection = function()
         return db and db.direction

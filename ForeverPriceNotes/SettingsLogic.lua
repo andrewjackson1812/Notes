@@ -244,8 +244,9 @@ L.ENTRIES = {
   { id = "mine_dir", group = "mining", label = "Route direction", via = "fmine", kind = "choice",
     cmd = "dir", onWord = "cw", offWord = "ccw",
     slash = "/fmine dir cw|ccw|toggle", key = "mining.direction", def = nil,
-    help = "Clockwise or Counterclockwise travel around the mining loop. The arrow, Next, Prev, and stop "
-      .. "numbers follow this. Default: the way the current route already runs with north up." },
+    help = "Clockwise or Counterclockwise travel around a zone loop. On a Mount Hyjal or open road this "
+      .. "row counts nodes up or down instead. Node numbers stay the same. Default: the way the current "
+      .. "route already runs with north up, or Count: Up on a road." },
   { id = "mine_map", group = "mining", label = "Route lines on the world map", via = "fmine", kind = "onoff",
     cmd = "map", slash = "/fmine map on|off", key = "mining.showWorldMap", def = true,
     help = "Draws the mining loop on Blizzard's world map. The Notes map always shows the route. Turn it "

@@ -1421,6 +1421,34 @@ function Logic.ShortenSegmentAtNodes(x1, y1, x2, y2, rA, rB)
     return x1 + ux * rA, y1 + uy * rA, x2 - ux * rB, y2 - uy * rB
 end
 
+-- Road count for Mount Hyjal presets and open roads. Default is up.
+function Logic.NormalizeRoadCount(v)
+    if v == "down" or v == "up" then
+        return v
+    end
+    if type(v) == "string" then
+        local s = string.lower(v)
+        if s == "down" then
+            return "down"
+        end
+        if s == "up" then
+            return "up"
+        end
+    end
+    return "up"
+end
+
+-- Hyjal presets and any open road keep one fixed node order.
+function Logic.IsRoadRoute(route)
+    if type(route) ~= "table" then
+        return false
+    end
+    if type(route.hyjalPreset) == "string" and route.hyjalPreset ~= "" then
+        return true
+    end
+    return route.open == true
+end
+
 function Logic.NormalizeDirection(v)
     if v == "cw" or v == "ccw" then
         return v
@@ -1511,6 +1539,10 @@ end
 function Logic.ApplyRouteDirection(route, want)
     want = Logic.NormalizeDirection(want)
     if type(route) ~= "table" or type(route.order) ~= "table" then
+        return false
+    end
+    -- Roads keep their built order. Direction never reverses them.
+    if Logic.IsRoadRoute(route) then
         return false
     end
     if not want or #route.order < 3 then
@@ -1614,6 +1646,56 @@ function Logic.RetreatArrowStep(step, n)
         return n
     end
     return s - 1
+end
+
+local function ClampRoadStep(step, n)
+    if type(n) ~= "number" or n < 1 then
+        return 1, 1
+    end
+    local s = step
+    if type(s) ~= "number" or s < 1 or s > n then
+        s = 1
+    else
+        s = math.floor(s)
+    end
+    return s, n
+end
+
+-- Walk a fixed road order. Up adds one stop, down subtracts one. Both wrap.
+function Logic.StepRoad(step, n, delta)
+    local s
+    s, n = ClampRoadStep(step, n)
+    if type(delta) ~= "number" or delta == 0 then
+        return s
+    end
+    s = s + delta
+    if s > n then
+        return 1
+    end
+    if s < 1 then
+        return n
+    end
+    return s
+end
+
+function Logic.AdvanceRoadStep(step, n, yards, arriveYards, mined, count)
+    local s
+    s, n = ClampRoadStep(step, n)
+    local reach = arriveYards
+    if type(reach) ~= "number" or reach <= 0 then
+        reach = Logic.ARROW_ARRIVE_YARDS
+    end
+    local close = type(yards) == "number" and yards <= reach
+    if close or mined then
+        local delta = (Logic.NormalizeRoadCount(count) == "down") and -1 or 1
+        return Logic.StepRoad(s, n, delta)
+    end
+    return s
+end
+
+function Logic.RetreatRoadStep(step, n, count)
+    local delta = (Logic.NormalizeRoadCount(count) == "down") and 1 or -1
+    return Logic.StepRoad(step, n, delta)
 end
 
 -- 0.20.3 Mount Hyjal real-road thorium circuit (uiMapID 2482).

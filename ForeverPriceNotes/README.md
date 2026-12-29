@@ -6,6 +6,7 @@
 - `ForeverPriceNotesDB.mining.minimapAlpha` (default 0.6) sets minimap line and outline opacity. Change it in Mining Options, Settings, `/fmine minialpha <0.1-1>`, or `/pnotes mining minialpha <0.1-1>`.
 - `ForeverPriceNotesDB.mining.direction` is `cw` or `ccw` only after you pick. Until then each route keeps its own north-up order. Toggle it next to Route on, in Settings, or with `/fmine dir cw|ccw|toggle`.
 - The mining arrow shows **< Prev** and **Next >** on a row below the chevron. `/fmine arrow prev` steps back. Prev and Next follow the chosen direction.
+- Mount Hyjal presets and open roads keep one numbering, starting at Tainted Foothills. `ForeverPriceNotesDB.mining.roadCount` is `up` or `down` (default `up`). On a road the direction control shows Count: Up or Count: Down. `/fmine count up|down|toggle`. Zone loops still use Clockwise and Counterclockwise.
 - Version 0.20.7 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/mining_0207.lua`. Checksums: `ForeverPriceNotes_v0.20.7.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.6 (27 Dec 2026): World Map Explorer button visibility

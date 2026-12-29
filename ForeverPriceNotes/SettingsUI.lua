@@ -70,7 +70,9 @@ function UI.Click(id)
   if e.kind == "slider" then return end
   if e.kind == "choice" then
     -- Quiet: Mining Options direction is silent, so Settings matches it.
-    if e.id == "mine_dir" and ns.Mining_ToggleRouteDirection then
+    if e.id == "mine_dir" and ns.Mining_ToggleDirectionOrCount then
+      ns.Mining_ToggleDirectionOrCount()
+    elseif e.id == "mine_dir" and ns.Mining_ToggleRouteDirection then
       ns.Mining_ToggleRouteDirection()
     else
       local cmd = L.Command(e)
@@ -375,19 +377,32 @@ function UI.PaintStates()
         W.painted[e.id] = v
       end
     elseif e.kind == "choice" then
-      local dir, isDefault
-      if e.id == "mine_dir" and ns.Mining_EffectiveDirection then
-        dir, isDefault = ns.Mining_EffectiveDirection()
-      else
-        dir = L.Get(e, rt)
-        isDefault = dir == nil
-      end
       local text
-      if dir ~= "cw" and dir ~= "ccw" then
-        text = "Direction: Not set"
+      if e.id == "mine_dir" and ns.MiningMap and ns.MiningMap.GetRoute
+          and ns.MiningLogic and ns.MiningLogic.IsRoadRoute
+          and ns.MiningLogic.IsRoadRoute(ns.MiningMap.GetRoute()) then
+        local count = "up"
+        if ns.Mining_DB then
+          local db = ns.Mining_DB()
+          if db and ns.MiningLogic.NormalizeRoadCount then
+            count = ns.MiningLogic.NormalizeRoadCount(db.roadCount)
+          end
+        end
+        text = (count == "down") and "Count: Down" or "Count: Up"
       else
-        local name = (dir == "ccw") and "Counterclockwise" or "Clockwise"
-        text = isDefault and ("Direction: " .. name .. " (default)") or ("Direction: " .. name)
+        local dir, isDefault
+        if e.id == "mine_dir" and ns.Mining_EffectiveDirection then
+          dir, isDefault = ns.Mining_EffectiveDirection()
+        else
+          dir = L.Get(e, rt)
+          isDefault = dir == nil
+        end
+        if dir ~= "cw" and dir ~= "ccw" then
+          text = "Direction: Not set"
+        else
+          local name = (dir == "ccw") and "Counterclockwise" or "Clockwise"
+          text = isDefault and ("Direction: " .. name .. " (default)") or ("Direction: " .. name)
+        end
       end
       if w and w.choice and W.painted[e.id] ~= text then
         w.choice:SetChoice(text)

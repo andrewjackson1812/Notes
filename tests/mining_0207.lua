@@ -841,6 +841,270 @@ do
   check("options opacity shown", label:find("55", 1, true) ~= nil, label)
 end
 
+-- D1: Mount Hyjal / open roads keep one order and count up or down.
+local function copyOrder(route)
+  local o = {}
+  for i = 1, #route.order do
+    o[i] = route.order[i]
+  end
+  return o
+end
+
+local function sameOrder(a, b)
+  if #a ~= #b then return false end
+  for i = 1, #a do
+    if a[i] ~= b[i] then return false end
+  end
+  return true
+end
+
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  local L = ns.MiningLogic
+  check("bad roadCount becomes up", L.NormalizeRoadCount("sideways") == "up")
+  check("nil roadCount becomes up", L.NormalizeRoadCount(nil) == "up")
+  check("DOWN normalizes", L.NormalizeRoadCount("DOWN") == "down")
+  local full = L.BuildHyjalRoadRoute({}, { preset = "full", width = 4000, height = 2000 })
+  local sw = L.BuildHyjalRoadRoute({}, { preset = "southwest", width = 4000, height = 2000 })
+  check("full zone is a road", L.IsRoadRoute(full) == true)
+  check("south west is a road", L.IsRoadRoute(sw) == true)
+  local fullOrder = copyOrder(full)
+  local swOrder = copyOrder(sw)
+  check("ccw does not reverse full zone", L.ApplyRouteDirection(full, "ccw") == false)
+  check("full zone order stays", sameOrder(full.order, fullOrder))
+  check("ccw does not reverse south west", L.ApplyRouteDirection(sw, "ccw") == false)
+  check("south west order stays", sameOrder(sw.order, swOrder))
+  check("up next from 61", L.AdvanceRoadStep(61, 116, 0, 10, true, "up") == 62)
+  check("up prev from 61", L.RetreatRoadStep(61, 116, "up") == 60)
+  check("up wrap 116 to 1", L.AdvanceRoadStep(116, 116, 0, 10, true, "up") == 1)
+  check("down next from 10", L.AdvanceRoadStep(10, 116, 0, 10, true, "down") == 9)
+  check("down prev from 10", L.RetreatRoadStep(10, 116, "down") == 11)
+  check("down wrap 1 to 116", L.AdvanceRoadStep(1, 116, 0, 10, true, "down") == 116)
+  check("south west down wrap 1 to 63", L.AdvanceRoadStep(1, 63, 0, 10, true, "down") == 63)
+end
+
+installClient()
+do
+  _G.ForeverPriceNotesDB = { mining = { direction = "ccw", roadCount = "nope" } }
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningOreData.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningUI.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningArrow.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
+  loadAddon("ForeverPriceNotes/SettingsLogic.lua", ns)
+  ns.Mining_InitDB()
+  local db = ns.Mining_DB()
+  check("bad saved roadCount loads as up", db.roadCount == "up", db.roadCount)
+  check("saved ccw stays", db.direction == "ccw", db.direction)
+
+  local function roadRoute(preset)
+    local route = ns.MiningLogic.BuildHyjalRoadRoute({}, {
+      preset = preset, width = 4000, height = 2000,
+    })
+    route.zone = 1429
+    route.width = 4000
+    route.height = 2000
+    return route
+  end
+
+  local full = roadRoute("full")
+  local fullOrder = copyOrder(full)
+  ns.MiningMap.SetRoute(full)
+  ns.Mining_Slash("dir ccw")
+  local live = ns.MiningMap.GetRoute()
+  check("dir on a road leaves full order", sameOrder(live.order, fullOrder), live.order[2])
+  check("dir on a road does not change saved direction", db.direction == "ccw", db.direction)
+  local dirMsg = table.concat(prints, "\n")
+  check("dir on a road says use count", dirMsg:find("/fmine count", 1, true) ~= nil, dirMsg)
+
+  local sw = roadRoute("southwest")
+  local swOrder = copyOrder(sw)
+  ns.MiningMap.SetRoute(sw)
+  check("south west numbers stay with ccw saved", sameOrder(ns.MiningMap.GetRoute().order, swOrder))
+
+  ns.MiningUI.EnsureArrow()
+  local function placeAt(route, step)
+    local c = route.clusters[route.order[step]]
+    _G.__px, _G.__py = c.x, c.y
+  end
+  local function away()
+    _G.__px, _G.__py = 0.01, 0.01
+  end
+
+  full = roadRoute("full")
+  ns.MiningMap.SetRoute(full)
+  away()
+  ns.MiningUI.RefreshArrow()
+  db.roadCount = "up"
+  ns.MiningUI.SetArrowStep(61)
+  ns.MiningUI.SkipArrowStep()
+  check("up next 61 to 62", ns.MiningUI.ArrowStep() == 62, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SkipArrowStep()
+  check("up next 62 to 63", ns.MiningUI.ArrowStep() == 63, ns.MiningUI.ArrowStep())
+  ns.MiningUI.PrevArrowStep()
+  check("up prev 63 to 62", ns.MiningUI.ArrowStep() == 62, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SetArrowStep(61)
+  ns.MiningUI.PrevArrowStep()
+  check("up prev 61 to 60", ns.MiningUI.ArrowStep() == 60, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SetArrowStep(116)
+  ns.MiningUI.SkipArrowStep()
+  check("up wrap 116 to 1", ns.MiningUI.ArrowStep() == 1, ns.MiningUI.ArrowStep())
+
+  db.roadCount = "down"
+  ns.MiningUI.SetArrowStep(10)
+  ns.MiningUI.SkipArrowStep()
+  check("down next 10 to 9", ns.MiningUI.ArrowStep() == 9, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SkipArrowStep()
+  check("down next 9 to 8", ns.MiningUI.ArrowStep() == 8, ns.MiningUI.ArrowStep())
+  ns.MiningUI.PrevArrowStep()
+  check("down prev 8 to 9", ns.MiningUI.ArrowStep() == 9, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SetArrowStep(10)
+  ns.MiningUI.PrevArrowStep()
+  check("down prev 10 to 11", ns.MiningUI.ArrowStep() == 11, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SetArrowStep(1)
+  ns.MiningUI.SkipArrowStep()
+  check("down wrap 1 to 116", ns.MiningUI.ArrowStep() == 116, ns.MiningUI.ArrowStep())
+
+  db.roadCount = "up"
+  ns.MiningUI.SetArrowStep(61)
+  placeAt(full, 61)
+  ns.MiningUI.RefreshArrow()
+  check("up arrival advances 61 to 62", ns.MiningUI.ArrowStep() == 62, ns.MiningUI.ArrowStep())
+  db.roadCount = "down"
+  ns.MiningUI.SetArrowStep(10)
+  placeAt(full, 10)
+  ns.MiningUI.RefreshArrow()
+  check("down arrival advances 10 to 9", ns.MiningUI.ArrowStep() == 9, ns.MiningUI.ArrowStep())
+
+  away()
+  db.roadCount = "up"
+  ns.MiningUI.SetArrowStep(61)
+  ns.MiningUI.RefreshArrow()
+  ns.Mining_Slash("count down")
+  check("switch mid-route keeps node 61", ns.MiningUI.ArrowStep() == 61, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SkipArrowStep()
+  check("after switch next is 60", ns.MiningUI.ArrowStep() == 60, ns.MiningUI.ArrowStep())
+
+  db.roadCount = "down"
+  ns.MiningUI.SetArrowStep(10)
+  -- Stand on the stop Prev will hold, so arrival does not step off it.
+  placeAt(full, 11)
+  ns.MiningUI.PrevArrowStep()
+  check("held after prev is 11", ns.MiningUI.ArrowStep() == 11, ns.MiningUI.ArrowStep())
+  ns.MiningUI.RefreshArrow()
+  check("held node stays after prev", ns.MiningUI.ArrowStep() == 11, ns.MiningUI.ArrowStep())
+  ns.Mining_ToggleRoadCount()
+  check("count toggle keeps held node", ns.MiningUI.ArrowStep() == 11, ns.MiningUI.ArrowStep())
+  ns.MiningUI.RefreshArrow()
+  check("held node still held after toggle", ns.MiningUI.ArrowStep() == 11, ns.MiningUI.ArrowStep())
+
+  -- South & West next/prev, including wraps.
+  sw = roadRoute("southwest")
+  ns.MiningMap.SetRoute(sw)
+  away()
+  ns.MiningUI.RefreshArrow()
+  db.roadCount = "up"
+  ns.MiningUI.SetArrowStep(63)
+  ns.MiningUI.SkipArrowStep()
+  check("south west up wrap 63 to 1", ns.MiningUI.ArrowStep() == 1, ns.MiningUI.ArrowStep())
+  db.roadCount = "down"
+  ns.MiningUI.SetArrowStep(1)
+  ns.MiningUI.SkipArrowStep()
+  check("south west down wrap 1 to 63", ns.MiningUI.ArrowStep() == 63, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SetArrowStep(10)
+  ns.MiningUI.SkipArrowStep()
+  check("south west down next 10 to 9", ns.MiningUI.ArrowStep() == 9, ns.MiningUI.ArrowStep())
+  ns.MiningUI.PrevArrowStep()
+  check("south west down prev 9 to 10", ns.MiningUI.ArrowStep() == 10, ns.MiningUI.ArrowStep())
+
+  -- roadCount must not change a normal loop.
+  local loop = {
+    zone = 1429, width = 4000, height = 2000,
+    order = { 1, 2, 3, 4 },
+    clusters = {
+      { x = 0.20, y = 0.20 },
+      { x = 0.80, y = 0.20 },
+      { x = 0.80, y = 0.80 },
+      { x = 0.20, y = 0.80 },
+    },
+    clusterCount = 4,
+  }
+  local loopOrder = copyOrder(loop)
+  db.roadCount = "down"
+  db.direction = "cw"
+  ns.MiningMap.SetRoute(loop)
+  ns.Mining_Slash("dir ccw")
+  check("normal loop still reverses for ccw", ns.MiningMap.GetRoute().order[1] == 4, ns.MiningMap.GetRoute().order[1])
+  away()
+  ns.MiningUI.RefreshArrow()
+  ns.MiningUI.SetArrowStep(2)
+  ns.MiningUI.SkipArrowStep()
+  check("roadCount down does not reverse loop next", ns.MiningUI.ArrowStep() == 3, ns.MiningUI.ArrowStep())
+  check("loop order changed only by direction", not sameOrder(ns.MiningMap.GetRoute().order, loopOrder))
+
+  -- Labels, fit, toggle, slash.
+  full = roadRoute("full")
+  ns.MiningMap.SetRoute(full)
+  db.roadCount = "up"
+  ns.MiningUI.Ensure()
+  ns.MiningUI.PaintOptions()
+  local shown = ns.MiningUI.optDirBtn and ns.MiningUI.optDirBtn.text and ns.MiningUI.optDirBtn.text:GetText() or ""
+  check("road label is Count: Up", shown == "Count: Up", shown)
+  db.roadCount = "down"
+  ns.MiningUI.PaintOptions()
+  shown = ns.MiningUI.optDirBtn and ns.MiningUI.optDirBtn.text and ns.MiningUI.optDirBtn.text:GetText() or ""
+  check("road label is Count: Down", shown == "Count: Down", shown)
+  local widths = { 262, 286, 320, 400, 480, 520, 560 }
+  local labels = { "Route on", "Minimap lines", "World map lines", "Arrow", "Arrow text", "Lock arrow" }
+  for i = 1, #widths do
+    local pw = widths[i]
+    local p = ns.MiningUI.TabPlan(pw, 258, {
+      page = "options",
+      measure = ns.MiningUI.EstimateWidth,
+      checkLabels = labels,
+    })
+    local upNeed = ns.MiningUI.EstimateWidth("Count: Up") + 8
+    local downNeed = ns.MiningUI.EstimateWidth("Count: Down") + 8
+    check("count labels fit at " .. pw, p.dir and upNeed <= p.dir.w and downNeed <= p.dir.w,
+      tostring(p.dir and p.dir.w))
+  end
+  prints = {}
+  local click = ns.MiningUI.optDirBtn and ns.MiningUI.optDirBtn:GetScript("OnClick")
+  if type(click) == "function" then click(ns.MiningUI.optDirBtn, "LeftButton") end
+  check("road toggle is silent", table.concat(prints, "\n") == "", table.concat(prints, "\n"))
+  check("road toggle flips count", db.roadCount == "up", db.roadCount)
+  ns.MiningMap.SetRoute(loop)
+  db.direction = "cw"
+  ns.MiningUI.PaintOptions()
+  shown = ns.MiningUI.optDirBtn and ns.MiningUI.optDirBtn.text and ns.MiningUI.optDirBtn.text:GetText() or ""
+  check("loop label returns to Direction", shown:find("Direction:", 1, true) ~= nil, shown)
+
+  ns.Mining_Slash("count up")
+  check("slash count up", db.roadCount == "up", db.roadCount)
+  ns.Mining_Slash("count toggle")
+  check("slash count toggle", db.roadCount == "down", db.roadCount)
+  ns.Mining_Slash("count down")
+  check("slash count down", db.roadCount == "down", db.roadCount)
+  local help = readFile("ForeverPriceNotes/MiningCore.lua")
+  check("help lists count", help:find("/fmine count up|down|toggle", 1, true) ~= nil)
+  check("status has roadCount", help:find("roadCount=%s", 1, true) ~= nil)
+  ns.Mining_Slash("status")
+  check("status prints roadCount", table.concat(prints, "\n"):find("roadCount=down", 1, true) ~= nil)
+  local ui = readFile("ForeverPriceNotes/MiningUI.lua")
+  check("full zone tip says numbering starts at Tainted Foothills",
+    ui:find("Numbering starts at Tainted Foothills", 1, true) ~= nil)
+  check("hyjal tips say count can go up or down",
+    ui:find("The count can go up or down", 1, true) ~= nil)
+  local roadTip = "Node numbers stay the same. Up runs 1, 2, 3. Down runs 3, 2, 1."
+  check("road tooltip text", ui:find(roadTip, 1, true) ~= nil)
+  local blockGuard = "if route.hyjalPreset or (route.open and i == n) then"
+  check("block leg still disabled for presets",
+    readFile("ForeverPriceNotes/MiningCore.lua"):find(blockGuard, 1, true) ~= nil)
+end
+
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))
   os.exit(1)

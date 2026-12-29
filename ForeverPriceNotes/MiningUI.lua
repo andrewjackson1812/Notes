@@ -31,9 +31,12 @@ UI.FACTION_LABEL = "Faction"
 UI.HYJAL_LABEL = "Hyjal route"
 UI.HYJAL_PRESETS = {
     { key = "full", label = "Full Zone", tip =
-        "Open road from Tainted Foothills to Summit of Eternity. The mountain wall is not drawn as a closing line." },
+        "Open road from Tainted Foothills to Summit of Eternity. "
+        .. "Numbering starts at Tainted Foothills. The count can go up or down. "
+        .. "The mountain wall is not drawn as a closing line." },
     { key = "southwest", label = "South & West", tip =
-        "Closed loop of the south and west roads, returning to Tainted Foothills." },
+        "Closed loop of the south and west roads, returning to Tainted Foothills. "
+        .. "Numbering starts at Tainted Foothills. The count can go up or down." },
 }
 UI.FACTION_MODES = {
     { key = "auto", label = "Auto", tip =
@@ -1089,8 +1092,13 @@ local function BuildPanel()
         CB("ToggleRouteDirection")
     end)
     optDir:SetScript("OnEnter", function(self)
-        Tip(self, "Route direction",
-            "Clockwise or Counterclockwise. The arrow, next/prev, and stop numbers follow this.")
+        if CB("IsRoadRoute") then
+            Tip(self, "Road count",
+                "Node numbers stay the same. Up runs 1, 2, 3. Down runs 3, 2, 1.")
+        else
+            Tip(self, "Route direction",
+                "Clockwise or Counterclockwise. The arrow, next/prev, and stop numbers follow this.")
+        end
     end)
     optDir:SetScript("OnLeave", HideTip)
     UI.miniAlphaSlider, UI.miniAlphaLabel = miniAlphaSlider, miniAlphaLabel
@@ -1655,19 +1663,24 @@ function UI.PaintOptions()
     if UI.miniAlphaLabel then
         UI.miniAlphaLabel:SetText(string.format("Minimap route opacity %d%%", math.floor(miniA * 100 + 0.5)))
     end
-    local dir = CB("RouteDirectionEffective")
-    if dir ~= "cw" and dir ~= "ccw" then
-        dir = CB("RouteDirection")
-    end
     local dirLabel
-    if dir ~= "cw" and dir ~= "ccw" then
-        dirLabel = "Direction: Not set"
+    if CB("IsRoadRoute") then
+        local count = CB("RoadCount")
+        dirLabel = (count == "down") and "Count: Down" or "Count: Up"
     else
-        local name = UI.DIR_LABELS[dir] or "Clockwise"
-        if CB("RouteDirectionIsDefault") ~= false then
-            dirLabel = "Direction: " .. name .. " (default)"
+        local dir = CB("RouteDirectionEffective")
+        if dir ~= "cw" and dir ~= "ccw" then
+            dir = CB("RouteDirection")
+        end
+        if dir ~= "cw" and dir ~= "ccw" then
+            dirLabel = "Direction: Not set"
         else
-            dirLabel = "Direction: " .. name
+            local name = UI.DIR_LABELS[dir] or "Clockwise"
+            if CB("RouteDirectionIsDefault") ~= false then
+                dirLabel = "Direction: " .. name .. " (default)"
+            else
+                dirLabel = "Direction: " .. name
+            end
         end
     end
     local dirW = UI.lastPlan and UI.lastPlan.dir and UI.lastPlan.dir.w

@@ -395,7 +395,12 @@ function UI.RefreshArrow()
     end
     local before = step
     if heldStep == nil then
-        local nxt = Logic.AdvanceArrowStep(step, n, yards, Logic.ARROW_ARRIVE_YARDS, false)
+        local nxt
+        if Logic.IsRoadRoute and Logic.IsRoadRoute(route) and Logic.AdvanceRoadStep then
+            nxt = Logic.AdvanceRoadStep(step, n, yards, Logic.ARROW_ARRIVE_YARDS, false, Call("RoadCount"))
+        else
+            nxt = Logic.AdvanceArrowStep(step, n, yards, Logic.ARROW_ARRIVE_YARDS, false)
+        end
         if nxt ~= step then
             step = nxt
             cluster = route.clusters[route.order[step]]
@@ -458,7 +463,11 @@ function UI.SkipArrowStep()
     end
     local n = #route.order
     heldStep = nil
-    step = Logic.AdvanceArrowStep(step, n, 0, Logic.ARROW_ARRIVE_YARDS, true)
+    if Logic.IsRoadRoute and Logic.IsRoadRoute(route) and Logic.AdvanceRoadStep then
+        step = Logic.AdvanceRoadStep(step, n, 0, Logic.ARROW_ARRIVE_YARDS, true, Call("RoadCount"))
+    else
+        step = Logic.AdvanceArrowStep(step, n, 0, Logic.ARROW_ARRIVE_YARDS, true)
+    end
     UI.RefreshArrow()
 end
 
@@ -468,7 +477,11 @@ function UI.PrevArrowStep()
         return
     end
     local n = #route.order
-    step = Logic.RetreatArrowStep(step, n)
+    if Logic.IsRoadRoute and Logic.IsRoadRoute(route) and Logic.RetreatRoadStep then
+        step = Logic.RetreatRoadStep(step, n, Call("RoadCount"))
+    else
+        step = Logic.RetreatArrowStep(step, n)
+    end
     heldStep = step
     UI.RefreshArrow()
 end

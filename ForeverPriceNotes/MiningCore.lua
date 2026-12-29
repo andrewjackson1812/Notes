@@ -45,6 +45,8 @@ local DEFAULTS = {
     guideFaction = "auto",
     -- Mount Hyjal road preset: "full" (Full Zone) or "southwest" (South & West).
     hyjalPreset = "full",
+    -- Road count: "up" (1, 2, 3) or "down" (3, 2, 1). Separate from direction.
+    roadCount = "up",
 }
 
 local LOG_CAP = 200
@@ -58,6 +60,9 @@ local function RefreshOptionsUI()
         UI.PaintOptions()
     elseif UI.PaintArrowControls then
         UI.PaintArrowControls()
+    end
+    if ns.SettingsUI and ns.SettingsUI.PaintStates then
+        pcall(ns.SettingsUI.PaintStates)
     end
 end
 
@@ -87,6 +92,7 @@ local function CopyDefaults(dst)
     dst.arrowAlpha = Logic.ClampArrowAlpha(dst.arrowAlpha)
     dst.minimapAlpha = Logic.ClampMinimapAlpha(dst.minimapAlpha)
     dst.direction = Logic.NormalizeDirection(dst.direction)
+    dst.roadCount = Logic.NormalizeRoadCount(dst.roadCount)
     -- 0.20.7: the arrow frame grew from 168 to 210. Saved place is the
     -- bottom-left in UIParent units (SavePos stores bottom * frameScale /
     -- UIParentScale). Frame scale is arrowScale/100, so the visual growth
@@ -782,8 +788,18 @@ function RefreshLists()
     end
 end
 
+local function CurrentRouteIsRoad()
+    local route = Map.GetRoute and Map.GetRoute() or nil
+    return Logic.IsRoadRoute and Logic.IsRoadRoute(route) == true
+end
+
 ApplySavedDirection = function(route)
     if not db or type(route) ~= "table" then
+        return
+    end
+    -- Roads keep one fixed order. A saved direction from another zone
+    -- must not reverse Hyjal or any open road.
+    if Logic.IsRoadRoute and Logic.IsRoadRoute(route) then
         return
     end
     -- Leave db.direction nil until the player picks. Only reorient when set.
@@ -841,6 +857,50 @@ function ns.Mining_ToggleRouteDirection()
     SetRouteDirection(cur == "cw" and "ccw" or "cw")
 end
 
+local function SetRoadCount(want)
+    if not db then
+        return
+    end
+    want = Logic.NormalizeRoadCount(want)
+    if db.roadCount == want then
+        RefreshOptionsUI()
+        return
+    end
+    db.roadCount = want
+    -- Keep the current arrow node. Only the next stop changes.
+    if UI.RefreshArrow then
+        UI.RefreshArrow()
+    end
+    RefreshOptionsUI()
+end
+
+function ns.Mining_SetRoadCount(want)
+    if not db then
+        InitDB()
+    end
+    SetRoadCount(want)
+    return db and db.roadCount
+end
+
+function ns.Mining_ToggleRoadCount()
+    if not db then
+        InitDB()
+    end
+    if not db then
+        return
+    end
+    local cur = Logic.NormalizeRoadCount(db.roadCount)
+    SetRoadCount(cur == "down" and "up" or "down")
+end
+
+function ns.Mining_ToggleDirectionOrCount()
+    if CurrentRouteIsRoad() then
+        ns.Mining_ToggleRoadCount()
+        return
+    end
+    ns.Mining_ToggleRouteDirection()
+end
+
 SetRouteDirection = function(want)
     if not db then
         return
@@ -851,6 +911,10 @@ SetRouteDirection = function(want)
     end
     local route = Map.GetRoute()
     db.direction = want
+    if Logic.IsRoadRoute and Logic.IsRoadRoute(route) then
+        RefreshOptionsUI()
+        return
+    end
     if type(route) == "table" and type(route.order) == "table" and #route.order >= 3 then
         local reversed = Logic.ApplyRouteDirection(route, want)
         if reversed then
@@ -937,6 +1001,7 @@ function Build(reason)
     if UI.OnArrowRouteChanged then
         UI.OnArrowRouteChanged()
     end
+    RefreshOptionsUI()
     UI.SetStatus(StatusText(route, zone, oreId, gm))
     Log(reason or "build", {
         ore = ore,
@@ -1037,6 +1102,7 @@ local function PrintHelp()
     Say("/fmine minimap on|off  click-through route overlay on the minimap")
     Say("/fmine minialpha <0.1-1>  minimap route opacity (default 0.6)")
     Say("/fmine dir cw|ccw|toggle  route direction, clockwise or counterclockwise")
+    Say("/fmine count up|down|toggle  Hyjal and open-road node count")
     Say("/fmine arrow on|off  show or hide the on-screen direction arrow")
     Say("/fmine arrow lock|unlock  lock or unlock dragging the arrow")
     Say("/fmine arrow scale <50-200>  arrow size percent (default 100)")
@@ -1059,7 +1125,7 @@ local function PrintStatus()
     Say(StatusText(route, zone, db and db.oreId, gm))
     Say(string.format(
         "enabled=%s  ore=%s  zone=%s  cluster=%s  map=%s  minimap=%s"
-            .. "  minialpha=%s  direction=%s  arrow=%s  scale=%s  alpha=%s  lock=%s  gm2=%s",
+            .. "  minialpha=%s  direction=%s  roadCount=%s  arrow=%s  scale=%s  alpha=%s  lock=%s  gm2=%s",
         tostring(db and db.enabled),
         OreName(db and db.oreId),
         (zone and Map.MapName(zone)) or "unknown zone",
@@ -1068,6 +1134,7 @@ local function PrintStatus()
         db and db.showMinimap and "on" or "off",
         tostring(db and db.minimapAlpha),
         tostring(db and db.direction or "unset"),
+        tostring(db and db.roadCount or "up"),
         db and db.showArrow and "on" or "off",
         tostring(db and db.arrowScale),
         tostring(db and db.arrowAlpha),
@@ -1140,6 +1207,7 @@ local function Slash(msg)
         db.showMinimap = true
         db.minimapAlpha = Logic.MINIMAP_ALPHA_DEFAULT
         db.direction = nil
+        db.roadCount = "up"
         db.showWorldMap = true
         db.showArrow = true
         db.arrowLocked = false
@@ -1197,8 +1265,34 @@ local function Slash(msg)
         Say("minimap route opacity set to " .. tostring(db.minimapAlpha) .. ".")
         return
     end
+    local countArg = msg:match("^count%s+(%S+)$")
+    if countArg or msg == "count" then
+        if not countArg then
+            Say("road count is " .. tostring(Logic.NormalizeRoadCount(db.roadCount)) .. ".")
+            return
+        end
+        if countArg == "toggle" then
+            ns.Mining_ToggleRoadCount()
+        else
+            local want = countArg
+            if type(want) == "string" then
+                want = string.lower(want)
+            end
+            if want ~= "up" and want ~= "down" then
+                Say("road count must be up, down, or toggle.")
+                return
+            end
+            ns.Mining_SetRoadCount(want)
+        end
+        Say("road count set to " .. tostring(db.roadCount) .. ".")
+        return
+    end
     local dirArg = msg:match("^dir%s+(%S+)$")
     if dirArg or msg == "dir" then
+        if CurrentRouteIsRoad() then
+            Say("this route is a road. Use /fmine count up|down|toggle.")
+            return
+        end
         if not dirArg then
             Say("direction is " .. tostring(db.direction or "unset") .. ".")
             return
@@ -1510,7 +1604,16 @@ UI.Bind({
         RefreshOptionsUI()
     end,
     ToggleRouteDirection = function()
-        ns.Mining_ToggleRouteDirection()
+        ns.Mining_ToggleDirectionOrCount()
+    end,
+    RoadCount = function()
+        return db and Logic.NormalizeRoadCount(db.roadCount) or "up"
+    end,
+    IsRoadRoute = function()
+        return CurrentRouteIsRoad()
+    end,
+    ToggleRoadCount = function()
+        ns.Mining_ToggleRoadCount()
     end,
     ShowWorldMapLines = function()
         return not db or db.showWorldMap ~= false

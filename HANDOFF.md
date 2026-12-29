@@ -4,7 +4,7 @@ Key-free.
 
 ## Current state
 
-- Version **0.20.7** (Interface 16001). This branch is 0.20.7 (Mining minimap hollow nodes, opacity, route direction, Prev), based on `main` at 0.20.6.
+- Version **0.20.7** (Interface 16001). This branch is 0.20.7 (Mining minimap hollow nodes, opacity, route direction, Prev, Hyjal road count), based on `main` at 0.20.6.
 - In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6 and 0.20.7 are not installed or checked in game yet.
 - Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), #24 (0.20.4), and #25 (0.20.5) are merged into `main`.
 
@@ -61,7 +61,8 @@ Mining minimap hollow nodes, opacity, route direction, and a visible Prev button
 - **Opacity.** `ForeverPriceNotesDB.mining.minimapAlpha` defaults to 0.6 (range 0.1-1.0, step 0.05). Mining Options slider under Minimap lines, Settings slider, `/fmine minialpha`, `/pnotes mining minialpha`. Status line includes `minialpha=%s`.
 - **Direction.** `ForeverPriceNotesDB.mining.direction` stays nil until the player picks `cw` or `ccw`. Unset routes keep their built order. Routes with fewer than 3 stops are never reoriented. Toggle next to Route on, Settings, `/fmine dir cw|ccw|toggle`. Status line includes `direction=%s`.
 - **Prev.** The arrow shows **< Prev** and **Next >** on a row below the chevron. Right-click on Next still goes back. `/fmine arrow prev`. Combat keeps both buttons click-through.
-- **Polish.** Node outlines hide unless all four corners fit in the minimap circle. A line to a hidden outline runs to the node point. Slider drags end on hide or mouse-up. Settings direction is silent. No route and no saved direction shows Direction: Not set. Saved arrow y migrates down by `42 * arrowScale/100` once (`arrow0207Height`). The Options opacity slider skips an unchanged value. Hyjal open-road direction is unchanged.
+- **Polish.** Node outlines hide unless all four corners fit in the minimap circle. A line to a hidden outline runs to the node point. Slider drags end on hide or mouse-up. Settings direction is silent. No route and no saved direction shows Direction: Not set. Saved arrow y migrates down by `42 * arrowScale/100` once (`arrow0207Height`). The Options opacity slider skips an unchanged value.
+- **Road count.** Hyjal presets and open roads never reverse `route.order`. `ForeverPriceNotesDB.mining.roadCount` is `up` or `down`, default `up`, separate from `mining.direction`. The arrow counts with that setting and wraps at the ends. Changing it keeps the current node, including a node held after Prev. On a road the Options and Settings control shows Count: Up or Count: Down. `/fmine count up|down|toggle`. `/fmine dir` on a road says to use count. Zone loops are unchanged.
 - Targeted tests: `tests/mining_0207.lua`. Checksums: `ForeverPriceNotes_v0.20.7.FILES.SHA256SUMS`.
 
 Files: `ForeverPriceNotes/MiningLogic.lua`, `MiningMap.lua`, `MiningCore.lua`, `MiningUI.lua`, `MiningArrow.lua`, `SettingsLogic.lua`, `SettingsUI.lua`, `Logic.lua`, TOC, docs, `tests/mining_0207.lua`.

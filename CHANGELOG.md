@@ -7,6 +7,7 @@
 - Route direction is saved as `ForeverPriceNotesDB.mining.direction` (`cw` or `ccw`) only after the player picks. Until then each route keeps its own north-up order. The Options toggle sits next to Route on, and Settings shows a labeled Clockwise / Counterclockwise control. Slash: `/fmine dir cw|ccw|toggle` and `/pnotes mining dir cw|ccw|toggle`.
 - The mining arrow has a visible **< Prev** button on a row below the chevron, with **Next >** on the same row. Right-click on Next still steps back. `/fmine arrow prev` and `/pnotes mining arrow prev` do the same. Prev and Next follow the chosen direction. Both stay click-through in combat.
 - Review fixes: square-edge line trim, non-overlapping outline corners, quiet opacity sliders, and Options layout that still fits at 262x258.
+- Follow-up: `InitDB` is declared before the quiet setters, minimap lines meet the outline edge, and the narrow Options direction label drops the `Direction:` prefix so it fits.
 - Version 0.20.7 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/mining_0207.lua`. Checksums: `ForeverPriceNotes_v0.20.7.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.6 (27 Dec 2026): World Map Explorer button visibility

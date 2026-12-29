@@ -1,6 +1,7 @@
 -- Notes 0.3.35 Mining tab: merged from ForeverMining 0.1.9 Logic.lua.
 local _, ns = ...
--- Tables live on the Notes namespace (ns.Mining*); frame names use FPNMining so the standalone ForeverMining addon can stay installed.
+-- Tables live on the Notes namespace (ns.Mining*); frame names use FPNMining
+-- so the standalone ForeverMining addon can stay installed.
 -- ForeverMining 0.1.9 — pure route logic (no WoW API).
 -- Cluster nodes, then a nearest-neighbor + 2-opt loop.
 -- Safe to load in the box Lua 5.1 sim.
@@ -394,7 +395,8 @@ end
 
 function Logic.EmptyMessage(oreName, zoneName, gmLoaded)
     if not gmLoaded then
-        return "GatherMate2 is not loaded. Routes use GatherMate2 when it has nodes; otherwise this addon can use Wowhead Forever object-map coordinates that have a source tag."
+        return "GatherMate2 is not loaded. Routes use GatherMate2 when it has nodes; otherwise this addon "
+            .. "can use Wowhead Forever object-map coordinates that have a source tag."
     end
     local ore = oreName or "that ore"
     local zone = zoneName or "this zone"
@@ -688,7 +690,8 @@ function Logic.FallbackNodes(name, mapID)
     end
     for i = 1, #pts do
         local p = pts[i]
-        if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" and type(p.source) == "string" and p.source ~= "" then
+        if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" and type(p.source) == "string" and
+            p.source ~= "" then
             if p.x >= 0 and p.x <= 1 and p.y >= 0 and p.y <= 1 then
                 nodes[#nodes + 1] = {
                     x = p.x,
@@ -1358,18 +1361,16 @@ function Logic.ClampMinimapAlpha(n)
 end
 
 -- Distance from a square-outline center to the edge along unit direction
--- (ux, uy). halfSize is half the marker width; stroke is added so the
--- line stops at the outer edge of the outline, including diagonals.
-function Logic.SquareOutlineTrim(ux, uy, halfSize, stroke)
+-- (ux, uy). halfSize is half the marker width. Lines meet the outline edge.
+function Logic.SquareOutlineTrim(ux, uy, halfSize)
     halfSize = tonumber(halfSize) or 0
-    stroke = tonumber(stroke) or 0
     local ax = math.abs(tonumber(ux) or 0)
     local ay = math.abs(tonumber(uy) or 0)
     local m = math.max(ax, ay)
     if m < 1e-12 then
-        return halfSize + stroke
+        return halfSize
     end
-    return (halfSize / m) + stroke
+    return halfSize / m
 end
 
 -- Shorten a segment so it stops at each node's hollow-marker edge.
@@ -1855,8 +1856,10 @@ function Logic.NoNodesMessage(oreName, zoneName, suggestions, gmLoaded)
     elseif gmLoaded == false then
         msg = msg .. " GatherMate2 is not loaded, and Notes ships no confirmed Forever map of " .. ore .. "."
     else
-        msg = msg .. " No zone has data for it yet: GatherMate2 has none recorded and Notes ships no confirmed Forever map of it."
-            .. " Mine a few with GatherMate2 on, or import GatherMate2_Data (Retail & Forever) in GatherMate2's options."
+        msg = msg .. " No zone has data for it yet: GatherMate2 has none recorded and Notes ships no "
+            .. "confirmed Forever map of it."
+            .. " Mine a few with GatherMate2 on, or import GatherMate2_Data (Retail & Forever) "
+            .. "in GatherMate2's options."
     end
     return msg
 end
@@ -2110,9 +2113,11 @@ function Logic.EstimateTooltip(est, oreName, zoneName)
         .. "%d %s, %d %s: about %s yards of straight-line travel a loop (between stops and between "
         .. "the veins at each stop). Assumes 100%% mounted speed "
         .. "(%d yards a second) and %d seconds to mine each vein.\n"
-        .. "Not counted: respawn timers, other players, mobs, terrain and flying paths, so you will likely mine fewer.\n"
+        .. "Not counted: respawn timers, other players, mobs, terrain and flying paths, "
+        .. "so you will likely mine fewer.\n"
         .. "Vein locations: Wowhead Forever map, confirmed by ForeverDB spots recorded in Forever.",
-        oreName or "This ore", zoneName or "this zone", Logic.FormatThousands(v), est.veins, est.veins == 1 and "vein" or "veins", est.stops, est.stops == 1 and "stop" or "stops",
+        oreName or "This ore", zoneName or "this zone", Logic.FormatThousands(v), est.veins, est.veins == 1 and "vein"
+            or "veins", est.stops, est.stops == 1 and "stop" or "stops",
         Logic.FormatThousands(est.yards), Logic.EST_YARDS_PER_SEC, Logic.EST_MINE_SECONDS)
 end
 
@@ -2331,8 +2336,10 @@ local Z = {
     stv = { 1434, "Stranglethorn Vale" }, azshara = { 1447, "Azshara" }, tanaris = { 1446, "Tanaris" },
     hinterlands = { 1425, "The Hinterlands" }, elwynn = { 1429, "Elwynn Forest" }, dunmorogh = { 1426, "Dun Morogh" },
     teldrassil = { 1438, "Teldrassil" }, durotar = { 1411, "Durotar" }, mulgore = { 1412, "Mulgore" },
-    tirisfal = { 1420, "Tirisfal Glades" }, zephras = { 2521, "Zephras Isle" }, silverpine = { 1421, "Silverpine Forest" },
-    hillsbrad = { 1424, "Hillsbrad Foothills" }, stonetalon = { 1442, "Stonetalon Mountains" }, wetlands = { 1437, "Wetlands" },
+    tirisfal = { 1420, "Tirisfal Glades" }, zephras = { 2521, "Zephras Isle" }, silverpine = { 1421, "Silverpine Forest"
+        },
+    hillsbrad = { 1424, "Hillsbrad Foothills" }, stonetalon = { 1442, "Stonetalon Mountains" }, wetlands = { 1437,
+        "Wetlands" },
     westfall = { 1436, "Westfall" }, ungoro = { 1449, "Un'Goro Crater" }, felwood = { 1448, "Felwood" },
     winterspring = { 1452, "Winterspring" }, epl = { 1423, "Eastern Plaguelands" },
 }
@@ -2576,30 +2583,37 @@ function Logic.GuideTooltip(item, oreName)
     local cover = Logic.GuideCoverage(oreName)
     if p then
         if p.wh then
-            lines[#lines + 1] = string.format("Recommended by %s for %s (skill %s): %s, %s.", G.wowhead.name, oreName or "this ore",
+            lines[#lines + 1] = string.format("Recommended by %s for %s (skill %s): %s, %s.", G.wowhead.name, oreName or
+                "this ore",
                 bandText(p.whBands), G.wowhead.title, G.wowhead.link)
         end
         if p.iv then
-            lines[#lines + 1] = string.format("Recommended by %s for %s (skill %s): %s, %s.", G.icyveins.name, oreName or "this ore",
+            lines[#lines + 1] = string.format("Recommended by %s for %s (skill %s): %s, %s.", G.icyveins.name, oreName
+                or "this ore",
                 bandText(p.ivBands), G.icyveins.title, G.icyveins.link)
         end
         if not p.wh then
             lines[#lines + 1] = "Icy Veins only: not confirmed by Wowhead Forever."
         end
         if item.noData then
-            lines[#lines + 1] = "Recommended, no route data: Notes ships no vein locations confirmed by two Forever sources here, "
+            lines[#lines + 1] =
+                "Recommended, no route data: Notes ships no vein locations confirmed by two Forever sources here, "
                 .. "and GatherMate2 has none, so this zone cannot build a route."
         elseif item.unconfirmed and not item.confirmed then
-            lines[#lines + 1] = "Unconfirmed (1 source): these veins are on one Forever source only. They are drawn on the route as hollow gray pins and stay out of the veins/hr estimate until you mark them confirmed."
+            lines[#lines + 1] = "Unconfirmed (1 source): these veins are on one Forever source only. "
+                .. "They are drawn on the route as hollow gray pins and stay out of the veins/hr estimate "
+                .. "until you mark them confirmed."
         end
     elseif cover == nil then
-        lines[#lines + 1] = string.format("Not confirmed by Wowhead Forever: neither its Mining guide nor Icy Veins' names zones for %s. "
+        lines[#lines + 1] = string.format(
+            "Not confirmed by Wowhead Forever: neither its Mining guide nor Icy Veins' names zones for %s. "
             .. "Ranked by the estimate only.", oreName or "this ore")
     elseif cover == "icyveins" then
         lines[#lines + 1] = string.format("Not a guide pick. Wowhead Forever's Mining guide names no zones for %s; "
             .. "Icy Veins' picks are listed first.", oreName or "this ore")
     else
-        lines[#lines + 1] = "Not a guide pick (Wowhead Forever, Icy Veins). Ranked by the estimate below the guide picks."
+        lines[#lines + 1] =
+            "Not a guide pick (Wowhead Forever, Icy Veins). Ranked by the estimate below the guide picks."
     end
     return table.concat(lines, "\n")
 end

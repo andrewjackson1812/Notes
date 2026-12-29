@@ -50,16 +50,16 @@ local function widget(name, typ, parent)
   function t:GetParent() return self._parent end
   function t:SetPoint(...) self._points[#self._points + 1] = { ... } end
   function t:ClearAllPoints() self._points = {} end
-  function t:SetAllPoints() end
+  function t.SetAllPoints() end
   function t:SetSize(w, h) self._w, self._h = w, h end
   function t:SetWidth(w) self._w = w end
   function t:SetHeight(h) self._h = h end
   function t:GetWidth() return self._w or 140 end
   function t:GetHeight() return self._h or 140 end
-  function t:GetLeft() return 100 end
-  function t:GetBottom() return 100 end
-  function t:GetEffectiveScale() return 1 end
-  function t:SetFrameStrata() end
+  function t.GetLeft() return 100 end
+  function t.GetBottom() return 100 end
+  function t.GetEffectiveScale() return 1 end
+  function t.SetFrameStrata() end
   function t:SetFrameLevel(n) self._level = n end
   function t:GetFrameLevel() return self._level or 1 end
   function t:Show() self._shown = true end
@@ -70,17 +70,17 @@ local function widget(name, typ, parent)
   function t:GetAlpha() return self._alpha end
   function t:EnableMouse(v) self._mouse = v and true or false end
   function t:IsMouseEnabled() return self._mouse end
-  function t:RegisterForDrag() end
+  function t.RegisterForDrag() end
   function t:RegisterForClicks(...) self._clicks = { ... } end
-  function t:SetMovable() end
-  function t:SetClampedToScreen() end
+  function t.SetMovable() end
+  function t.SetClampedToScreen() end
   function t:SetScale(s) self._scale = s end
   function t:GetScale() return self._scale or 1 end
   function t:SetText(s) self._text = s end
   function t:GetText() return self._text or "" end
-  function t:SetTextColor() end
-  function t:SetJustifyH() end
-  function t:SetWordWrap() end
+  function t.SetTextColor() end
+  function t.SetJustifyH() end
+  function t.SetWordWrap() end
   function t:SetAutoFocus(v) self._autoFocus = v end
   function t:CreateFontString()
     local fs = widget((self._name or "anon") .. "FS", "FontString", self)
@@ -89,29 +89,29 @@ local function widget(name, typ, parent)
   end
   function t:CreateTexture()
     local tex = widget((self._name or "anon") .. "Tex", "Texture", self)
-    function tex:SetTexture() end
-    function tex:SetColorTexture(r, g, b, a)
-      self._r, self._g, self._b, self._a = r, g, b, a
+    function tex.SetTexture() end
+    function tex.SetColorTexture(obj, r, g, b, a)
+      obj._r, obj._g, obj._b, obj._a = r, g, b, a
     end
-    function tex:SetVertexColor() end
-    function tex:SetRotation() end
+    function tex.SetVertexColor() end
+    function tex.SetRotation() end
     self._kids[#self._kids + 1] = tex
     self._textures[#self._textures + 1] = tex
     return tex
   end
   function t:CreateLine()
     local line = widget((self._name or "anon") .. "Line", "Line", self)
-    function line:SetStartPoint(_, _, x, y) self._x1, self._y1 = x, y end
-    function line:SetEndPoint(_, _, x, y) self._x2, self._y2 = x, y end
-    function line:SetThickness(n) self._thick = n end
-    function line:SetColorTexture(r, g, b, a)
-      self._r, self._g, self._b, self._a = r, g, b, a
+    function line.SetStartPoint(obj, _, _, x, y) obj._x1, obj._y1 = x, y end
+    function line.SetEndPoint(obj, _, _, x, y) obj._x2, obj._y2 = x, y end
+    function line.SetThickness(obj, n) obj._thick = n end
+    function line.SetColorTexture(obj, r, g, b, a)
+      obj._r, obj._g, obj._b, obj._a = r, g, b, a
     end
-    function line:SetVertexColor() end
+    function line.SetVertexColor() end
     self._kids[#self._kids + 1] = line
     return line
   end
-  function t:SetOwner() end
+  function t.SetOwner() end
   function t:AddLine(s)
     self._tip = s
     self._lines = self._lines or {}
@@ -121,8 +121,8 @@ local function widget(name, typ, parent)
     self._tip = nil
     self._lines = {}
   end
-  function t:StartMoving() end
-  function t:StopMovingOrSizing() end
+  function t.StartMoving() end
+  function t.StopMovingOrSizing() end
   setmetatable(t, {
     __index = function(self, k)
       if type(k) ~= "string" or k:sub(1, 1) == "_" then return nil end
@@ -205,7 +205,8 @@ do
   local ns = {}
   loadAddon("ForeverPriceNotes/Logic.lua", ns)
   check("version 0.20.7", ns.VERSION == "0.20.7", ns.VERSION)
-  check("toc version 0.20.7", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.7", 1, true) ~= nil)
+  local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
+  check("toc version 0.20.7", toc:find("## Version: 0.20.7", 1, true) ~= nil)
 end
 
 -- ---------------------------------------------------------------- logic: alpha, shorten, direction
@@ -224,12 +225,12 @@ do
   check("shorten both ends", x1 == 6 and y1 == 0 and x2 == 14 and y2 == 0,
     tostring(x1) .. "," .. tostring(x2))
   check("shorten too short", L.ShortenSegmentAtNodes(0, 0, 8, 0, 6, 6) == nil)
-  local a1, b1, a2, b2 = L.ShortenSegmentAtNodes(0, 0, 20, 0, 0, 6)
+  local a1, _, a2 = L.ShortenSegmentAtNodes(0, 0, 20, 0, 0, 6)
   check("shorten only far node", a1 == 0 and a2 == 14, tostring(a1) .. "," .. tostring(a2))
-  local axis = L.SquareOutlineTrim(1, 0, 6, 2)
-  check("square trim on axis", math.abs(axis - 8) < 1e-9, axis)
-  local diag = L.SquareOutlineTrim(0.70710678118, 0.70710678118, 6, 2)
-  check("square trim on diagonal", diag > 10 and diag < 11, diag)
+  local axis = L.SquareOutlineTrim(1, 0, 6)
+  check("square trim on axis", math.abs(axis - 6) < 1e-9, axis)
+  local diag = L.SquareOutlineTrim(0.70710678118, 0.70710678118, 6)
+  check("square trim on diagonal", math.abs(diag - (6 / 0.70710678118)) < 1e-6, diag)
   check("two-stop route has no direction", L.RouteDirection({
     order = { 1, 2 },
     clusters = { { x = 0.2, y = 0.2 }, { x = 0.8, y = 0.8 } },
@@ -255,7 +256,8 @@ do
   }
   check("square NW-SW-SE-NE is ccw", L.RouteDirection(ccw) == "ccw", L.RouteDirection(ccw))
   check("apply cw keeps cw order", L.ApplyRouteDirection(cw, "cw") == false and cw.order[2] == 2)
-  check("apply ccw reverses cw square", L.ApplyRouteDirection(cw, "ccw") == true and cw.order[1] == 4 and cw.order[2] == 3)
+  check("apply ccw reverses cw square",
+    L.ApplyRouteDirection(cw, "ccw") == true and cw.order[1] == 4 and cw.order[2] == 3)
   check("remap step 1 of 4", L.RemapStepAfterReverse(1, 4) == 4)
   check("remap step 2 of 4", L.RemapStepAfterReverse(2, 4) == 3)
   check("normalize dir", L.NormalizeDirection("CW") == "cw" and L.NormalizeDirection("ccw") == "ccw")
@@ -318,7 +320,7 @@ do
     local dy = (lines[1]._y2 or 0) - (lines[1]._y1 or 0)
     local len = math.sqrt(dx * dx + dy * dy)
     -- Two nodes 0.08 map-x apart: 0.08*4000 = 320 yards, view 400, radiusPx ~68.
-    -- Unshortened length is about 320/400*68 ≈ 54 px. Square trim ~8+8 leaves ~38.
+    -- Unshortened length is about 320/400*68 ≈ 54 px. Square trim 6+6 leaves ~42.
     check("segment shortened at nodes", len < 50 and len > 20, len)
     check("line uses minimap alpha", math.abs((lines[1]._a or 0) - 0.6) < 1e-9, lines[1]._a)
   end
@@ -434,7 +436,6 @@ do
   ns.MiningUI.SetArrowStep(1)
   ns.MiningUI.RefreshArrow()
   local prev = ns.MiningUI.PrevButton()
-  local nxt = ns.MiningUI.NextButton()
   check("Prev button exists", prev ~= nil)
   check("Prev label", prev and prev._kids and true)
   local prevClick = prev and prev:GetScript("OnClick")
@@ -479,7 +480,25 @@ do
   })
   check("options fit 262x258", plan.fits == true, plan.optionsBottom)
   check("headerH 262x258 stays 48", plan.headerH == 48, plan.headerH)
-  check("direction beside Route on", plan.dir and plan.checks[1] and plan.dir.x > plan.checks[1].x, plan.dir and plan.dir.x)
+  check("direction beside Route on",
+    plan.dir and plan.checks[1] and plan.dir.x > plan.checks[1].x, plan.dir and plan.dir.x)
+  local widths = { 262, 286, 320, 400, 480, 520, 560 }
+  local labels = { "Route on", "Minimap lines", "World map lines", "Arrow", "Arrow text", "Lock arrow" }
+  for i = 1, #widths do
+    local pw = widths[i]
+    local p = ns.MiningUI.TabPlan(pw, 258, {
+      page = "options",
+      measure = ns.MiningUI.EstimateWidth,
+      checkLabels = labels,
+    })
+    local lab = p.dir and p.dir.label or ""
+    local need = ns.MiningUI.EstimateWidth(lab) + 8
+    check("direction label fits at " .. pw, p.dir and need <= p.dir.w,
+      lab .. " need " .. tostring(need) .. " w " .. tostring(p.dir and p.dir.w))
+  end
+  check("narrow direction label drops prefix",
+    ns.MiningUI.FitDirectionLabel("Direction: Counterclockwise (default)", 181, ns.MiningUI.EstimateWidth)
+      == "Counterclockwise (default)")
 
   local arrow = readFile("ForeverPriceNotes/MiningArrow.lua")
   check("Prev button frame", arrow:find("FPNMiningArrowPrev", 1, true) ~= nil)
@@ -534,7 +553,8 @@ do
   ns.Mining_SetMinimapAlpha(0.4)
   local quiet = table.concat(prints, "\n")
   check("quiet setter changes opacity", ns.Mining_DB().minimapAlpha == 0.4, ns.Mining_DB().minimapAlpha)
-  check("quiet setter does not print", quiet:find("opacity", 1, true) == nil and quiet:find("alpha", 1, true) == nil, quiet)
+  check("quiet setter does not print",
+    quiet:find("opacity", 1, true) == nil and quiet:find("alpha", 1, true) == nil, quiet)
   prints = {}
   ns.Mining_Slash("minialpha 0.5")
   local loud = table.concat(prints, "\n")

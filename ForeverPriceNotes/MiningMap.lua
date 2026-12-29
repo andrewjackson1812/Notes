@@ -1,6 +1,7 @@
 -- Notes 0.3.35 Mining tab: merged from ForeverMining 0.1.9 Map.lua.
 local _, ns = ...
--- Tables live on the Notes namespace (ns.Mining*); frame names use FPNMining so the standalone ForeverMining addon can stay installed.
+-- Tables live on the Notes namespace (ns.Mining*); frame names use FPNMining
+-- so the standalone ForeverMining addon can stay installed.
 -- ForeverMining 0.1.2 — world-map MapCanvas pins/lines and a click-through minimap overlay.
 -- Does not call SetUserWaypoint, C_SuperTrack, OpenWorldMap, or write fields on Blizzard frames.
 
@@ -404,7 +405,8 @@ function Map.AttachWorldMap()
         end
         local sc = _G.WorldMapFrame and _G.WorldMapFrame.ScrollContainer
         local cs = sc and type(sc.GetCanvasScale) == "function" and Plain(sc:GetCanvasScale()) or 1
-        local key = tostring(CurrentMapID()) .. ":" .. tostring(cs) .. ":" .. tostring(route) .. ":" .. tostring(worldEnabled)
+        local key = tostring(CurrentMapID()) .. ":" .. tostring(cs) .. ":"
+            .. tostring(route) .. ":" .. tostring(worldEnabled)
         if key ~= worldKey then
             worldKey = key
             pcall(Map.RefreshWorld)
@@ -439,10 +441,6 @@ end
 
 local function MiniNodeStroke()
     return (Logic and Logic.MINI_NODE_STROKE) or 2
-end
-
-local function MiniNodeRadius()
-    return (Logic and Logic.MINI_NODE_RADIUS) or 6
 end
 
 -- Hollow square outline: four edge textures, fully transparent center so
@@ -715,12 +713,11 @@ function Map.RefreshMinimap()
                     if len > 1e-6 and Logic.SquareOutlineTrim then
                         local ux, uy = dx / len, dy / len
                         local half = MiniNodeSize() / 2
-                        local stroke = MiniNodeStroke()
                         if not a.out then
-                            rA = Logic.SquareOutlineTrim(ux, uy, half, stroke)
+                            rA = Logic.SquareOutlineTrim(ux, uy, half)
                         end
                         if not b.out then
-                            rB = Logic.SquareOutlineTrim(-ux, -uy, half, stroke)
+                            rB = Logic.SquareOutlineTrim(-ux, -uy, half)
                         end
                     end
                     if Logic.ShortenSegmentAtNodes then

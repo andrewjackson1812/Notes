@@ -1,3 +1,4 @@
+-- luacheck: globals SlashCmdList SLASH_FOREVERMINING1 SLASH_FOREVERMINING2
 -- Notes 0.3.35 Mining tab: merged from ForeverMining 0.1.9 Core.lua.
 -- Pick an ore, build an approximate per-zone mining loop from GatherMate2 at
 -- runtime when it has nodes, falling back to sourced Wowhead Forever
@@ -19,6 +20,7 @@ local RefreshLists
 local Build
 local ApplySavedDirection
 local SetRouteDirection
+local InitDB
 
 local DEFAULTS = {
     enabled = true,
@@ -326,7 +328,8 @@ local function StatusText(route, zone, oreId, gm)
         return "Mining routes are off. Type /fmine on or tick Route on under Options."
     end
     if not HasLinkedOre() then
-        return "Pick an ore from the list. Known Forever ores are listed with their zones; GatherMate2 types appear when that addon is loaded."
+        return "Pick an ore from the list. Known Forever ores are listed with their zones; "
+            .. "GatherMate2 types appear when that addon is loaded."
     end
     if not zone then
         return "No current zone could be read. Open the map, or pick a zone from the list."
@@ -989,7 +992,8 @@ local function MaybeRebuildOnZone(reason)
 end
 
 local function PrintHelp()
-    Say("Notes Mining tab (merged ForeverMining 0.1.9): pick an ore, then build an approximate straight-line loop in a zone.")
+    Say("Notes Mining tab (merged ForeverMining 0.1.9): pick an ore, then build an "
+        .. "approximate straight-line loop in a zone.")
     Say("/fmine  open or close the Mining tab (also /pnotes mining)")
     Say("/fmine on|off  enable or disable drawing")
     Say("/fmine ore <name>  select an ore from the list (GatherMate2 types plus known Forever ores)")
@@ -1011,7 +1015,8 @@ local function PrintHelp()
     Say("/fmine map on|off")
     Say("/fmine log  /fmine log on|off|clear")
     Say("/fmine reset  restore defaults")
-    Say("The line is a farming loop, not a road path. GatherMate2 nodes are used when present; otherwise Wowhead Forever coordinates with a source tag.")
+    Say("The line is a farming loop, not a road path. GatherMate2 nodes are used when present; "
+        .. "otherwise Wowhead Forever coordinates with a source tag.")
 end
 
 local function PrintStatus()
@@ -1039,7 +1044,8 @@ local function PrintStatus()
 end
 
 local function PrintLog()
-    Say("log is " .. ((db and db.logEnabled) and "on" or "off") .. "  entries=" .. tostring(db and db.log and #db.log or 0))
+    Say("log is " .. ((db and db.logEnabled) and "on" or "off") .. "  entries=" .. tostring(db and db.log and #db.log or
+        0))
     local log = (db and db.log) or {}
     local start = #log - 19
     if start < 1 then
@@ -1125,7 +1131,8 @@ local function Slash(msg)
         return
     end
     if msg == "minimap button on" or msg == "minimap button off" then
-        Say("the Mining minimap button was removed in 0.3.44. Open Mining from the Notes button, /pnotes mining or /fmine.")
+        Say("the Mining minimap button was removed in 0.3.44. Open Mining from the Notes button, "
+            .. "/pnotes mining or /fmine.")
         return
     end
     if msg == "minimap on" then
@@ -1863,7 +1870,7 @@ function ns.Mining_StandaloneNotice()
     return nil
 end
 
-local function InitDB()
+InitDB = function()
     if db then
         return db
     end

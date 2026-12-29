@@ -24,18 +24,24 @@ UI.ORE_ZONES_HINT = "Zones: Wowhead and Icy Veins picks first, then most veins/h
 UI.ZONE_ORES_HINT = "Ores here, most veins/hr first. Click [ ] to link ores:"
 UI.BACK_ORES = "All ores"
 UI.BACK_ZONES = "All zones"
-UI.SEARCH_HINT = { ore_list = "Search ores", ore_detail = "Search zones", zone_list = "Search zones", zone_detail = "Search ores" }
+UI.SEARCH_HINT = { ore_list = "Search ores", ore_detail = "Search zones", zone_list = "Search zones", zone_detail =
+    "Search ores" }
 -- 0.3.38: Ore-tab control for Icy Veins' faction-specific order (Copper, Tin, Silver).
 UI.FACTION_LABEL = "Faction"
 UI.HYJAL_LABEL = "Hyjal route"
 UI.HYJAL_PRESETS = {
-    { key = "full", label = "Full Zone", tip = "Open road from Tainted Foothills to Summit of Eternity. The mountain wall is not drawn as a closing line." },
-    { key = "southwest", label = "South & West", tip = "Closed loop of the south and west roads, returning to Tainted Foothills." },
+    { key = "full", label = "Full Zone", tip =
+        "Open road from Tainted Foothills to Summit of Eternity. The mountain wall is not drawn as a closing line." },
+    { key = "southwest", label = "South & West", tip =
+        "Closed loop of the south and west roads, returning to Tainted Foothills." },
 }
 UI.FACTION_MODES = {
-    { key = "auto", label = "Auto", tip = "Use your character's faction. Icy Veins' Copper, Tin and Silver zone lists follow that side." },
-    { key = "Alliance", label = "Alliance", tip = "Use Icy Veins' Alliance list for Copper, Tin and Silver. Other ores are not faction-specific." },
-    { key = "Horde", label = "Horde", tip = "Use Icy Veins' Horde list for Copper, Tin and Silver. Other ores are not faction-specific." },
+    { key = "auto", label = "Auto", tip =
+        "Use your character's faction. Icy Veins' Copper, Tin and Silver zone lists follow that side." },
+    { key = "Alliance", label = "Alliance", tip =
+        "Use Icy Veins' Alliance list for Copper, Tin and Silver. Other ores are not faction-specific." },
+    { key = "Horde", label = "Horde", tip =
+        "Use Icy Veins' Horde list for Copper, Tin and Silver. Other ores are not faction-specific." },
 }
 UI.ROW_H = 20
 UI.ROW_GAP = 2
@@ -109,6 +115,19 @@ function UI.WrapLineCount(text, width, charW)
     end)
 end
 
+-- Prefer the full direction label; drop the "Direction: " prefix when the
+-- button is too narrow. The tooltip still explains the control.
+function UI.FitDirectionLabel(full, maxW, measure)
+    measure = measure or UI.EstimateWidth
+    full = tostring(full or "")
+    maxW = tonumber(maxW) or 0
+    if measure(full) + 8 <= maxW then
+        return full
+    end
+    local short = full:gsub("^Direction: ", "")
+    return short
+end
+
 -- Plan the Mining tab inside a panel of w x h (pixels, y down from the
 -- panel top). Returns rects for every widget; nothing overlaps and every
 -- label fits its box at every window size (checked by the kit sweep).
@@ -152,7 +171,8 @@ function UI.TabPlan(w, h, opts)
     else
         for i = 1, #UI.ACTION_LABELS do
             row = row + 1
-            P.actions[i] = { label = UI.ACTION_LABELS[i], x = 0, y = row * UI.HEADER_ROW_H, w = math.min(w, aw[i]), h = UI.BTN_H }
+            P.actions[i] = { label = UI.ACTION_LABELS[i], x = 0, y = row * UI.HEADER_ROW_H, w = math.min(w, aw[i]), h =
+                UI.BTN_H }
         end
     end
     P.headerH = (row + 1) * UI.HEADER_ROW_H
@@ -180,11 +200,11 @@ function UI.TabPlan(w, h, opts)
                     w = math.max(minBtn, math.ceil(measure(lab) + 12)),
                 }
             end
-            local total = 0
+            local facTotal = 0
             for i = 1, #items do
-                total = total + items[i].w + (i > 1 and 4 or 0)
+                facTotal = facTotal + items[i].w + (i > 1 and 4 or 0)
             end
-            return items, total
+            return items, facTotal
         end
         -- Space after the tabs on row 0 (actions may already have wrapped).
         local row0Room = w - tabsRight - 8
@@ -224,7 +244,8 @@ function UI.TabPlan(w, h, opts)
                 facY = facY + rowH + 2
                 P.headerH = math.max(P.headerH, facY + UI.HEADER_ROW_H)
             end
-            local r = { x = facCur, y = facY, w = math.min(it.w, w), h = rowH, key = it.key, label = it.label, header = true }
+            local r = { x = facCur, y = facY, w = math.min(it.w, w), h = rowH, key = it.key, label = it.label, header =
+                true }
             if it.kind == "label" then
                 P.factionLabel = r
             else
@@ -235,7 +256,8 @@ function UI.TabPlan(w, h, opts)
         -- Tests and Paint expect a Faction label; use a zero-width placeholder
         -- when the label was dropped to keep the three buttons on the tab row.
         if not P.factionLabel then
-            P.factionLabel = { x = facX, y = facY, w = 0, h = 0, key = "label", label = UI.FACTION_LABEL, header = true }
+            P.factionLabel = { x = facX, y = facY, w = 0, h = 0, key = "label", label = UI.FACTION_LABEL, header = true
+                }
         end
     end
     if opts.hyjal then
@@ -327,8 +349,9 @@ function UI.TabPlan(w, h, opts)
         -- Route on sits on the first row with the direction toggle beside it.
         local routeW = math.min(colW, math.ceil(measure(labels[1] or "Route on") + UI.CHECK_BOX_W + 4))
         P.checks[1] = { x = 0, y = top, w = routeW, h = UI.CHECK_H, label = labels[1] }
-        local dirLabel = "Direction: Counterclockwise (default)"
-        local dirW = math.min(w - routeW - 4, math.ceil(measure(dirLabel) + 16))
+        local dirAvail = math.max(40, w - routeW - 4)
+        local dirLabel = UI.FitDirectionLabel("Direction: Counterclockwise (default)", dirAvail, measure)
+        local dirW = math.min(dirAvail, math.ceil(measure(dirLabel) + 16))
         P.dir = { x = routeW + 4, y = top, w = math.max(40, dirW), h = UI.CHECK_H, label = dirLabel }
         local restTop = top + UI.CHECK_H + 2
         local rest = {}
@@ -1477,7 +1500,8 @@ function UI.PaintLists()
                     note = note .. ", " .. Logic.RankNote(item)
                 end
                 PaintOreLink(b, item.id, false)
-                FillRow(b, item.name or "Unknown zone", note or Logic.RankNote(item), rowW, short or Logic.RankNote(item, true))
+                FillRow(b, item.name or "Unknown zone", note or Logic.RankNote(item), rowW, short or
+                    Logic.RankNote(item, true))
                 b._tipTitle = item.name or "Zone"
                 local tip = Logic.EstimateTooltip(item.est, oreName, item.name) or UI.NoEstimateTip(item)
                 if item.noData then
@@ -1491,7 +1515,8 @@ function UI.PaintLists()
                     b.text:SetTextColor(0.6, 0.6, 0.6)
                 end
             elseif key == "zone_list" then
-                local note = item.current and "your zone" or ((item.ores or 0) == 1 and "1 ore" or (tostring(item.ores or 0) .. " ores"))
+                local note = item.current and "your zone" or ((item.ores or 0) == 1 and "1 ore" or (tostring(item.ores
+                    or 0) .. " ores"))
                 PaintOreLink(b, item.id, false)
                 FillRow(b, item.name or "Unknown zone", note, rowW)
                 b._tipTitle = item.name or "Zone"
@@ -1537,7 +1562,8 @@ function UI.NoEstimateTip(item)
         return nil
     end
     if (item.count or 0) > 0 then
-        return tostring(item.count) .. " node(s) recorded by GatherMate2. No estimate: Notes ranks only zones with vein locations confirmed by two Forever sources."
+        return tostring(item.count) .. " node(s) recorded by GatherMate2. No estimate: Notes ranks only zones "
+            .. "with vein locations confirmed by two Forever sources."
     end
     if item.hasCoords then
         return "Route data from one source only, so no veins/hr estimate. Ranked below the estimated zones."
@@ -1616,11 +1642,15 @@ function UI.PaintOptions()
         dir = CB("RouteDirection")
     end
     local name = UI.DIR_LABELS[dir] or "Clockwise"
-    local dirLabel = name
+    local dirLabel
     if CB("RouteDirectionIsDefault") ~= false then
         dirLabel = "Direction: " .. name .. " (default)"
     else
         dirLabel = "Direction: " .. name
+    end
+    local dirW = UI.lastPlan and UI.lastPlan.dir and UI.lastPlan.dir.w
+    if dirW then
+        dirLabel = UI.FitDirectionLabel(dirLabel, dirW, Measure)
     end
     if UI.optDirBtn and UI.optDirBtn.text then
         UI.optDirBtn.text:SetText(dirLabel)

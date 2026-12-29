@@ -1698,6 +1698,32 @@ function Logic.RetreatRoadStep(step, n, count)
     return Logic.StepRoad(step, n, delta)
 end
 
+local function RoadCluster(route, step)
+    if type(route) ~= "table" or type(route.order) ~= "table" or type(route.clusters) ~= "table" then
+        return nil
+    end
+    local idx = route.order[step]
+    if idx == nil then
+        return nil
+    end
+    return route.clusters[idx]
+end
+
+-- South & West ends on the same Tainted Foothills spot as stop 1.
+-- If a step lands on that same position, take one more step. Never more than once.
+function Logic.SkipSameRoadStop(route, fromStep, toStep, delta)
+    local from = RoadCluster(route, fromStep)
+    local dest = RoadCluster(route, toStep)
+    if type(from) ~= "table" or type(dest) ~= "table" then
+        return toStep
+    end
+    if from.x == dest.x and from.y == dest.y then
+        local n = type(route.order) == "table" and #route.order or 0
+        return Logic.StepRoad(toStep, n, delta)
+    end
+    return toStep
+end
+
 -- 0.20.3 Mount Hyjal real-road thorium circuit (uiMapID 2482).
 -- Full Zone is the 116-stop open path from Tainted Foothills to Summit
 -- of Eternity. South & West is stops 1..55 plus the 8 return hops.

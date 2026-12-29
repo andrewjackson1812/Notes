@@ -1009,11 +1009,11 @@ do
   db.roadCount = "up"
   ns.MiningUI.SetArrowStep(63)
   ns.MiningUI.SkipArrowStep()
-  check("south west up wrap 63 to 1", ns.MiningUI.ArrowStep() == 1, ns.MiningUI.ArrowStep())
+  check("south west up wrap 63 skips 1 to 2", ns.MiningUI.ArrowStep() == 2, ns.MiningUI.ArrowStep())
   db.roadCount = "down"
   ns.MiningUI.SetArrowStep(1)
   ns.MiningUI.SkipArrowStep()
-  check("south west down wrap 1 to 63", ns.MiningUI.ArrowStep() == 63, ns.MiningUI.ArrowStep())
+  check("south west down wrap 1 skips 63 to 62", ns.MiningUI.ArrowStep() == 62, ns.MiningUI.ArrowStep())
   ns.MiningUI.SetArrowStep(10)
   ns.MiningUI.SkipArrowStep()
   check("south west down next 10 to 9", ns.MiningUI.ArrowStep() == 9, ns.MiningUI.ArrowStep())
@@ -1162,6 +1162,276 @@ do
     title == "Route direction  (/fmine dir cw|ccw|toggle)", title)
   check("no route settings tip keeps general help",
     help:find("Clockwise or Counterclockwise", 1, true) ~= nil, help)
+end
+
+-- Arrow place/save uses UIParent units and restores in the arrow's scaled units.
+local function bindArrowScale(frame, uiScale)
+  frame.GetEffectiveScale = function(self)
+    local parent = uiScale or 1
+    return parent * (self._scale or 1)
+  end
+  frame.GetLeft = function(self)
+    local p = self._points and self._points[#self._points]
+    if p and p[1] == "BOTTOMLEFT" then return p[4] or 0 end
+    return 0
+  end
+  frame.GetBottom = function(self)
+    local p = self._points and self._points[#self._points]
+    if p and p[1] == "BOTTOMLEFT" then return p[5] or 0 end
+    return 0
+  end
+end
+
+local function loadArrowAt(scalePct, uiScale, x, y)
+  installClient()
+  _G.UIParent.GetEffectiveScale = function() return uiScale end
+  _G.ForeverPriceNotesDB = {
+    mining = { arrowScale = scalePct, arrowX = x, arrowY = y, arrow0207Height = true },
+  }
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningUI.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningArrow.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
+  ns.Mining_InitDB()
+  ns.MiningUI.EnsureArrow()
+  local frame = ns.MiningUI.ArrowFrame()
+  bindArrowScale(frame, uiScale)
+  ns.MiningUI.ApplyArrowSettings()
+  return ns, frame
+end
+
+do
+  local scales = { 50, 100, 150, 200 }
+  local uiScale = 0.8
+  for i = 1, #scales do
+    local pct = scales[i]
+    local _, frame = loadArrowAt(pct, uiScale, 120, 80)
+    local p = frame._points[#frame._points]
+    local fScale = uiScale * (pct / 100)
+    local screenX = (p[4] or 0) * fScale
+    local screenY = (p[5] or 0) * fScale
+    check("restore screen x at " .. pct, math.abs(screenX - 120 * uiScale) < 1e-6, screenX)
+    check("restore screen y at " .. pct, math.abs(screenY - 80 * uiScale) < 1e-6, screenY)
+    -- Save again from the restored place, then reload twice.
+    local left = frame:GetLeft()
+    local bottom = frame:GetBottom()
+    local savedX = left * fScale / uiScale
+    local savedY = bottom * fScale / uiScale
+    check("save round trip x at " .. pct, math.abs(savedX - 120) < 1e-6, savedX)
+    check("save round trip y at " .. pct, math.abs(savedY - 80) < 1e-6, savedY)
+    local _, frame2 = loadArrowAt(pct, uiScale, savedX, savedY)
+    local p2 = frame2._points[#frame2._points]
+    check("second reload x at " .. pct, math.abs((p2[4] or 0) * fScale - 120 * uiScale) < 1e-6, p2[4])
+    local _, frame3 = loadArrowAt(pct, uiScale, savedX, savedY)
+    local p3 = frame3._points[#frame3._points]
+    check("third reload does not drift at " .. pct,
+      math.abs((p3[4] or 0) - (p2[4] or 0)) < 1e-6 and math.abs((p3[5] or 0) - (p2[5] or 0)) < 1e-6,
+      tostring(p3[4]) .. "," .. tostring(p3[5]))
+  end
+
+  -- Migration keeps the top edge at each scale when the result is not clamped.
+  local mig = {
+    { 50, 200, 179 },
+    { 100, 200, 158 },
+    { 150, 300, 237 },
+    { 200, 300, 216 },
+  }
+  for i = 1, #mig do
+    local pct, y0, y1 = mig[i][1], mig[i][2], mig[i][3]
+    installClient()
+    _G.ForeverPriceNotesDB = { mining = { arrowY = y0, arrowScale = pct } }
+    local ns = {}
+    loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+    loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+    loadAddon("ForeverPriceNotes/MiningUI.lua", ns)
+    loadAddon("ForeverPriceNotes/MiningArrow.lua", ns)
+    loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
+    ns.Mining_InitDB()
+    local y = ns.Mining_DB().arrowY
+    local frac = pct / 100
+    check("migration y at " .. pct, y == y1, y)
+    check("migration top stays at " .. pct,
+      math.abs((y + 210 * frac) - (y0 + 168 * frac)) < 1e-6, y)
+  end
+
+  -- Changing scale while shown keeps the saved bottom-left.
+  local nsScale, frame = loadArrowAt(100, 0.8, 120, 80)
+  nsScale.Mining_DB().arrowScale = 150
+  nsScale.MiningUI.ApplyArrowSettings()
+  local p = frame._points[#frame._points]
+  local fScale = 0.8 * 1.5
+  check("scale change keeps screen x", math.abs((p[4] or 0) * fScale - 120 * 0.8) < 1e-6, p[4])
+  check("scale change keeps screen y", math.abs((p[5] or 0) * fScale - 80 * 0.8) < 1e-6, p[5])
+  check("scale change keeps saved x", nsScale.Mining_DB().arrowX == 120, nsScale.Mining_DB().arrowX)
+  check("scale change keeps saved y", nsScale.Mining_DB().arrowY == 80, nsScale.Mining_DB().arrowY)
+
+  -- Default TOP at 100% stays the old offset.
+  installClient()
+  _G.ForeverPriceNotesDB = { mining = { arrow0207Height = true } }
+  local nsDef = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", nsDef)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", nsDef)
+  loadAddon("ForeverPriceNotes/MiningUI.lua", nsDef)
+  loadAddon("ForeverPriceNotes/MiningArrow.lua", nsDef)
+  loadAddon("ForeverPriceNotes/MiningCore.lua", nsDef)
+  nsDef.Mining_InitDB()
+  nsDef.MiningUI.EnsureArrow()
+  local def = nsDef.MiningUI.ArrowFrame()
+  local dp = def._points[#def._points]
+  check("default TOP at 100%", dp and dp[1] == "TOP" and dp[5] == -80, dp and dp[5])
+end
+
+-- South & West duplicate Tainted Foothills stop.
+installClient()
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningOreData.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningUI.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningArrow.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
+  ns.Mining_InitDB()
+  local db = ns.Mining_DB()
+  local function roadRoute(preset)
+    local route = ns.MiningLogic.BuildHyjalRoadRoute({}, {
+      preset = preset, width = 4000, height = 2000,
+    })
+    route.zone = 1429
+    route.width = 4000
+    route.height = 2000
+    return route
+  end
+  local sw = roadRoute("southwest")
+  check("south west 63 matches stop 1",
+    sw.clusters[63].x == sw.clusters[1].x and sw.clusters[63].y == sw.clusters[1].y)
+  local orderBefore = {}
+  for i = 1, #sw.order do orderBefore[i] = sw.order[i] end
+  ns.MiningMap.SetRoute(sw)
+  ns.MiningUI.EnsureArrow()
+  _G.__px, _G.__py = 0.01, 0.01
+  ns.MiningUI.RefreshArrow()
+
+  db.roadCount = "up"
+  ns.MiningUI.SetArrowStep(62)
+  ns.MiningUI.SkipArrowStep()
+  check("up 62 to 63", ns.MiningUI.ArrowStep() == 63, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SkipArrowStep()
+  check("up 63 skips 1 to 2", ns.MiningUI.ArrowStep() == 2, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SetArrowStep(1)
+  ns.MiningUI.PrevArrowStep()
+  check("up prev from 1 reaches 62", ns.MiningUI.ArrowStep() == 62, ns.MiningUI.ArrowStep())
+
+  db.roadCount = "down"
+  ns.MiningUI.SetArrowStep(2)
+  ns.MiningUI.SkipArrowStep()
+  check("down 2 to 1", ns.MiningUI.ArrowStep() == 1, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SkipArrowStep()
+  check("down 1 skips 63 to 62", ns.MiningUI.ArrowStep() == 62, ns.MiningUI.ArrowStep())
+
+  -- Arrival uses the same skip.
+  db.roadCount = "up"
+  ns.MiningUI.SetArrowStep(63)
+  local c63 = sw.clusters[sw.order[63]]
+  _G.__px, _G.__py = c63.x, c63.y
+  ns.MiningUI.RefreshArrow()
+  check("up arrival at 63 skips to 2", ns.MiningUI.ArrowStep() == 2, ns.MiningUI.ArrowStep())
+
+  local same = {
+    zone = 1429, width = 4000, height = 2000, open = true, hyjalPreset = "full",
+    order = { 1, 2, 3 },
+    clusters = {
+      { x = 0.4, y = 0.4 },
+      { x = 0.4, y = 0.4 },
+      { x = 0.4, y = 0.4 },
+    },
+  }
+  local skipped = ns.MiningLogic.SkipSameRoadStop(same, 1, 2, 1)
+  check("same-place skip steps once", skipped == 3, skipped)
+  check("same-place skip does not loop", ns.MiningLogic.SkipSameRoadStop(same, 2, 3, 1) == 1)
+
+  local full = roadRoute("full")
+  ns.MiningMap.SetRoute(full)
+  db.roadCount = "up"
+  _G.__px, _G.__py = 0.01, 0.01
+  ns.MiningUI.RefreshArrow()
+  ns.MiningUI.SetArrowStep(116)
+  ns.MiningUI.SkipArrowStep()
+  check("full zone up wrap stays 116 to 1", ns.MiningUI.ArrowStep() == 1, ns.MiningUI.ArrowStep())
+  ns.MiningUI.SetArrowStep(1)
+  ns.MiningUI.PrevArrowStep()
+  check("full zone prev from 1 stays 116", ns.MiningUI.ArrowStep() == 116, ns.MiningUI.ArrowStep())
+
+  local loop = {
+    zone = 1429, width = 4000, height = 2000,
+    order = { 1, 2, 3 },
+    clusters = {
+      { x = 0.2, y = 0.2 },
+      { x = 0.2, y = 0.2 },
+      { x = 0.5, y = 0.5 },
+    },
+  }
+  ns.MiningMap.SetRoute(loop)
+  ns.MiningUI.RefreshArrow()
+  ns.MiningUI.SetArrowStep(1)
+  ns.MiningUI.SkipArrowStep()
+  check("ordinary loop does not skip duplicate", ns.MiningUI.ArrowStep() == 2, ns.MiningUI.ArrowStep())
+  check("south west order unchanged", sw.order[1] == orderBefore[1] and sw.order[63] == orderBefore[63])
+end
+
+-- Settings direction row label and command follow the road state.
+installClient()
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/SettingsLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/SettingsUI.lua", ns)
+  local win = _G.CreateFrame("Frame", "NotesWinRow", _G.UIParent)
+  win:SetSize(520, 400)
+  ns.Settings_Build(win, {})
+  local label, slash
+  local function walkText(f)
+    if not f then return end
+    if f._text == "Route direction" then label = f end
+    if f._text == "/fmine dir cw|ccw|toggle" then slash = f end
+    for i = 1, #(f._kids or {}) do walkText(f._kids[i]) end
+  end
+  for i = 1, #frames do walkText(frames[i]) end
+  check("settings direction label exists", label ~= nil)
+  check("settings direction slash exists", slash ~= nil)
+  local road = ns.MiningLogic.BuildHyjalRoadRoute({}, { preset = "full", width = 4000, height = 2000 })
+  ns.MiningMap.SetRoute(road)
+  ns.SettingsUI.PaintStates()
+  check("road row label", label and label:GetText() == "Road count", label and label:GetText())
+  check("road row slash", slash and slash:GetText() == "/fmine count up|down|toggle", slash and slash:GetText())
+  local planRoad = ns.SettingsLogic.Plan(480, {
+    { id = "mine_dir", group = "mining", label = "Road count", slash = "/fmine count up|down|toggle",
+      help = "Node numbers stay the same.", kind = "choice" },
+  }, { { id = "mining", title = "Mining" } }, function(t) return #tostring(t) * 6 end)
+  check("road row layout plans", planRoad and planRoad[2] and planRoad[2].slash ~= nil)
+
+  ns.MiningMap.SetRoute({
+    zone = 1429, order = { 1, 2, 3 },
+    clusters = { { x = 0.2, y = 0.2 }, { x = 0.4, y = 0.2 }, { x = 0.3, y = 0.4 } },
+  })
+  ns.SettingsUI.PaintStates()
+  check("loop row label", label and label:GetText() == "Route direction", label and label:GetText())
+  check("loop row slash", slash and slash:GetText() == "/fmine dir cw|ccw|toggle", slash and slash:GetText())
+
+  ns.MiningMap.SetRoute(nil)
+  ns.SettingsUI.PaintStates()
+  check("no route row label", label and label:GetText() == "Route direction", label and label:GetText())
+  check("no route row slash", slash and slash:GetText() == "/fmine dir cw|ccw|toggle", slash and slash:GetText())
+  local planLoop = ns.SettingsLogic.Plan(480, ns.SettingsLogic.ENTRIES, ns.SettingsLogic.GROUPS,
+    function(t) return #tostring(t) * 6 end)
+  local saw = false
+  for i = 1, #planLoop do
+    if planLoop[i].id == "mine_dir" then saw = true end
+  end
+  check("loop layout still has direction row", saw)
 end
 
 if failed > 0 then

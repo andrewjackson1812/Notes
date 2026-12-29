@@ -87,6 +87,19 @@ function UI.Click(id)
   UI.PaintStates()
 end
 
+local function RoadRow()
+  return ns.MiningMap and ns.MiningMap.GetRoute
+    and ns.MiningLogic and ns.MiningLogic.IsRoadRoute
+    and ns.MiningLogic.IsRoadRoute(ns.MiningMap.GetRoute())
+end
+
+local function DirRowLabel(e)
+  if e and e.id == "mine_dir" and RoadRow() then
+    return "Road count", "/fmine count up|down|toggle"
+  end
+  return e.label, e.slash
+end
+
 local function makeChoice(parent, e)
   local b = CreateFrame("Button", nil, parent)
   b:EnableMouse(true)
@@ -105,9 +118,7 @@ local function makeChoice(parent, e)
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     local title = e.label .. "  (" .. e.slash .. ")"
     local help = e.help
-    if e.id == "mine_dir" and ns.MiningMap and ns.MiningMap.GetRoute
-        and ns.MiningLogic and ns.MiningLogic.IsRoadRoute
-        and ns.MiningLogic.IsRoadRoute(ns.MiningMap.GetRoute()) then
+    if e.id == "mine_dir" and RoadRow() then
       title = "Road count  (/fmine count up|down|toggle)"
       help = "Node numbers stay the same. Up runs 1, 2, 3. Down runs 3, 2, 1."
     end
@@ -262,7 +273,8 @@ local function makeCheck(parent, e)
   b:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-    if GameTooltip.SetText then GameTooltip:SetText(e.label .. "  (" .. e.slash .. ")") end
+    local label, slash = DirRowLabel(e)
+    if GameTooltip.SetText then GameTooltip:SetText(label .. "  (" .. slash .. ")") end
     GameTooltip:Show()
   end)
   b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
@@ -386,9 +398,7 @@ function UI.PaintStates()
       end
     elseif e.kind == "choice" then
       local text
-      if e.id == "mine_dir" and ns.MiningMap and ns.MiningMap.GetRoute
-          and ns.MiningLogic and ns.MiningLogic.IsRoadRoute
-          and ns.MiningLogic.IsRoadRoute(ns.MiningMap.GetRoute()) then
+      if e.id == "mine_dir" and RoadRow() then
         local count = "up"
         if ns.Mining_DB then
           local db = ns.Mining_DB()
@@ -415,6 +425,20 @@ function UI.PaintStates()
       if w and w.choice and W.painted[e.id] ~= text then
         w.choice:SetChoice(text)
         W.painted[e.id] = text
+      end
+      if e.id == "mine_dir" and w then
+        local label, slash = DirRowLabel(e)
+        if w.label and w.label:GetText() ~= label then
+          w.label:SetText(label)
+          W.planW = nil
+        end
+        if w.slash and w.slash:GetText() ~= slash then
+          w.slash:SetText(slash)
+          W.planW = nil
+        end
+        if W.planW == nil and shown then
+          UI.Layout()
+        end
       end
     else
       local on = L.Get(e, rt)
@@ -539,7 +563,22 @@ function UI.Layout()
   bar:SetPoint("TOPLEFT", panel, "TOPLEFT", G.bar.x, -G.bar.y)
   bar:SetSize(G.bar.w, G.bar.h)
   if W.planW ~= G.list.w then
-    W.plan, W.total = L.Plan(G.list.w, L.ENTRIES, L.GROUPS, UI.Measure)
+    local entries = L.ENTRIES
+    if RoadRow() then
+      entries = {}
+      for i = 1, #L.ENTRIES do
+        local e = L.ENTRIES[i]
+        if e.id == "mine_dir" then
+          local copy = {}
+          for k, v in pairs(e) do copy[k] = v end
+          copy.label, copy.slash = DirRowLabel(e)
+          entries[i] = copy
+        else
+          entries[i] = e
+        end
+      end
+    end
+    W.plan, W.total = L.Plan(G.list.w, entries, L.GROUPS, UI.Measure)
     W.planW = G.list.w
   end
   W.listH = G.list.h

@@ -149,6 +149,39 @@ local function ApplyScaleAlpha()
     end
 end
 
+local function ScalePair()
+    local fs, us = 1, 1
+    if frame and frame.GetEffectiveScale then
+        local ok, s = pcall(frame.GetEffectiveScale, frame)
+        s = Plain(s)
+        if ok and type(s) == "number" and s > 0 then
+            fs = s
+        end
+    end
+    if _G.UIParent and _G.UIParent.GetEffectiveScale then
+        local ok, s = pcall(_G.UIParent.GetEffectiveScale, _G.UIParent)
+        s = Plain(s)
+        if ok and type(s) == "number" and s > 0 then
+            us = s
+        end
+    end
+    return fs, us
+end
+
+-- Saved x/y are UIParent units. SetPoint offsets are the arrow's units.
+local function ToFrameUnits(value, frameEff, parentEff)
+    if type(value) ~= "number" then
+        return nil
+    end
+    if type(frameEff) ~= "number" or frameEff <= 0 then
+        frameEff = 1
+    end
+    if type(parentEff) ~= "number" or parentEff <= 0 then
+        parentEff = 1
+    end
+    return value * parentEff / frameEff
+end
+
 function UI.PlaceArrow()
     if not frame or not _G.UIParent then
         return
@@ -157,10 +190,15 @@ function UI.PlaceArrow()
     if frame.ClearAllPoints then
         frame:ClearAllPoints()
     end
+    local fs, us = ScalePair()
     if type(x) == "number" and type(y) == "number" then
-        frame:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", x, y)
+        local ox = ToFrameUnits(x, fs, us)
+        local oy = ToFrameUnits(y, fs, us)
+        frame:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", ox, oy)
     else
-        frame:SetPoint("TOP", _G.UIParent, "TOP", 0, DEFAULT_TOP)
+        -- DEFAULT_TOP is the 100% offset. Keep that screen spot when the size changes.
+        local oy = ToFrameUnits(DEFAULT_TOP, fs, us)
+        frame:SetPoint("TOP", _G.UIParent, "TOP", 0, oy)
     end
 end
 
@@ -397,7 +435,12 @@ function UI.RefreshArrow()
     if heldStep == nil then
         local nxt
         if Logic.IsRoadRoute and Logic.IsRoadRoute(route) and Logic.AdvanceRoadStep then
-            nxt = Logic.AdvanceRoadStep(step, n, yards, Logic.ARROW_ARRIVE_YARDS, false, Call("RoadCount"))
+            local count = Call("RoadCount")
+            nxt = Logic.AdvanceRoadStep(step, n, yards, Logic.ARROW_ARRIVE_YARDS, false, count)
+            if nxt ~= step and Logic.SkipSameRoadStop then
+                local delta = (Logic.NormalizeRoadCount(count) == "down") and -1 or 1
+                nxt = Logic.SkipSameRoadStop(route, step, nxt, delta)
+            end
         else
             nxt = Logic.AdvanceArrowStep(step, n, yards, Logic.ARROW_ARRIVE_YARDS, false)
         end
@@ -464,7 +507,13 @@ function UI.SkipArrowStep()
     local n = #route.order
     heldStep = nil
     if Logic.IsRoadRoute and Logic.IsRoadRoute(route) and Logic.AdvanceRoadStep then
-        step = Logic.AdvanceRoadStep(step, n, 0, Logic.ARROW_ARRIVE_YARDS, true, Call("RoadCount"))
+        local count = Call("RoadCount")
+        local nxt = Logic.AdvanceRoadStep(step, n, 0, Logic.ARROW_ARRIVE_YARDS, true, count)
+        if Logic.SkipSameRoadStop then
+            local delta = (Logic.NormalizeRoadCount(count) == "down") and -1 or 1
+            nxt = Logic.SkipSameRoadStop(route, step, nxt, delta)
+        end
+        step = nxt
     else
         step = Logic.AdvanceArrowStep(step, n, 0, Logic.ARROW_ARRIVE_YARDS, true)
     end
@@ -478,7 +527,13 @@ function UI.PrevArrowStep()
     end
     local n = #route.order
     if Logic.IsRoadRoute and Logic.IsRoadRoute(route) and Logic.RetreatRoadStep then
-        step = Logic.RetreatRoadStep(step, n, Call("RoadCount"))
+        local count = Call("RoadCount")
+        local nxt = Logic.RetreatRoadStep(step, n, count)
+        if Logic.SkipSameRoadStop then
+            local delta = (Logic.NormalizeRoadCount(count) == "down") and 1 or -1
+            nxt = Logic.SkipSameRoadStop(route, step, nxt, delta)
+        end
+        step = nxt
     else
         step = Logic.RetreatArrowStep(step, n)
     end

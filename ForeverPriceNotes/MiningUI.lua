@@ -15,6 +15,7 @@ local PANEL_NAME = "ForeverPriceNotesMining"
 UI.PAGES = { "ore", "zone", "options" }
 UI.PAGE_LABELS = { ore = "Ore", zone = "Zone", options = "Options" }
 UI.ACTION_LABELS = { "Build route", "Show on map" }
+UI.DIR_LABELS = { cw = "Clockwise", ccw = "Counterclockwise" }
 UI.ORE_HINT = "Highest Mining skill first. Click [ ] to link ores. Click a name to pick only that ore."
 UI.ZONE_HINT = "Your zone first. Click a zone for its ores."
 -- 0.3.37 (Tim, Nov 29 2026 13:59 EST): Ore -> its zones ranked best first;
@@ -23,18 +24,27 @@ UI.ORE_ZONES_HINT = "Zones: Wowhead and Icy Veins picks first, then most veins/h
 UI.ZONE_ORES_HINT = "Ores here, most veins/hr first. Click [ ] to link ores:"
 UI.BACK_ORES = "All ores"
 UI.BACK_ZONES = "All zones"
-UI.SEARCH_HINT = { ore_list = "Search ores", ore_detail = "Search zones", zone_list = "Search zones", zone_detail = "Search ores" }
+UI.SEARCH_HINT = { ore_list = "Search ores", ore_detail = "Search zones", zone_list = "Search zones", zone_detail =
+    "Search ores" }
 -- 0.3.38: Ore-tab control for Icy Veins' faction-specific order (Copper, Tin, Silver).
 UI.FACTION_LABEL = "Faction"
 UI.HYJAL_LABEL = "Hyjal route"
 UI.HYJAL_PRESETS = {
-    { key = "full", label = "Full Zone", tip = "Open road from Tainted Foothills to Summit of Eternity. The mountain wall is not drawn as a closing line." },
-    { key = "southwest", label = "South & West", tip = "Closed loop of the south and west roads, returning to Tainted Foothills." },
+    { key = "full", label = "Full Zone", tip =
+        "Open road from Tainted Foothills to Summit of Eternity. "
+        .. "Numbering starts at Tainted Foothills. The count can go up or down. "
+        .. "The mountain wall is not drawn as a closing line." },
+    { key = "southwest", label = "South & West", tip =
+        "Closed loop of the south and west roads, returning to Tainted Foothills. "
+        .. "Numbering starts at Tainted Foothills. The count can go up or down." },
 }
 UI.FACTION_MODES = {
-    { key = "auto", label = "Auto", tip = "Use your character's faction. Icy Veins' Copper, Tin and Silver zone lists follow that side." },
-    { key = "Alliance", label = "Alliance", tip = "Use Icy Veins' Alliance list for Copper, Tin and Silver. Other ores are not faction-specific." },
-    { key = "Horde", label = "Horde", tip = "Use Icy Veins' Horde list for Copper, Tin and Silver. Other ores are not faction-specific." },
+    { key = "auto", label = "Auto", tip =
+        "Use your character's faction. Icy Veins' Copper, Tin and Silver zone lists follow that side." },
+    { key = "Alliance", label = "Alliance", tip =
+        "Use Icy Veins' Alliance list for Copper, Tin and Silver. Other ores are not faction-specific." },
+    { key = "Horde", label = "Horde", tip =
+        "Use Icy Veins' Horde list for Copper, Tin and Silver. Other ores are not faction-specific." },
 }
 UI.ROW_H = 20
 UI.ROW_GAP = 2
@@ -108,6 +118,19 @@ function UI.WrapLineCount(text, width, charW)
     end)
 end
 
+-- Prefer the full direction label; drop the "Direction: " prefix when the
+-- button is too narrow. The tooltip still explains the control.
+function UI.FitDirectionLabel(full, maxW, measure)
+    measure = measure or UI.EstimateWidth
+    full = tostring(full or "")
+    maxW = tonumber(maxW) or 0
+    if measure(full) + 8 <= maxW then
+        return full
+    end
+    local short = full:gsub("^Direction: ", "")
+    return short
+end
+
 -- Plan the Mining tab inside a panel of w x h (pixels, y down from the
 -- panel top). Returns rects for every widget; nothing overlaps and every
 -- label fits its box at every window size (checked by the kit sweep).
@@ -151,7 +174,8 @@ function UI.TabPlan(w, h, opts)
     else
         for i = 1, #UI.ACTION_LABELS do
             row = row + 1
-            P.actions[i] = { label = UI.ACTION_LABELS[i], x = 0, y = row * UI.HEADER_ROW_H, w = math.min(w, aw[i]), h = UI.BTN_H }
+            P.actions[i] = { label = UI.ACTION_LABELS[i], x = 0, y = row * UI.HEADER_ROW_H, w = math.min(w, aw[i]), h =
+                UI.BTN_H }
         end
     end
     P.headerH = (row + 1) * UI.HEADER_ROW_H
@@ -179,11 +203,11 @@ function UI.TabPlan(w, h, opts)
                     w = math.max(minBtn, math.ceil(measure(lab) + 12)),
                 }
             end
-            local total = 0
+            local facTotal = 0
             for i = 1, #items do
-                total = total + items[i].w + (i > 1 and 4 or 0)
+                facTotal = facTotal + items[i].w + (i > 1 and 4 or 0)
             end
-            return items, total
+            return items, facTotal
         end
         -- Space after the tabs on row 0 (actions may already have wrapped).
         local row0Room = w - tabsRight - 8
@@ -223,7 +247,8 @@ function UI.TabPlan(w, h, opts)
                 facY = facY + rowH + 2
                 P.headerH = math.max(P.headerH, facY + UI.HEADER_ROW_H)
             end
-            local r = { x = facCur, y = facY, w = math.min(it.w, w), h = rowH, key = it.key, label = it.label, header = true }
+            local r = { x = facCur, y = facY, w = math.min(it.w, w), h = rowH, key = it.key, label = it.label, header =
+                true }
             if it.kind == "label" then
                 P.factionLabel = r
             else
@@ -234,7 +259,8 @@ function UI.TabPlan(w, h, opts)
         -- Tests and Paint expect a Faction label; use a zero-width placeholder
         -- when the label was dropped to keep the three buttons on the tab row.
         if not P.factionLabel then
-            P.factionLabel = { x = facX, y = facY, w = 0, h = 0, key = "label", label = UI.FACTION_LABEL, header = true }
+            P.factionLabel = { x = facX, y = facY, w = 0, h = 0, key = "label", label = UI.FACTION_LABEL, header = true
+                }
         end
     end
     if opts.hyjal then
@@ -323,13 +349,65 @@ function UI.TabPlan(w, h, opts)
             colW = w
         end
         P.checks = {}
-        local perCol = math.ceil(#labels / cols)
-        for i = 1, #labels do
+        -- Route on sits on the first row with the direction toggle beside it.
+        local routeW = math.min(colW, math.ceil(measure(labels[1] or "Route on") + UI.CHECK_BOX_W + 4))
+        P.checks[1] = { x = 0, y = top, w = routeW, h = UI.CHECK_H, label = labels[1] }
+        local dirAvail = math.max(40, w - routeW - 4)
+        local dirLabel = UI.FitDirectionLabel("Direction: Counterclockwise (default)", dirAvail, measure)
+        local dirW = math.min(dirAvail, math.ceil(measure(dirLabel) + 16))
+        P.dir = { x = routeW + 4, y = top, w = math.max(40, dirW), h = UI.CHECK_H, label = dirLabel }
+        local restTop = top + UI.CHECK_H + 2
+        local rest = {}
+        for i = 2, #labels do
+            rest[#rest + 1] = labels[i]
+        end
+        local perCol = math.max(1, math.ceil(#rest / cols))
+        for i = 1, #rest do
             local c = math.floor((i - 1) / perCol)
             local r = (i - 1) % perCol
-            P.checks[i] = { x = c * (colW + 8), y = top + r * (UI.CHECK_H + 2), w = colW, h = UI.CHECK_H, label = labels[i] }
+            P.checks[i + 1] = {
+                x = c * (colW + 8),
+                y = restTop + r * (UI.CHECK_H + 2),
+                w = colW,
+                h = UI.CHECK_H,
+                label = rest[i],
+            }
         end
-        local y = top + perCol * (UI.CHECK_H + 2) + 6
+        -- Minimap route opacity sits directly under the Minimap lines check.
+        local miniCheck = P.checks[2]
+        local insertY = miniCheck and (miniCheck.y + miniCheck.h + 4)
+            or (restTop + 4)
+        local shiftAfter = miniCheck and (miniCheck.y + miniCheck.h) or insertY
+        for i = 2, #P.checks do
+            if P.checks[i].y >= shiftAfter then
+                P.checks[i].y = P.checks[i].y + UI.SLIDER_ROW_H + 4
+            end
+        end
+        local mlw = math.ceil(measure("Minimap route opacity 100%") + 10)
+        if mlw + 52 > w then
+            P.miniAlphaLabel = { x = 0, y = insertY, w = w, h = UI.LINE_H }
+            P.miniAlpha = { x = 0, y = insertY + UI.LINE_H + 2, w = math.max(40, w - 8), h = 14 }
+            local extra = UI.LINE_H + 6
+            for i = 2, #P.checks do
+                if P.checks[i].y >= shiftAfter then
+                    P.checks[i].y = P.checks[i].y + extra
+                end
+            end
+        else
+            P.miniAlphaLabel = { x = 0, y = insertY, w = mlw, h = UI.SLIDER_ROW_H }
+            P.miniAlpha = { x = mlw + 4, y = insertY + 5, w = math.max(40, w - mlw - 12), h = 14 }
+        end
+        local checksBottom = insertY + UI.SLIDER_ROW_H
+        if P.miniAlpha.y + P.miniAlpha.h > checksBottom then
+            checksBottom = P.miniAlpha.y + P.miniAlpha.h
+        end
+        for i = 1, #P.checks do
+            local btm = P.checks[i].y + P.checks[i].h
+            if btm > checksBottom then
+                checksBottom = btm
+            end
+        end
+        local y = checksBottom + 6
         local lw = math.ceil(math.max(measure("Scale 200%"), measure("Alpha 100%")) + 10)
         P.scaleLabel = { x = 0, y = y, w = lw, h = UI.SLIDER_ROW_H }
         P.scale = { x = lw + 4, y = y + 5, w = math.max(40, w - lw - 12), h = 14 }
@@ -618,24 +696,41 @@ local function MakeSlider(parent, lo, hi)
         if t > 1 then t = 1 end
         bar:SetValue(bar._lo + t * (bar._hi - bar._lo))
     end
-    local function startDrag()
-        bar._dragging = true
-        bar:SetScript("OnUpdate", function()
-            if bar._dragging then
-                applyFromCursor()
-            end
-        end)
-        applyFromCursor()
-    end
     local function stopDrag()
         bar._dragging = false
         bar:SetScript("OnUpdate", nil)
     end
+    local function startDrag()
+        bar._dragging = true
+        bar:SetScript("OnUpdate", function()
+            if not bar._dragging then
+                return
+            end
+            if type(_G.IsMouseButtonDown) == "function" and not _G.IsMouseButtonDown("LeftButton") then
+                stopDrag()
+                return
+            end
+            applyFromCursor()
+        end)
+        applyFromCursor()
+    end
     bar:SetScript("OnMouseDown", startDrag)
     bar:SetScript("OnMouseUp", stopDrag)
+    bar:SetScript("OnHide", stopDrag)
     thumb:SetScript("OnMouseDown", startDrag)
     thumb:SetScript("OnMouseUp", stopDrag)
+    bar.StopDrag = stopDrag
     return bar
+end
+
+local function StopMiningSliderDrags()
+    local sliders = { UI.miniAlphaSlider, UI.scaleSlider, UI.alphaSlider }
+    for i = 1, #sliders do
+        local s = sliders[i]
+        if s and s.StopDrag then
+            s.StopDrag()
+        end
+    end
 end
 
 -- Checkbox drawn with textures: the fill marks the checked state so the
@@ -979,6 +1074,36 @@ local function BuildPanel()
         CB("SetArrowLocked", on)
     end)
 
+    local miniAlphaLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
+    miniAlphaLabel:SetJustifyH("LEFT")
+    miniAlphaLabel:SetTextColor(COLORS.text[1], COLORS.text[2], COLORS.text[3])
+    miniAlphaLabel:SetText("Minimap route opacity 60%")
+    local miniAlphaSlider = MakeSlider(panel, 0.1, 1.0)
+    miniAlphaSlider.OnValueChanged = function(_, v)
+        CB("SetMinimapAlpha", v)
+    end
+    miniAlphaSlider:SetScript("OnEnter", function(self)
+        Tip(self, "Minimap route opacity",
+            "Opacity of the minimap route lines and hollow node outlines. 1 is solid.")
+    end)
+    miniAlphaSlider:SetScript("OnLeave", HideTip)
+    local optDir = MakeButton(panel, "Direction: Clockwise (default)", true)
+    optDir:SetScript("OnClick", function()
+        CB("ToggleRouteDirection")
+    end)
+    optDir:SetScript("OnEnter", function(self)
+        if CB("IsRoadRoute") then
+            Tip(self, "Road count",
+                "Node numbers stay the same. Up runs 1, 2, 3. Down runs 3, 2, 1.")
+        else
+            Tip(self, "Route direction",
+                "Clockwise or Counterclockwise. The arrow, next/prev, and stop numbers follow this.")
+        end
+    end)
+    optDir:SetScript("OnLeave", HideTip)
+    UI.miniAlphaSlider, UI.miniAlphaLabel = miniAlphaSlider, miniAlphaLabel
+    UI.optDirBtn = optDir
+
     local scaleLabel = panel:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
     scaleLabel:SetJustifyH("LEFT")
     scaleLabel:SetTextColor(COLORS.text[1], COLORS.text[2], COLORS.text[3])
@@ -1001,6 +1126,7 @@ local function BuildPanel()
     UI.optionChecks = optionChecks
     UI.panel = panel
     panel:SetScript("OnHide", function()
+        StopMiningSliderDrags()
         local box = W.search
         if box and box.HasFocus and box:HasFocus() then box:ClearFocus() end
     end)
@@ -1044,6 +1170,15 @@ local function hideAll()
     UI.alphaSlider:Hide()
     UI.scaleLabel:Hide()
     UI.alphaLabel:Hide()
+    if UI.miniAlphaSlider then
+        UI.miniAlphaSlider:Hide()
+    end
+    if UI.miniAlphaLabel then
+        UI.miniAlphaLabel:Hide()
+    end
+    if UI.optDirBtn then
+        UI.optDirBtn:Hide()
+    end
 end
 
 function UI.PaintHyjal()
@@ -1252,6 +1387,21 @@ function UI.Layout()
             Place(c, plan.checks[i])
             c:Show()
         end
+        if plan.miniAlphaLabel and UI.miniAlphaLabel then
+            UI.miniAlphaLabel:ClearAllPoints()
+            UI.miniAlphaLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", plan.miniAlphaLabel.x, -plan.miniAlphaLabel.y)
+            UI.miniAlphaLabel:SetWidth(plan.miniAlphaLabel.w)
+            UI.miniAlphaLabel:SetHeight(plan.miniAlphaLabel.h)
+            UI.miniAlphaLabel:Show()
+        end
+        if plan.miniAlpha and UI.miniAlphaSlider then
+            Place(UI.miniAlphaSlider, plan.miniAlpha)
+            UI.miniAlphaSlider:Show()
+        end
+        if plan.dir and UI.optDirBtn then
+            Place(UI.optDirBtn, plan.dir)
+            UI.optDirBtn:Show()
+        end
         UI.scaleLabel:ClearAllPoints()
         UI.scaleLabel:SetPoint("TOPLEFT", panel, "TOPLEFT", plan.scaleLabel.x, -plan.scaleLabel.y)
         UI.scaleLabel:SetWidth(plan.scaleLabel.w)
@@ -1376,7 +1526,8 @@ function UI.PaintLists()
                     note = note .. ", " .. Logic.RankNote(item)
                 end
                 PaintOreLink(b, item.id, false)
-                FillRow(b, item.name or "Unknown zone", note or Logic.RankNote(item), rowW, short or Logic.RankNote(item, true))
+                FillRow(b, item.name or "Unknown zone", note or Logic.RankNote(item), rowW, short or
+                    Logic.RankNote(item, true))
                 b._tipTitle = item.name or "Zone"
                 local tip = Logic.EstimateTooltip(item.est, oreName, item.name) or UI.NoEstimateTip(item)
                 if item.noData then
@@ -1390,7 +1541,8 @@ function UI.PaintLists()
                     b.text:SetTextColor(0.6, 0.6, 0.6)
                 end
             elseif key == "zone_list" then
-                local note = item.current and "your zone" or ((item.ores or 0) == 1 and "1 ore" or (tostring(item.ores or 0) .. " ores"))
+                local note = item.current and "your zone" or ((item.ores or 0) == 1 and "1 ore" or (tostring(item.ores
+                    or 0) .. " ores"))
                 PaintOreLink(b, item.id, false)
                 FillRow(b, item.name or "Unknown zone", note, rowW)
                 b._tipTitle = item.name or "Zone"
@@ -1436,7 +1588,8 @@ function UI.NoEstimateTip(item)
         return nil
     end
     if (item.count or 0) > 0 then
-        return tostring(item.count) .. " node(s) recorded by GatherMate2. No estimate: Notes ranks only zones with vein locations confirmed by two Forever sources."
+        return tostring(item.count) .. " node(s) recorded by GatherMate2. No estimate: Notes ranks only zones "
+            .. "with vein locations confirmed by two Forever sources."
     end
     if item.hasCoords then
         return "Route data from one source only, so no veins/hr estimate. Ranked below the estimated zones."
@@ -1496,6 +1649,47 @@ function UI.PaintOptions()
     UI.alphaSlider:SetValue(alpha, true)
     UI.scaleLabel:SetText(string.format("Scale %d%%", scale))
     UI.alphaLabel:SetText(string.format("Alpha %d%%", alpha))
+    local miniA = 0.6
+    v = CB("MinimapAlpha")
+    if type(v) == "number" then
+        miniA = v
+    end
+    if ns.MiningLogic and ns.MiningLogic.ClampMinimapAlpha then
+        miniA = ns.MiningLogic.ClampMinimapAlpha(miniA)
+    end
+    if UI.miniAlphaSlider then
+        UI.miniAlphaSlider:SetValue(miniA, true)
+    end
+    if UI.miniAlphaLabel then
+        UI.miniAlphaLabel:SetText(string.format("Minimap route opacity %d%%", math.floor(miniA * 100 + 0.5)))
+    end
+    local dirLabel
+    if CB("IsRoadRoute") then
+        local count = CB("RoadCount")
+        dirLabel = (count == "down") and "Count: Down" or "Count: Up"
+    else
+        local dir = CB("RouteDirectionEffective")
+        if dir ~= "cw" and dir ~= "ccw" then
+            dir = CB("RouteDirection")
+        end
+        if dir ~= "cw" and dir ~= "ccw" then
+            dirLabel = "Direction: Not set"
+        else
+            local name = UI.DIR_LABELS[dir] or "Clockwise"
+            if CB("RouteDirectionIsDefault") ~= false then
+                dirLabel = "Direction: " .. name .. " (default)"
+            else
+                dirLabel = "Direction: " .. name
+            end
+        end
+    end
+    local dirW = UI.lastPlan and UI.lastPlan.dir and UI.lastPlan.dir.w
+    if dirW then
+        dirLabel = UI.FitDirectionLabel(dirLabel, dirW, Measure)
+    end
+    if UI.optDirBtn and UI.optDirBtn.text then
+        UI.optDirBtn.text:SetText(dirLabel)
+    end
 end
 
 function UI.PaintArrowControls()

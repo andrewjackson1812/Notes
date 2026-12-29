@@ -21,9 +21,12 @@ local PLATE = { 0.05, 0.06, 0.04, 0.92 }
 
 local frame, head, nameFS, yardsFS, stepFS, hintFS
 local nextBtn, nextFS
+local prevBtn, prevFS
 local lineA, lineB, lineC
 local built = false
 local dragging = false
+local CancelDrag
+local SavePos
 local accum = 0
 local step = 1
 local routeToken
@@ -80,24 +83,29 @@ local function ShownSetting()
     return true
 end
 
-local function ApplyNextButton()
-    if not nextBtn then
+local function ApplyStepButton(btn, fs)
+    if not btn then
         return
     end
     local combat = InCombat()
-    if nextBtn.EnableMouse then
-        nextBtn:EnableMouse(not combat)
+    if btn.EnableMouse then
+        btn:EnableMouse(not combat)
     end
-    if nextBtn.SetAlpha then
-        pcall(nextBtn.SetAlpha, nextBtn, combat and 0.35 or 1)
+    if btn.SetAlpha then
+        pcall(btn.SetAlpha, btn, combat and 0.35 or 1)
     end
-    if nextFS and nextFS.SetTextColor then
+    if fs and fs.SetTextColor then
         if combat then
-            nextFS:SetTextColor(DIM[1], DIM[2], DIM[3])
+            fs:SetTextColor(DIM[1], DIM[2], DIM[3])
         else
-            nextFS:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+            fs:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
         end
     end
+end
+
+local function ApplyNextButton()
+    ApplyStepButton(nextBtn, nextFS)
+    ApplyStepButton(prevBtn, prevFS)
 end
 
 local function ApplyMouse()
@@ -107,10 +115,7 @@ local function ApplyMouse()
     local combat = InCombat()
     if combat then
         if dragging then
-            if frame.StopMovingOrSizing then
-                pcall(frame.StopMovingOrSizing, frame)
-            end
-            dragging = false
+            CancelDrag()
             if frame.SetScript then
                 frame:SetScript("OnUpdate", function(_, elapsed)
                     UI.ArrowOnUpdate(elapsed)
@@ -143,7 +148,58 @@ local function ApplyScaleAlpha()
     end
 end
 
+local function ScalePair()
+    local fs, us = 1, 1
+    if frame and frame.GetEffectiveScale then
+        local ok, s = pcall(frame.GetEffectiveScale, frame)
+        s = Plain(s)
+        if ok and type(s) == "number" and s > 0 then
+            fs = s
+        end
+    end
+    if _G.UIParent and _G.UIParent.GetEffectiveScale then
+        local ok, s = pcall(_G.UIParent.GetEffectiveScale, _G.UIParent)
+        s = Plain(s)
+        if ok and type(s) == "number" and s > 0 then
+            us = s
+        end
+    end
+    return fs, us
+end
+
+-- Saved x/y are UIParent units. SetPoint offsets are the arrow's units.
+local function ToFrameUnits(value, frameEff, parentEff)
+    if type(value) ~= "number" then
+        return nil
+    end
+    if type(frameEff) ~= "number" or frameEff <= 0 then
+        frameEff = 1
+    end
+    if type(parentEff) ~= "number" or parentEff <= 0 then
+        parentEff = 1
+    end
+    return value * parentEff / frameEff
+end
+
+CancelDrag = function()
+    if not dragging then
+        return
+    end
+    if frame and frame.StopMovingOrSizing then
+        pcall(frame.StopMovingOrSizing, frame)
+    end
+    dragging = false
+    -- Keep the spot where the drag stopped. If it cannot be read, put the
+    -- arrow back on the old saved place so the screen and the save match.
+    if not SavePos() then
+        UI.PlaceArrow()
+    end
+end
+
 function UI.PlaceArrow()
+    if dragging then
+        return
+    end
     if not frame or not _G.UIParent then
         return
     end
@@ -151,16 +207,21 @@ function UI.PlaceArrow()
     if frame.ClearAllPoints then
         frame:ClearAllPoints()
     end
+    local fs, us = ScalePair()
     if type(x) == "number" and type(y) == "number" then
-        frame:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", x, y)
+        local ox = ToFrameUnits(x, fs, us)
+        local oy = ToFrameUnits(y, fs, us)
+        frame:SetPoint("BOTTOMLEFT", _G.UIParent, "BOTTOMLEFT", ox, oy)
     else
-        frame:SetPoint("TOP", _G.UIParent, "TOP", 0, DEFAULT_TOP)
+        -- DEFAULT_TOP is the 100% offset. Keep that screen spot when the size changes.
+        local oy = ToFrameUnits(DEFAULT_TOP, fs, us)
+        frame:SetPoint("TOP", _G.UIParent, "TOP", 0, oy)
     end
 end
 
-local function SavePos()
+SavePos = function()
     if not frame or not frame.GetLeft or not _G.UIParent then
-        return
+        return false
     end
     local left = Plain(frame:GetLeft())
     local bottom = Plain(frame:GetBottom())
@@ -181,9 +242,10 @@ local function SavePos()
         end
     end
     if type(left) ~= "number" or type(bottom) ~= "number" then
-        return
+        return false
     end
     Call("SetArrowPosition", left * fScale / uScale, bottom * fScale / uScale)
+    return true
 end
 
 local function Rot(x, y, a)
@@ -333,11 +395,13 @@ function UI.RefreshArrow()
     ApplyScaleAlpha()
     ApplyMouse()
     if not ShownSetting() then
+        CancelDrag()
         frame:Hide()
         return
     end
     local route = CurrentStops()
     if not route then
+        CancelDrag()
         frame:Hide()
         return
     end
@@ -351,6 +415,7 @@ function UI.RefreshArrow()
     end
     local cluster = route.clusters[route.order[step]]
     if not cluster then
+        CancelDrag()
         frame:Hide()
         return
     end
@@ -362,6 +427,7 @@ function UI.RefreshArrow()
     if type(px) ~= "number" or type(py) ~= "number" then
         -- Keep the last heading if we already had a reading; otherwise hide.
         if not frame:IsShown() then
+            CancelDrag()
             frame:Hide()
             return
         end
@@ -377,6 +443,7 @@ function UI.RefreshArrow()
     end
     local yards, heading = Logic.ArrowYardsAndHeading(px, py, cluster.x, cluster.y, route.width, route.height, facing)
     if not yards then
+        CancelDrag()
         frame:Hide()
         return
     end
@@ -389,7 +456,17 @@ function UI.RefreshArrow()
     end
     local before = step
     if heldStep == nil then
-        local nxt = Logic.AdvanceArrowStep(step, n, yards, Logic.ARROW_ARRIVE_YARDS, false)
+        local nxt
+        if Logic.IsRoadRoute and Logic.IsRoadRoute(route) and Logic.AdvanceRoadStep then
+            local count = Call("RoadCount")
+            nxt = Logic.AdvanceRoadStep(step, n, yards, Logic.ARROW_ARRIVE_YARDS, false, count)
+            if nxt ~= step and Logic.SkipSameRoadStop then
+                local delta = (Logic.NormalizeRoadCount(count) == "down") and -1 or 1
+                nxt = Logic.SkipSameRoadStop(route, step, nxt, delta)
+            end
+        else
+            nxt = Logic.AdvanceArrowStep(step, n, yards, Logic.ARROW_ARRIVE_YARDS, false)
+        end
         if nxt ~= step then
             step = nxt
             cluster = route.clusters[route.order[step]]
@@ -452,7 +529,17 @@ function UI.SkipArrowStep()
     end
     local n = #route.order
     heldStep = nil
-    step = Logic.AdvanceArrowStep(step, n, 0, Logic.ARROW_ARRIVE_YARDS, true)
+    if Logic.IsRoadRoute and Logic.IsRoadRoute(route) and Logic.AdvanceRoadStep then
+        local count = Call("RoadCount")
+        local nxt = Logic.AdvanceRoadStep(step, n, 0, Logic.ARROW_ARRIVE_YARDS, true, count)
+        if Logic.SkipSameRoadStop then
+            local delta = (Logic.NormalizeRoadCount(count) == "down") and -1 or 1
+            nxt = Logic.SkipSameRoadStop(route, step, nxt, delta)
+        end
+        step = nxt
+    else
+        step = Logic.AdvanceArrowStep(step, n, 0, Logic.ARROW_ARRIVE_YARDS, true)
+    end
     UI.RefreshArrow()
 end
 
@@ -462,7 +549,17 @@ function UI.PrevArrowStep()
         return
     end
     local n = #route.order
-    step = Logic.RetreatArrowStep(step, n)
+    if Logic.IsRoadRoute and Logic.IsRoadRoute(route) and Logic.RetreatRoadStep then
+        local count = Call("RoadCount")
+        local nxt = Logic.RetreatRoadStep(step, n, count)
+        if Logic.SkipSameRoadStop then
+            local delta = (Logic.NormalizeRoadCount(count) == "down") and 1 or -1
+            nxt = Logic.SkipSameRoadStop(route, step, nxt, delta)
+        end
+        step = nxt
+    else
+        step = Logic.RetreatArrowStep(step, n)
+    end
     heldStep = step
     UI.RefreshArrow()
 end
@@ -483,7 +580,9 @@ local function BuildArrow()
         return nil
     end
     frame = f
-    frame:SetSize(220, 168)
+    -- 0.20.7: Prev/Next sit on their own row below the chevron so they never
+    -- cover the tip at any rotation. Original 0.20.6 size was 220x168.
+    frame:SetSize(220, 210)
     if frame.SetFrameStrata then
         pcall(frame.SetFrameStrata, frame, "MEDIUM")
     end
@@ -533,7 +632,7 @@ local function BuildArrow()
     PlaceChevron(0)
 
     nameFS = frame:CreateFontString(nil, "OVERLAY", "GameFontNormal")
-    nameFS:SetPoint("TOP", head, "BOTTOM", 0, 2)
+    nameFS:SetPoint("TOP", frame, "TOP", 0, -124)
     nameFS:SetTextColor(ORANGE[1], ORANGE[2], ORANGE[3])
     yardsFS = frame:CreateFontString(nil, "OVERLAY", "GameFontHighlight")
     yardsFS:SetPoint("TOP", nameFS, "BOTTOM", 0, -2)
@@ -546,9 +645,75 @@ local function BuildArrow()
     hintFS:SetTextColor(DIM[1], DIM[2], DIM[3])
     hintFS:SetText("unlocked  ·  drag to move")
 
+    prevBtn = _G.CreateFrame("Button", "FPNMiningArrowPrev", frame)
+    prevBtn:SetSize(NEXT_W, NEXT_H)
+    prevBtn:SetPoint("TOP", frame, "TOP", -(NEXT_W / 2 + 2), -92)
+    if prevBtn.SetFrameLevel and frame.GetFrameLevel then
+        local okLvl, lvl = pcall(frame.GetFrameLevel, frame)
+        if okLvl and type(lvl) == "number" then
+            pcall(prevBtn.SetFrameLevel, prevBtn, lvl + 5)
+        end
+    end
+    prevBtn:EnableMouse(true)
+    if prevBtn.RegisterForClicks then
+        pcall(prevBtn.RegisterForClicks, prevBtn, "LeftButtonUp")
+    end
+    if prevBtn.SetAutoFocus then
+        pcall(prevBtn.SetAutoFocus, prevBtn, false)
+    end
+    local prevBg = prevBtn:CreateTexture(nil, "BACKGROUND")
+    prevBg:SetAllPoints()
+    Paint(prevBg, { 0.12, 0.10, 0.05, 1 })
+    local function prevEdge(pointA, pointB, w, h)
+        local e = prevBtn:CreateTexture(nil, "BORDER")
+        e:SetPoint(pointA)
+        e:SetPoint(pointB)
+        if w then e:SetWidth(w) end
+        if h then e:SetHeight(h) end
+        Paint(e, GOLD)
+        return e
+    end
+    prevEdge("TOPLEFT", "TOPRIGHT", nil, 1)
+    prevEdge("BOTTOMLEFT", "BOTTOMRIGHT", nil, 1)
+    prevEdge("TOPLEFT", "BOTTOMLEFT", 1, nil)
+    prevEdge("TOPRIGHT", "BOTTOMRIGHT", 1, nil)
+    prevFS = prevBtn:CreateFontString(nil, "OVERLAY", "GameFontNormal")
+    prevFS:SetPoint("CENTER", prevBtn, "CENTER", 0, 0)
+    prevFS:SetTextColor(GOLD[1], GOLD[2], GOLD[3])
+    prevFS:SetText("< Prev")
+    prevBtn:SetScript("OnClick", function()
+        if InCombat() then
+            return
+        end
+        UI.PrevArrowStep()
+    end)
+    prevBtn:SetScript("OnEnter", function(self)
+        local tip = _G.GameTooltip
+        if not tip or type(tip.SetOwner) ~= "function" then
+            return
+        end
+        tip:SetOwner(self, "ANCHOR_RIGHT")
+        if tip.ClearLines then
+            tip:ClearLines()
+        end
+        if tip.SetText then
+            tip:SetText("< Prev")
+        end
+        if tip.AddLine then
+            tip:AddLine("Left-click: Previous stop", 0.9, 0.89, 0.82, true)
+        end
+        tip:Show()
+    end)
+    prevBtn:SetScript("OnLeave", function()
+        local tip = _G.GameTooltip
+        if tip and type(tip.Hide) == "function" then
+            tip:Hide()
+        end
+    end)
+
     nextBtn = _G.CreateFrame("Button", "FPNMiningArrowNext", frame)
     nextBtn:SetSize(NEXT_W, NEXT_H)
-    nextBtn:SetPoint("TOPRIGHT", frame, "TOPRIGHT", -6, -6)
+    nextBtn:SetPoint("TOP", frame, "TOP", NEXT_W / 2 + 2, -92)
     if nextBtn.SetFrameLevel and frame.GetFrameLevel then
         local okLvl, lvl = pcall(frame.GetFrameLevel, frame)
         if okLvl and type(lvl) == "number" then
@@ -626,6 +791,9 @@ local function BuildArrow()
             pcall(self.StartMoving, self)
         end
     end)
+    frame:SetScript("OnHide", function()
+        CancelDrag()
+    end)
     frame:SetScript("OnDragStop", function(self)
         local was = dragging
         if self.StopMovingOrSizing then
@@ -676,11 +844,21 @@ function UI.NextButton()
     return nextBtn
 end
 
+function UI.PrevButton()
+    return prevBtn
+end
+
+function UI.SetArrowStep(s)
+    if type(s) == "number" then
+        step = math.floor(s)
+        heldStep = nil
+    end
+end
+
 function UI.ArrowStep()
     return step
 end
 
 function UI.SetArrowStepForTest(s)
-    step = s
-    heldStep = nil
+    UI.SetArrowStep(s)
 end

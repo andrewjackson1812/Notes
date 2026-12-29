@@ -1,3 +1,4 @@
+-- luacheck: globals SlashCmdList SLASH_FOREVERMINING1 SLASH_FOREVERMINING2
 -- Notes 0.3.35 Mining tab: merged from ForeverMining 0.1.9 Core.lua.
 -- Pick an ore, build an approximate per-zone mining loop from GatherMate2 at
 -- runtime when it has nodes, falling back to sourced Wowhead Forever
@@ -17,11 +18,15 @@ local evFrame
 local lastMapID
 local RefreshLists
 local Build
+local ApplySavedDirection
+local SetRouteDirection
+local InitDB
 
 local DEFAULTS = {
     enabled = true,
     showWindow = false,
     showMinimap = true,
+    minimapAlpha = 0.6,
     showWorldMap = true,
     showArrow = true,
     arrowLocked = false,
@@ -40,6 +45,8 @@ local DEFAULTS = {
     guideFaction = "auto",
     -- Mount Hyjal road preset: "full" (Full Zone) or "southwest" (South & West).
     hyjalPreset = "full",
+    -- Road count: "up" (1, 2, 3) or "down" (3, 2, 1). Separate from direction.
+    roadCount = "up",
 }
 
 local LOG_CAP = 200
@@ -53,6 +60,9 @@ local function RefreshOptionsUI()
         UI.PaintOptions()
     elseif UI.PaintArrowControls then
         UI.PaintArrowControls()
+    end
+    if ns.SettingsUI and ns.SettingsUI.PaintStates then
+        pcall(ns.SettingsUI.PaintStates)
     end
 end
 
@@ -80,6 +90,26 @@ local function CopyDefaults(dst)
     end
     dst.arrowScale = Logic.ClampArrowScale(dst.arrowScale)
     dst.arrowAlpha = Logic.ClampArrowAlpha(dst.arrowAlpha)
+    dst.minimapAlpha = Logic.ClampMinimapAlpha(dst.minimapAlpha)
+    dst.direction = Logic.NormalizeDirection(dst.direction)
+    dst.roadCount = Logic.NormalizeRoadCount(dst.roadCount)
+    -- 0.20.7: the arrow frame grew from 168 to 210. Saved place is the
+    -- bottom-left in UIParent units (SavePos stores bottom * frameScale /
+    -- UIParentScale). Frame scale is arrowScale/100, so the visual growth
+    -- is 42 * arrowScale/100. Lower y by that amount once.
+    if dst.arrow0207Height ~= true then
+        if type(dst.arrowY) == "number" then
+            local scalePct = dst.arrowScale
+            if type(scalePct) ~= "number" then
+                scalePct = 100
+            end
+            dst.arrowY = dst.arrowY - 42 * (scalePct / 100)
+            if dst.arrowY < 0 then
+                dst.arrowY = 0
+            end
+        end
+        dst.arrow0207Height = true
+    end
     if dst.arrowShowText ~= false then
         dst.arrowShowText = true
     end
@@ -321,7 +351,8 @@ local function StatusText(route, zone, oreId, gm)
         return "Mining routes are off. Type /fmine on or tick Route on under Options."
     end
     if not HasLinkedOre() then
-        return "Pick an ore from the list. Known Forever ores are listed with their zones; GatherMate2 types appear when that addon is loaded."
+        return "Pick an ore from the list. Known Forever ores are listed with their zones; "
+            .. "GatherMate2 types appear when that addon is loaded."
     end
     if not zone then
         return "No current zone could be read. Open the map, or pick a zone from the list."
@@ -757,6 +788,150 @@ function RefreshLists()
     end
 end
 
+local function CurrentRouteIsRoad()
+    local route = Map.GetRoute and Map.GetRoute() or nil
+    return Logic.IsRoadRoute and Logic.IsRoadRoute(route) == true
+end
+
+ApplySavedDirection = function(route)
+    if not db or type(route) ~= "table" then
+        return
+    end
+    -- Roads keep one fixed order. A saved direction from another zone
+    -- must not reverse Hyjal or any open road.
+    if Logic.IsRoadRoute and Logic.IsRoadRoute(route) then
+        return
+    end
+    -- Leave db.direction nil until the player picks. Only reorient when set.
+    if db.direction == "cw" or db.direction == "ccw" then
+        Logic.ApplyRouteDirection(route, db.direction)
+    end
+end
+
+local function EffectiveDirection()
+    if db and (db.direction == "cw" or db.direction == "ccw") then
+        return db.direction, false
+    end
+    local route = Map.GetRoute()
+    local detected = route and Logic.RouteDirection(route) or nil
+    return detected, true
+end
+
+function ns.Mining_EffectiveDirection()
+    if not db then
+        InitDB()
+    end
+    return EffectiveDirection()
+end
+
+function ns.Mining_SetMinimapAlpha(n)
+    if not db then
+        InitDB()
+    end
+    if not db then
+        return
+    end
+    local nextAlpha = Logic.ClampMinimapAlpha(n)
+    if db.minimapAlpha == nextAlpha then
+        return db.minimapAlpha
+    end
+    db.minimapAlpha = nextAlpha
+    if Map.SetMinimapAlpha then
+        Map.SetMinimapAlpha(db.minimapAlpha)
+    end
+    RefreshOptionsUI()
+    return db.minimapAlpha
+end
+
+function ns.Mining_ToggleRouteDirection()
+    if not db then
+        InitDB()
+    end
+    if not db then
+        return
+    end
+    local cur = db.direction
+    if cur ~= "cw" and cur ~= "ccw" then
+        cur = EffectiveDirection() or "cw"
+    end
+    SetRouteDirection(cur == "cw" and "ccw" or "cw")
+end
+
+local function SetRoadCount(want)
+    if not db then
+        return
+    end
+    want = Logic.NormalizeRoadCount(want)
+    if db.roadCount == want then
+        RefreshOptionsUI()
+        return
+    end
+    db.roadCount = want
+    -- Keep the current arrow node. Only the next stop changes.
+    if UI.RefreshArrow then
+        UI.RefreshArrow()
+    end
+    RefreshOptionsUI()
+end
+
+function ns.Mining_SetRoadCount(want)
+    if not db then
+        InitDB()
+    end
+    SetRoadCount(want)
+    return db and db.roadCount
+end
+
+function ns.Mining_ToggleRoadCount()
+    if not db then
+        InitDB()
+    end
+    if not db then
+        return
+    end
+    local cur = Logic.NormalizeRoadCount(db.roadCount)
+    SetRoadCount(cur == "down" and "up" or "down")
+end
+
+function ns.Mining_ToggleDirectionOrCount()
+    if CurrentRouteIsRoad() then
+        ns.Mining_ToggleRoadCount()
+        return
+    end
+    ns.Mining_ToggleRouteDirection()
+end
+
+SetRouteDirection = function(want)
+    if not db then
+        return
+    end
+    want = Logic.NormalizeDirection(want)
+    if not want then
+        return
+    end
+    local route = Map.GetRoute()
+    db.direction = want
+    if Logic.IsRoadRoute and Logic.IsRoadRoute(route) then
+        RefreshOptionsUI()
+        return
+    end
+    if type(route) == "table" and type(route.order) == "table" and #route.order >= 3 then
+        local reversed = Logic.ApplyRouteDirection(route, want)
+        if reversed then
+            local n = #route.order
+            local step = UI.ArrowStep and UI.ArrowStep() or 1
+            if UI.SetArrowStep then
+                UI.SetArrowStep(Logic.RemapStepAfterReverse(step, n))
+            end
+        end
+        Map.SetRoute(route)
+        if UI.RefreshArrow then
+            UI.RefreshArrow()
+        end
+    end
+    RefreshOptionsUI()
+end
+
 function Build(reason)
     if not db then
         return nil
@@ -820,11 +995,13 @@ function Build(reason)
     route.nodes = nodes
     route.width = width
     route.height = height
+    ApplySavedDirection(route)
     Map.SetRoute(route)
     Map.SetEnabled(db.showWorldMap, db.showMinimap)
     if UI.OnArrowRouteChanged then
         UI.OnArrowRouteChanged()
     end
+    RefreshOptionsUI()
     UI.SetStatus(StatusText(route, zone, oreId, gm))
     Log(reason or "build", {
         ore = ore,
@@ -913,7 +1090,8 @@ local function MaybeRebuildOnZone(reason)
 end
 
 local function PrintHelp()
-    Say("Notes Mining tab (merged ForeverMining 0.1.9): pick an ore, then build an approximate straight-line loop in a zone.")
+    Say("Notes Mining tab (merged ForeverMining 0.1.9): pick an ore, then build an "
+        .. "approximate straight-line loop in a zone.")
     Say("/fmine  open or close the Mining tab (also /pnotes mining)")
     Say("/fmine on|off  enable or disable drawing")
     Say("/fmine ore <name>  select an ore from the list (GatherMate2 types plus known Forever ores)")
@@ -922,6 +1100,9 @@ local function PrintHelp()
     Say("/fmine build  rebuild the loop (also runs on zone change when using the current zone)")
     Say("/fmine cluster <yards>  cluster range (default 80)")
     Say("/fmine minimap on|off  click-through route overlay on the minimap")
+    Say("/fmine minialpha <0.1-1>  minimap route opacity (default 0.6)")
+    Say("/fmine dir cw|ccw|toggle  route direction, clockwise or counterclockwise")
+    Say("/fmine count up|down|toggle  Hyjal and open-road node count")
     Say("/fmine arrow on|off  show or hide the on-screen direction arrow")
     Say("/fmine arrow lock|unlock  lock or unlock dragging the arrow")
     Say("/fmine arrow scale <50-200>  arrow size percent (default 100)")
@@ -929,10 +1110,12 @@ local function PrintHelp()
     Say("/fmine arrow text on|off  show or hide the name, yards, and step")
     Say("/fmine arrow reset  restore arrow place, size, and transparency")
     Say("/fmine arrow skip  go to the next stop on the loop")
+    Say("/fmine arrow prev  go to the previous stop on the loop")
     Say("/fmine map on|off")
     Say("/fmine log  /fmine log on|off|clear")
     Say("/fmine reset  restore defaults")
-    Say("The line is a farming loop, not a road path. GatherMate2 nodes are used when present; otherwise Wowhead Forever coordinates with a source tag.")
+    Say("The line is a farming loop, not a road path. GatherMate2 nodes are used when present; "
+        .. "otherwise Wowhead Forever coordinates with a source tag.")
 end
 
 local function PrintStatus()
@@ -941,13 +1124,17 @@ local function PrintStatus()
     local route = Map.GetRoute()
     Say(StatusText(route, zone, db and db.oreId, gm))
     Say(string.format(
-        "enabled=%s  ore=%s  zone=%s  cluster=%s  map=%s  minimap=%s  arrow=%s  scale=%s  alpha=%s  lock=%s  gm2=%s",
+        "enabled=%s  ore=%s  zone=%s  cluster=%s  map=%s  minimap=%s"
+            .. "  minialpha=%s  direction=%s  roadCount=%s  arrow=%s  scale=%s  alpha=%s  lock=%s  gm2=%s",
         tostring(db and db.enabled),
         OreName(db and db.oreId),
         (zone and Map.MapName(zone)) or "unknown zone",
         tostring(db and db.clusterYards),
         db and db.showWorldMap and "on" or "off",
         db and db.showMinimap and "on" or "off",
+        tostring(db and db.minimapAlpha),
+        tostring(db and db.direction or "unset"),
+        tostring(db and db.roadCount or "up"),
         db and db.showArrow and "on" or "off",
         tostring(db and db.arrowScale),
         tostring(db and db.arrowAlpha),
@@ -957,7 +1144,8 @@ local function PrintStatus()
 end
 
 local function PrintLog()
-    Say("log is " .. ((db and db.logEnabled) and "on" or "off") .. "  entries=" .. tostring(db and db.log and #db.log or 0))
+    Say("log is " .. ((db and db.logEnabled) and "on" or "off") .. "  entries=" .. tostring(db and db.log and #db.log or
+        0))
     local log = (db and db.log) or {}
     local start = #log - 19
     if start < 1 then
@@ -1017,6 +1205,9 @@ local function Slash(msg)
     if msg == "reset" then
         db.enabled = true
         db.showMinimap = true
+        db.minimapAlpha = Logic.MINIMAP_ALPHA_DEFAULT
+        db.direction = nil
+        db.roadCount = "up"
         db.showWorldMap = true
         db.showArrow = true
         db.arrowLocked = false
@@ -1041,7 +1232,8 @@ local function Slash(msg)
         return
     end
     if msg == "minimap button on" or msg == "minimap button off" then
-        Say("the Mining minimap button was removed in 0.3.44. Open Mining from the Notes button, /pnotes mining or /fmine.")
+        Say("the Mining minimap button was removed in 0.3.44. Open Mining from the Notes button, "
+            .. "/pnotes mining or /fmine.")
         return
     end
     if msg == "minimap on" then
@@ -1056,6 +1248,66 @@ local function Slash(msg)
         Map.SetEnabled(nil, false)
         RefreshOptionsUI()
         Say("minimap overlay off.")
+        return
+    end
+    local miniAlphaArg = msg:match("^minialpha%s+(%S+)$")
+    if miniAlphaArg or msg == "minialpha" then
+        if not miniAlphaArg then
+            Say("minimap route opacity is " .. tostring(db.minimapAlpha) .. ".")
+            return
+        end
+        local n = tonumber(miniAlphaArg)
+        if not n then
+            Say("minimap route opacity must be a number from 0.1 to 1.")
+            return
+        end
+        ns.Mining_SetMinimapAlpha(n)
+        Say("minimap route opacity set to " .. tostring(db.minimapAlpha) .. ".")
+        return
+    end
+    local countArg = msg:match("^count%s+(%S+)$")
+    if countArg or msg == "count" then
+        if not countArg then
+            Say("road count is " .. tostring(Logic.NormalizeRoadCount(db.roadCount)) .. ".")
+            return
+        end
+        if countArg == "toggle" then
+            ns.Mining_ToggleRoadCount()
+        else
+            local want = countArg
+            if type(want) == "string" then
+                want = string.lower(want)
+            end
+            if want ~= "up" and want ~= "down" then
+                Say("road count must be up, down, or toggle.")
+                return
+            end
+            ns.Mining_SetRoadCount(want)
+        end
+        Say("road count set to " .. tostring(db.roadCount) .. ".")
+        return
+    end
+    local dirArg = msg:match("^dir%s+(%S+)$")
+    if dirArg or msg == "dir" then
+        if CurrentRouteIsRoad() then
+            Say("this route is a road. Use /fmine count up|down|toggle.")
+            return
+        end
+        if not dirArg then
+            Say("direction is " .. tostring(db.direction or "unset") .. ".")
+            return
+        end
+        if dirArg == "toggle" then
+            ns.Mining_ToggleRouteDirection()
+        else
+            local want = Logic.NormalizeDirection(dirArg)
+            if not want then
+                Say("direction must be cw, ccw, or toggle.")
+                return
+            end
+            SetRouteDirection(want)
+        end
+        Say("direction set to " .. tostring(db.direction) .. ".")
         return
     end
     if msg == "map on" then
@@ -1228,6 +1480,13 @@ local function Slash(msg)
         Say("arrow skipped to the next stop.")
         return
     end
+    if msg == "arrow prev" then
+        if UI.PrevArrowStep then
+            UI.PrevArrowStep()
+        end
+        Say("arrow stepped back to the previous stop.")
+        return
+    end
     local scaleArg = msg:match("^arrow scale%s+([%-%d.]+)$")
     if scaleArg then
         local n = tonumber(scaleArg)
@@ -1322,6 +1581,39 @@ UI.Bind({
         db.showMinimap = v and true or false
         Map.SetEnabled(nil, db.showMinimap)
         RefreshOptionsUI()
+    end,
+    MinimapAlpha = function()
+        return db and db.minimapAlpha
+    end,
+    SetMinimapAlpha = function(n)
+        ns.Mining_SetMinimapAlpha(n)
+    end,
+    RouteDirection = function()
+        return db and db.direction
+    end,
+    RouteDirectionEffective = function()
+        local dir = EffectiveDirection()
+        return dir
+    end,
+    RouteDirectionIsDefault = function()
+        local _, isDefault = EffectiveDirection()
+        return isDefault
+    end,
+    SetRouteDirection = function(v)
+        SetRouteDirection(v)
+        RefreshOptionsUI()
+    end,
+    ToggleRouteDirection = function()
+        ns.Mining_ToggleDirectionOrCount()
+    end,
+    RoadCount = function()
+        return db and Logic.NormalizeRoadCount(db.roadCount) or "up"
+    end,
+    IsRoadRoute = function()
+        return CurrentRouteIsRoad()
+    end,
+    ToggleRoadCount = function()
+        ns.Mining_ToggleRoadCount()
     end,
     ShowWorldMapLines = function()
         return not db or db.showWorldMap ~= false
@@ -1698,7 +1990,7 @@ function ns.Mining_StandaloneNotice()
     return nil
 end
 
-local function InitDB()
+InitDB = function()
     if db then
         return db
     end
@@ -1850,6 +2142,9 @@ local function StartUp(event)
     Map.Ensure()
     if UI.EnsureArrow then
         UI.EnsureArrow()
+    end
+    if Map.SetMinimapAlpha then
+        Map.SetMinimapAlpha(db.minimapAlpha)
     end
     Map.SetEnabled(db.showWorldMap, db.showMinimap)
     lastMapID = Map.WalkToZoneMap(Map.PlayerMapID())

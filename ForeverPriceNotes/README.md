@@ -1,9 +1,18 @@
-# Notes 0.20.6
+# Notes 0.20.7
+
+## 0.20.7 (28 Dec 2026): Mining minimap hollow nodes, opacity, route direction, Prev
+
+- Mining minimap route nodes are hollow gold outlines with a transparent center, so WoW's gold Find Minerals blip stays visible. Route lines stop at the outline. World map and Notes map visuals are unchanged.
+- `ForeverPriceNotesDB.mining.minimapAlpha` (default 0.6) sets minimap line and outline opacity. Change it in Mining Options, Settings, `/fmine minialpha <0.1-1>`, or `/pnotes mining minialpha <0.1-1>`.
+- `ForeverPriceNotesDB.mining.direction` is `cw` or `ccw` only after you pick. Until then each route keeps its own north-up order. Toggle it next to Route on, in Settings, or with `/fmine dir cw|ccw|toggle`.
+- The mining arrow shows **< Prev** and **Next >** on a row below the chevron. `/fmine arrow prev` steps back. Prev and Next follow the chosen direction.
+- Mount Hyjal presets and open roads keep one numbering, starting at Tainted Foothills. `ForeverPriceNotesDB.mining.roadCount` is `up` or `down` (default `up`). On a road the direction control shows Count: Up or Count: Down. `/fmine count up|down|toggle`. Zone loops still use Clockwise and Counterclockwise.
+- Version 0.20.7 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/mining_0207.lua`. Checksums: `ForeverPriceNotes_v0.20.7.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.6 (27 Dec 2026): World Map Explorer button visibility
 
 - The World Map **Explorer** button now draws above `WorldMapFrame` and its `MapCanvas` layers. Windowed and `DIALOG` maps use strata `DIALOG` and frame level at least 500. Fullscreen maps use `FULLSCREEN_DIALOG` and level at least 5000. A `TOOLTIP` map keeps the button on `TOOLTIP`.
-- The button stays parented to `UIParent`. `WorldMapFrame` `OnSizeChanged` re-places it when the map toggles between windowed and maximized while already open.
+- The button stays parented to `UIParent`. `WorldMapFrame` `OnSizeChanged` re-places it when the map toggles between windowed and maximized while already open, then once more on the next drawn frame.
 - The button sits at `(12, 32)` from the World Map bottom-left so it clears the `Player:` coordinates line.
 - Version 0.20.6 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/notes_0206.lua`. Checksums: `ForeverPriceNotes_v0.20.6.FILES.SHA256SUMS`. Not installed or checked in game yet.
 

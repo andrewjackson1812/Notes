@@ -1,4 +1,4 @@
--- Lua 5.1 targeted tests for Notes 0.20.6:
+-- Lua 5.1 targeted tests for Notes 0.20.7:
 -- World Map Explorer button strata/level, OnSizeChanged, and (12, 32) anchor.
 -- Not loaded by any TOC. Run: lua tests/notes_0206.lua
 
@@ -129,9 +129,9 @@ loadAddon("ForeverPriceNotes/Logic.lua", ns)
 loadAddon("ForeverPriceNotes/ExplorerLogic.lua", ns)
 loadAddon("ForeverPriceNotes/Explorer.lua", ns)
 
-check("version 0.20.6", ns.VERSION == "0.20.6", ns.VERSION)
+check("version 0.20.7", ns.VERSION == "0.20.7", ns.VERSION)
 local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
-check("toc version 0.20.6", toc:find("## Version: 0.20.6", 1, true) ~= nil)
+check("toc version 0.20.7", toc:find("## Version: 0.20.7", 1, true) ~= nil)
 
 local function layer(strata, level)
   return ns.Explorer_WorldButtonLayer(strata, level)

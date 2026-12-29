@@ -1,6 +1,7 @@
 -- Notes 0.3.35 Mining tab: merged from ForeverMining 0.1.9 Logic.lua.
 local _, ns = ...
--- Tables live on the Notes namespace (ns.Mining*); frame names use FPNMining so the standalone ForeverMining addon can stay installed.
+-- Tables live on the Notes namespace (ns.Mining*); frame names use FPNMining
+-- so the standalone ForeverMining addon can stay installed.
 -- ForeverMining 0.1.9 — pure route logic (no WoW API).
 -- Cluster nodes, then a nearest-neighbor + 2-opt loop.
 -- Safe to load in the box Lua 5.1 sim.
@@ -394,7 +395,8 @@ end
 
 function Logic.EmptyMessage(oreName, zoneName, gmLoaded)
     if not gmLoaded then
-        return "GatherMate2 is not loaded. Routes use GatherMate2 when it has nodes; otherwise this addon can use Wowhead Forever object-map coordinates that have a source tag."
+        return "GatherMate2 is not loaded. Routes use GatherMate2 when it has nodes; otherwise this addon "
+            .. "can use Wowhead Forever object-map coordinates that have a source tag."
     end
     local ore = oreName or "that ore"
     local zone = zoneName or "this zone"
@@ -688,7 +690,8 @@ function Logic.FallbackNodes(name, mapID)
     end
     for i = 1, #pts do
         local p = pts[i]
-        if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" and type(p.source) == "string" and p.source ~= "" then
+        if type(p) == "table" and type(p.x) == "number" and type(p.y) == "number" and type(p.source) == "string" and
+            p.source ~= "" then
             if p.x >= 0 and p.x <= 1 and p.y >= 0 and p.y <= 1 then
                 nodes[#nodes + 1] = {
                     x = p.x,
@@ -1326,6 +1329,238 @@ function Logic.ClampArrowAlpha(n)
     return Logic.ClampNumber(n, Logic.ARROW_ALPHA_MIN, Logic.ARROW_ALPHA_MAX, Logic.ARROW_ALPHA_DEFAULT)
 end
 
+-- 0.20.7: minimap route overlay opacity (lines and hollow node outlines).
+Logic.MINIMAP_ALPHA_MIN = 0.1
+Logic.MINIMAP_ALPHA_MAX = 1.0
+Logic.MINIMAP_ALPHA_DEFAULT = 0.6
+Logic.MINIMAP_ALPHA_STEP = 0.05
+Logic.MINI_NODE_SIZE = 12
+Logic.MINI_NODE_STROKE = 2
+Logic.MINI_NODE_RADIUS = 6
+
+function Logic.ClampMinimapAlpha(n)
+    n = tonumber(n)
+    if type(n) ~= "number" or n ~= n or n == math.huge or n == -math.huge then
+        return Logic.MINIMAP_ALPHA_DEFAULT
+    end
+    if n < Logic.MINIMAP_ALPHA_MIN then
+        n = Logic.MINIMAP_ALPHA_MIN
+    elseif n > Logic.MINIMAP_ALPHA_MAX then
+        n = Logic.MINIMAP_ALPHA_MAX
+    end
+    local step = Logic.MINIMAP_ALPHA_STEP
+    n = math.floor(n / step + 0.5) * step
+    n = math.floor(n * 100 + 0.5) / 100
+    if n < Logic.MINIMAP_ALPHA_MIN then
+        return Logic.MINIMAP_ALPHA_MIN
+    end
+    if n > Logic.MINIMAP_ALPHA_MAX then
+        return Logic.MINIMAP_ALPHA_MAX
+    end
+    return n
+end
+
+-- Distance from a square-outline center to the edge along unit direction
+-- (ux, uy). halfSize is half the marker width. Lines meet the outline edge.
+-- True when every corner of the axis-aligned square centered at (sx, sy)
+-- with half-size `half` lies inside the circle at (cx, cy) radius r.
+function Logic.MiniNodeSquareFits(sx, sy, half, cx, cy, r)
+    if type(sx) ~= "number" or type(sy) ~= "number" or type(half) ~= "number"
+        or type(cx) ~= "number" or type(cy) ~= "number" or type(r) ~= "number" or r <= 0 then
+        return false
+    end
+    local r2 = r * r
+    local corners = {
+        { sx - half, sy - half },
+        { sx + half, sy - half },
+        { sx - half, sy + half },
+        { sx + half, sy + half },
+    }
+    for i = 1, 4 do
+        local dx = corners[i][1] - cx
+        local dy = corners[i][2] - cy
+        if dx * dx + dy * dy > r2 then
+            return false
+        end
+    end
+    return true
+end
+
+function Logic.SquareOutlineTrim(ux, uy, halfSize)
+    halfSize = tonumber(halfSize) or 0
+    local ax = math.abs(tonumber(ux) or 0)
+    local ay = math.abs(tonumber(uy) or 0)
+    local m = math.max(ax, ay)
+    if m < 1e-12 then
+        return halfSize
+    end
+    return halfSize / m
+end
+
+-- Shorten a segment so it stops at each node's hollow-marker edge.
+-- rA / rB are 0 when that end is not a visible node.
+function Logic.ShortenSegmentAtNodes(x1, y1, x2, y2, rA, rB)
+    if type(x1) ~= "number" or type(y1) ~= "number"
+        or type(x2) ~= "number" or type(y2) ~= "number" then
+        return nil
+    end
+    rA = tonumber(rA) or 0
+    rB = tonumber(rB) or 0
+    if rA < 0 then
+        rA = 0
+    end
+    if rB < 0 then
+        rB = 0
+    end
+    local dx, dy = x2 - x1, y2 - y1
+    local len = math.sqrt(dx * dx + dy * dy)
+    if len <= rA + rB + 1e-6 then
+        return nil
+    end
+    local ux, uy = dx / len, dy / len
+    return x1 + ux * rA, y1 + uy * rA, x2 - ux * rB, y2 - uy * rB
+end
+
+-- Road count for Mount Hyjal presets and open roads. Default is up.
+function Logic.NormalizeRoadCount(v)
+    if v == "down" or v == "up" then
+        return v
+    end
+    if type(v) == "string" then
+        local s = string.lower(v)
+        if s == "down" then
+            return "down"
+        end
+        if s == "up" then
+            return "up"
+        end
+    end
+    return "up"
+end
+
+-- Hyjal presets and any open road keep one fixed node order.
+function Logic.IsRoadRoute(route)
+    if type(route) ~= "table" then
+        return false
+    end
+    if type(route.hyjalPreset) == "string" and route.hyjalPreset ~= "" then
+        return true
+    end
+    return route.open == true
+end
+
+function Logic.NormalizeDirection(v)
+    if v == "cw" or v == "ccw" then
+        return v
+    end
+    if type(v) == "string" then
+        local s = string.lower(v)
+        if s == "cw" or s == "clockwise" then
+            return "cw"
+        end
+        if s == "ccw" or s == "counterclockwise" or s == "counter-clockwise" then
+            return "ccw"
+        end
+    end
+    return nil
+end
+
+-- Signed area of route.order with north up (map y grows south, so y is
+-- flipped). Negative = clockwise on screen with north up.
+function Logic.RouteSignedArea(route)
+    if type(route) ~= "table" or type(route.order) ~= "table" or type(route.clusters) ~= "table" then
+        return nil
+    end
+    local n = #route.order
+    if n < 3 then
+        return 0
+    end
+    local sum = 0
+    for i = 1, n do
+        local a = route.clusters[route.order[i]]
+        local b = route.clusters[route.order[(i == n) and 1 or (i + 1)]]
+        if type(a) ~= "table" or type(b) ~= "table"
+            or type(a.x) ~= "number" or type(a.y) ~= "number"
+            or type(b.x) ~= "number" or type(b.y) ~= "number" then
+            return nil
+        end
+        local ay, by = -a.y, -b.y
+        sum = sum + (a.x * by - b.x * ay)
+    end
+    return sum / 2
+end
+
+function Logic.RouteDirection(route)
+    if type(route) ~= "table" or type(route.order) ~= "table" or #route.order < 3 then
+        return nil
+    end
+    local area = Logic.RouteSignedArea(route)
+    if type(area) ~= "number" then
+        return nil
+    end
+    if area < 0 then
+        return "cw"
+    end
+    if area > 0 then
+        return "ccw"
+    end
+    return nil
+end
+
+function Logic.ReverseRouteOrder(route)
+    if type(route) ~= "table" or type(route.order) ~= "table" then
+        return route
+    end
+    local order = route.order
+    local n = #order
+    local i = 1
+    while i < n - i + 1 do
+        order[i], order[n - i + 1] = order[n - i + 1], order[i]
+        i = i + 1
+    end
+    return route
+end
+
+function Logic.RemapStepAfterReverse(step, n)
+    if type(n) ~= "number" or n < 1 then
+        return 1
+    end
+    local s = step
+    if type(s) ~= "number" or s < 1 or s > n then
+        s = 1
+    else
+        s = math.floor(s)
+    end
+    return n - s + 1
+end
+
+-- Orient route.order to want ("cw" or "ccw"). Returns true when reversed.
+-- Routes with fewer than 3 stops are never reoriented.
+function Logic.ApplyRouteDirection(route, want)
+    want = Logic.NormalizeDirection(want)
+    if type(route) ~= "table" or type(route.order) ~= "table" then
+        return false
+    end
+    -- Roads keep their built order. Direction never reverses them.
+    if Logic.IsRoadRoute(route) then
+        return false
+    end
+    if not want or #route.order < 3 then
+        if want then
+            route.direction = want
+        end
+        return false
+    end
+    local have = Logic.RouteDirection(route)
+    local reversed = false
+    if have and have ~= want then
+        Logic.ReverseRouteOrder(route)
+        reversed = true
+    end
+    route.direction = want
+    return reversed
+end
+
 function Logic.CanDragArrow(locked, inCombat)
     return locked ~= true and inCombat ~= true
 end
@@ -1411,6 +1646,82 @@ function Logic.RetreatArrowStep(step, n)
         return n
     end
     return s - 1
+end
+
+local function ClampRoadStep(step, n)
+    if type(n) ~= "number" or n < 1 then
+        return 1, 1
+    end
+    local s = step
+    if type(s) ~= "number" or s < 1 or s > n then
+        s = 1
+    else
+        s = math.floor(s)
+    end
+    return s, n
+end
+
+-- Walk a fixed road order. Up adds one stop, down subtracts one. Both wrap.
+function Logic.StepRoad(step, n, delta)
+    local s
+    s, n = ClampRoadStep(step, n)
+    if type(delta) ~= "number" or delta == 0 then
+        return s
+    end
+    s = s + delta
+    if s > n then
+        return 1
+    end
+    if s < 1 then
+        return n
+    end
+    return s
+end
+
+function Logic.AdvanceRoadStep(step, n, yards, arriveYards, mined, count)
+    local s
+    s, n = ClampRoadStep(step, n)
+    local reach = arriveYards
+    if type(reach) ~= "number" or reach <= 0 then
+        reach = Logic.ARROW_ARRIVE_YARDS
+    end
+    local close = type(yards) == "number" and yards <= reach
+    if close or mined then
+        local delta = (Logic.NormalizeRoadCount(count) == "down") and -1 or 1
+        return Logic.StepRoad(s, n, delta)
+    end
+    return s
+end
+
+function Logic.RetreatRoadStep(step, n, count)
+    local delta = (Logic.NormalizeRoadCount(count) == "down") and 1 or -1
+    return Logic.StepRoad(step, n, delta)
+end
+
+local function RoadCluster(route, step)
+    if type(route) ~= "table" or type(route.order) ~= "table" or type(route.clusters) ~= "table" then
+        return nil
+    end
+    local idx = route.order[step]
+    if idx == nil then
+        return nil
+    end
+    return route.clusters[idx]
+end
+
+-- South & West ends on the same Tainted Foothills spot as stop 1.
+-- If a step lands on that same position, take one more step. Never more than once.
+function Logic.SkipSameRoadStop(route, fromStep, toStep, delta)
+    local from = RoadCluster(route, fromStep)
+    local dest = RoadCluster(route, toStep)
+    if type(from) ~= "table" or type(dest) ~= "table" then
+        return toStep
+    end
+    if from.x == dest.x and from.y == dest.y then
+        local n = type(route.order) == "table" and #route.order or 0
+        return Logic.StepRoad(toStep, n, delta)
+    end
+    return toStep
 end
 
 -- 0.20.3 Mount Hyjal real-road thorium circuit (uiMapID 2482).
@@ -1677,8 +1988,10 @@ function Logic.NoNodesMessage(oreName, zoneName, suggestions, gmLoaded)
     elseif gmLoaded == false then
         msg = msg .. " GatherMate2 is not loaded, and Notes ships no confirmed Forever map of " .. ore .. "."
     else
-        msg = msg .. " No zone has data for it yet: GatherMate2 has none recorded and Notes ships no confirmed Forever map of it."
-            .. " Mine a few with GatherMate2 on, or import GatherMate2_Data (Retail & Forever) in GatherMate2's options."
+        msg = msg .. " No zone has data for it yet: GatherMate2 has none recorded and Notes ships no "
+            .. "confirmed Forever map of it."
+            .. " Mine a few with GatherMate2 on, or import GatherMate2_Data (Retail & Forever) "
+            .. "in GatherMate2's options."
     end
     return msg
 end
@@ -1932,9 +2245,11 @@ function Logic.EstimateTooltip(est, oreName, zoneName)
         .. "%d %s, %d %s: about %s yards of straight-line travel a loop (between stops and between "
         .. "the veins at each stop). Assumes 100%% mounted speed "
         .. "(%d yards a second) and %d seconds to mine each vein.\n"
-        .. "Not counted: respawn timers, other players, mobs, terrain and flying paths, so you will likely mine fewer.\n"
+        .. "Not counted: respawn timers, other players, mobs, terrain and flying paths, "
+        .. "so you will likely mine fewer.\n"
         .. "Vein locations: Wowhead Forever map, confirmed by ForeverDB spots recorded in Forever.",
-        oreName or "This ore", zoneName or "this zone", Logic.FormatThousands(v), est.veins, est.veins == 1 and "vein" or "veins", est.stops, est.stops == 1 and "stop" or "stops",
+        oreName or "This ore", zoneName or "this zone", Logic.FormatThousands(v), est.veins, est.veins == 1 and "vein"
+            or "veins", est.stops, est.stops == 1 and "stop" or "stops",
         Logic.FormatThousands(est.yards), Logic.EST_YARDS_PER_SEC, Logic.EST_MINE_SECONDS)
 end
 
@@ -2153,8 +2468,10 @@ local Z = {
     stv = { 1434, "Stranglethorn Vale" }, azshara = { 1447, "Azshara" }, tanaris = { 1446, "Tanaris" },
     hinterlands = { 1425, "The Hinterlands" }, elwynn = { 1429, "Elwynn Forest" }, dunmorogh = { 1426, "Dun Morogh" },
     teldrassil = { 1438, "Teldrassil" }, durotar = { 1411, "Durotar" }, mulgore = { 1412, "Mulgore" },
-    tirisfal = { 1420, "Tirisfal Glades" }, zephras = { 2521, "Zephras Isle" }, silverpine = { 1421, "Silverpine Forest" },
-    hillsbrad = { 1424, "Hillsbrad Foothills" }, stonetalon = { 1442, "Stonetalon Mountains" }, wetlands = { 1437, "Wetlands" },
+    tirisfal = { 1420, "Tirisfal Glades" }, zephras = { 2521, "Zephras Isle" }, silverpine = { 1421, "Silverpine Forest"
+        },
+    hillsbrad = { 1424, "Hillsbrad Foothills" }, stonetalon = { 1442, "Stonetalon Mountains" }, wetlands = { 1437,
+        "Wetlands" },
     westfall = { 1436, "Westfall" }, ungoro = { 1449, "Un'Goro Crater" }, felwood = { 1448, "Felwood" },
     winterspring = { 1452, "Winterspring" }, epl = { 1423, "Eastern Plaguelands" },
 }
@@ -2398,30 +2715,37 @@ function Logic.GuideTooltip(item, oreName)
     local cover = Logic.GuideCoverage(oreName)
     if p then
         if p.wh then
-            lines[#lines + 1] = string.format("Recommended by %s for %s (skill %s): %s, %s.", G.wowhead.name, oreName or "this ore",
+            lines[#lines + 1] = string.format("Recommended by %s for %s (skill %s): %s, %s.", G.wowhead.name, oreName or
+                "this ore",
                 bandText(p.whBands), G.wowhead.title, G.wowhead.link)
         end
         if p.iv then
-            lines[#lines + 1] = string.format("Recommended by %s for %s (skill %s): %s, %s.", G.icyveins.name, oreName or "this ore",
+            lines[#lines + 1] = string.format("Recommended by %s for %s (skill %s): %s, %s.", G.icyveins.name, oreName
+                or "this ore",
                 bandText(p.ivBands), G.icyveins.title, G.icyveins.link)
         end
         if not p.wh then
             lines[#lines + 1] = "Icy Veins only: not confirmed by Wowhead Forever."
         end
         if item.noData then
-            lines[#lines + 1] = "Recommended, no route data: Notes ships no vein locations confirmed by two Forever sources here, "
+            lines[#lines + 1] =
+                "Recommended, no route data: Notes ships no vein locations confirmed by two Forever sources here, "
                 .. "and GatherMate2 has none, so this zone cannot build a route."
         elseif item.unconfirmed and not item.confirmed then
-            lines[#lines + 1] = "Unconfirmed (1 source): these veins are on one Forever source only. They are drawn on the route as hollow gray pins and stay out of the veins/hr estimate until you mark them confirmed."
+            lines[#lines + 1] = "Unconfirmed (1 source): these veins are on one Forever source only. "
+                .. "They are drawn on the route as hollow gray pins and stay out of the veins/hr estimate "
+                .. "until you mark them confirmed."
         end
     elseif cover == nil then
-        lines[#lines + 1] = string.format("Not confirmed by Wowhead Forever: neither its Mining guide nor Icy Veins' names zones for %s. "
+        lines[#lines + 1] = string.format(
+            "Not confirmed by Wowhead Forever: neither its Mining guide nor Icy Veins' names zones for %s. "
             .. "Ranked by the estimate only.", oreName or "this ore")
     elseif cover == "icyveins" then
         lines[#lines + 1] = string.format("Not a guide pick. Wowhead Forever's Mining guide names no zones for %s; "
             .. "Icy Veins' picks are listed first.", oreName or "this ore")
     else
-        lines[#lines + 1] = "Not a guide pick (Wowhead Forever, Icy Veins). Ranked by the estimate below the guide picks."
+        lines[#lines + 1] =
+            "Not a guide pick (Wowhead Forever, Icy Veins). Ranked by the estimate below the guide picks."
     end
     return table.concat(lines, "\n")
 end

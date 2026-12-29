@@ -11,6 +11,8 @@ ns.SettingsLogic = L
 -- kind: "onoff"  -> "<cmd> on" / "<cmd> off"
 --       "toggle" -> "<cmd>" flips it (run only when the wanted state differs)
 --       "pair"   -> "<cmd> <onWord>" / "<cmd> <offWord>"
+--       "slider" -> numeric "<cmd> <value>" (min/max/step); UI sliders use a quiet setter
+--       "choice" -> two-state labeled toggle; click runs "<cmd> toggle"
 -- via: "pn" (/pnotes), "ah" (/ahp), "fmine" (/fmine)
 -- key: path under ForeverPriceNotesDB; def: value used when the key is not saved yet;
 -- invert: the saved key means "hidden" (switch on = key false); onValue: a non-boolean saved value.
@@ -234,6 +236,17 @@ L.ENTRIES = {
     cmd = "minimap", slash = "/fmine minimap on|off", key = "mining.showMinimap", def = true,
     help = "Draws the mining loop on the minimap (click-through, so it never blocks clicks). Turn it off if you "
       .. "only want the arrow. Default: on." },
+  { id = "mine_minialpha", group = "mining", label = "Minimap route opacity", via = "fmine", kind = "slider",
+    cmd = "minialpha", slash = "/fmine minialpha 0.1-1", key = "mining.minimapAlpha", def = 0.6,
+    min = 0.1, max = 1.0, step = 0.05,
+    help = "Opacity of the minimap route lines and hollow node outlines. Lower values keep WoW's gold ore "
+      .. "tracking dots easier to see. Default: 0.6." },
+  { id = "mine_dir", group = "mining", label = "Route direction", via = "fmine", kind = "choice",
+    cmd = "dir", onWord = "cw", offWord = "ccw",
+    slash = "/fmine dir cw|ccw|toggle", key = "mining.direction", def = nil,
+    help = "Clockwise or Counterclockwise travel around a zone loop. On a Mount Hyjal or open road this "
+      .. "row counts nodes up or down instead. Node numbers stay the same. Default: the way the current "
+      .. "route already runs with north up, or Count: Up on a road." },
   { id = "mine_map", group = "mining", label = "Route lines on the world map", via = "fmine", kind = "onoff",
     cmd = "map", slash = "/fmine map on|off", key = "mining.showWorldMap", def = true,
     help = "Draws the mining loop on Blizzard's world map. The Notes map always shows the route. Turn it "
@@ -323,13 +336,32 @@ L.Walk = walk
 function L.Get(e, root)
   local v = walk(root, e.key)
   if v == nil then v = e.def end
+  if e.kind == "slider" then
+    v = tonumber(v)
+    if type(v) ~= "number" then v = e.def end
+    return v
+  end
+  if e.kind == "choice" then
+    return v
+  end
   if e.onValue ~= nil then return v == e.onValue end
   if e.invert then return not v end
   return v and true or false
 end
 
+function L.GetNumber(e, root)
+  local v = L.Get(e, root)
+  return tonumber(v) or e.def
+end
+
 -- The slash text that sets the switch to `on` (nil when nothing needs to run).
 function L.Command(e, on, current)
+  if e.kind == "slider" then
+    return nil
+  end
+  if e.kind == "choice" then
+    return (e.cmd or "") .. " toggle"
+  end
   if e.kind == "toggle" then
     if current == on then return nil end
     return e.cmd
@@ -398,6 +430,13 @@ function L.Plan(w, entries, groups, measure)
           r.lines = L.Wrap(e.help, textW, measure)
           r.help = { x = textX, y = ly + 1, w = textW, h = #r.lines * L.LINE_H }
           ly = ly + 1 + #r.lines * L.LINE_H
+          if e.kind == "slider" then
+            r.slider = { x = textX, y = ly + 2, w = math.min(180, textW), h = 14 }
+            ly = ly + 20
+          elseif e.kind == "choice" then
+            r.choice = { x = textX, y = ly + 2, w = math.min(240, textW), h = 18 }
+            ly = ly + 22
+          end
           r.h = ly - y + L.GAP
           -- the whole entry is clickable on its label row
           r.hit = { x = 0, y = y, w = inner, h = L.LABEL_H + 2 }

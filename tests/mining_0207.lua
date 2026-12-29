@@ -1283,6 +1283,72 @@ do
   check("default TOP at 100%", dp and dp[1] == "TOP" and dp[5] == -80, dp and dp[5])
 end
 
+-- A settings change during a drag must not snap the arrow back.
+do
+  local ns, frame = loadArrowAt(100, 0.8, 120, 80)
+  ns.MiningMap.SetRoute({
+    zone = 1429, width = 4000, height = 2000,
+    order = { 1 },
+    clusters = { { x = 0.50, y = 0.50 } },
+  })
+  _G.__px, _G.__py = 0.20, 0.20
+  ns.MiningUI.RefreshArrow()
+  local before = frame._points[#frame._points]
+  local bx, by = before[4], before[5]
+  local start = frame:GetScript("OnDragStart")
+  if type(start) == "function" then start(frame) end
+  ns.Mining_DB().arrowScale = 150
+  ns.MiningUI.ApplyArrowSettings()
+  local mid = frame._points[#frame._points]
+  check("scale change during drag keeps anchor", mid[4] == bx and mid[5] == by,
+    tostring(mid[4]) .. "," .. tostring(mid[5]))
+
+  -- Drop somewhere else, then stop the drag. Save and restore use the new scale.
+  frame.GetLeft = function() return 200 end
+  frame.GetBottom = function() return 90 end
+  local stop = frame:GetScript("OnDragStop")
+  if type(stop) == "function" then stop(frame) end
+  local fScale = 0.8 * 1.5
+  local savedX = 200 * fScale / 0.8
+  local savedY = 90 * fScale / 0.8
+  check("drag stop saves dropped x", math.abs((ns.Mining_DB().arrowX or 0) - savedX) < 1e-6, ns.Mining_DB().arrowX)
+  check("drag stop saves dropped y", math.abs((ns.Mining_DB().arrowY or 0) - savedY) < 1e-6, ns.Mining_DB().arrowY)
+  local placed = frame._points[#frame._points]
+  check("drag stop restores dropped place at new scale",
+    math.abs((placed[4] or 0) - 200) < 1e-6 and math.abs((placed[5] or 0) - 90) < 1e-6,
+    tostring(placed[4]) .. "," .. tostring(placed[5]))
+
+  -- Hide during a drag clears the flag so a later place works.
+  if type(start) == "function" then start(frame) end
+  ns.Mining_DB().showArrow = false
+  ns.MiningUI.RefreshArrow()
+  ns.Mining_DB().showArrow = true
+  ns.Mining_DB().arrowX = 40
+  ns.Mining_DB().arrowY = 30
+  ns.MiningUI.PlaceArrow()
+  local afterHide = frame._points[#frame._points]
+  local wantX = 40 * 0.8 / fScale
+  local wantY = 30 * 0.8 / fScale
+  check("hide during drag lets later placement run",
+    math.abs((afterHide[4] or 0) - wantX) < 1e-6 and math.abs((afterHide[5] or 0) - wantY) < 1e-6,
+    tostring(afterHide[4]) .. "," .. tostring(afterHide[5]))
+
+  -- Combat during a drag also clears the flag.
+  if type(start) == "function" then start(frame) end
+  _G.__combat = true
+  ns.MiningUI.RefreshArrow()
+  _G.__combat = false
+  ns.Mining_DB().arrowX = 64
+  ns.Mining_DB().arrowY = 48
+  ns.MiningUI.ApplyArrowSettings()
+  local afterCombat = frame._points[#frame._points]
+  wantX = 64 * 0.8 / fScale
+  wantY = 48 * 0.8 / fScale
+  check("combat during drag lets later placement run",
+    math.abs((afterCombat[4] or 0) - wantX) < 1e-6 and math.abs((afterCombat[5] or 0) - wantY) < 1e-6,
+    tostring(afterCombat[4]) .. "," .. tostring(afterCombat[5]))
+end
+
 -- South & West duplicate Tainted Foothills stop.
 installClient()
 do

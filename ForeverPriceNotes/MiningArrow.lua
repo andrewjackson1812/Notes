@@ -25,6 +25,7 @@ local prevBtn, prevFS
 local lineA, lineB, lineC
 local built = false
 local dragging = false
+local CancelDrag
 local accum = 0
 local step = 1
 local routeToken
@@ -113,10 +114,7 @@ local function ApplyMouse()
     local combat = InCombat()
     if combat then
         if dragging then
-            if frame.StopMovingOrSizing then
-                pcall(frame.StopMovingOrSizing, frame)
-            end
-            dragging = false
+            CancelDrag()
             if frame.SetScript then
                 frame:SetScript("OnUpdate", function(_, elapsed)
                     UI.ArrowOnUpdate(elapsed)
@@ -182,7 +180,20 @@ local function ToFrameUnits(value, frameEff, parentEff)
     return value * parentEff / frameEff
 end
 
+CancelDrag = function()
+    if not dragging then
+        return
+    end
+    if frame and frame.StopMovingOrSizing then
+        pcall(frame.StopMovingOrSizing, frame)
+    end
+    dragging = false
+end
+
 function UI.PlaceArrow()
+    if dragging then
+        return
+    end
     if not frame or not _G.UIParent then
         return
     end
@@ -377,11 +388,13 @@ function UI.RefreshArrow()
     ApplyScaleAlpha()
     ApplyMouse()
     if not ShownSetting() then
+        CancelDrag()
         frame:Hide()
         return
     end
     local route = CurrentStops()
     if not route then
+        CancelDrag()
         frame:Hide()
         return
     end
@@ -395,6 +408,7 @@ function UI.RefreshArrow()
     end
     local cluster = route.clusters[route.order[step]]
     if not cluster then
+        CancelDrag()
         frame:Hide()
         return
     end
@@ -406,6 +420,7 @@ function UI.RefreshArrow()
     if type(px) ~= "number" or type(py) ~= "number" then
         -- Keep the last heading if we already had a reading; otherwise hide.
         if not frame:IsShown() then
+            CancelDrag()
             frame:Hide()
             return
         end
@@ -421,6 +436,7 @@ function UI.RefreshArrow()
     end
     local yards, heading = Logic.ArrowYardsAndHeading(px, py, cluster.x, cluster.y, route.width, route.height, facing)
     if not yards then
+        CancelDrag()
         frame:Hide()
         return
     end
@@ -767,6 +783,9 @@ local function BuildArrow()
         if self.StartMoving then
             pcall(self.StartMoving, self)
         end
+    end)
+    frame:SetScript("OnHide", function()
+        CancelDrag()
     end)
     frame:SetScript("OnDragStop", function(self)
         local was = dragging

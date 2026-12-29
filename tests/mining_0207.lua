@@ -1318,35 +1318,151 @@ do
     math.abs((placed[4] or 0) - 200) < 1e-6 and math.abs((placed[5] or 0) - 90) < 1e-6,
     tostring(placed[4]) .. "," .. tostring(placed[5]))
 
-  -- Hide during a drag clears the flag so a later place works.
+  -- Hide during a drag saves the spot where it stopped.
+  frame.GetLeft = function() return 160 end
+  frame.GetBottom = function() return 70 end
   if type(start) == "function" then start(frame) end
   ns.Mining_DB().showArrow = false
   ns.MiningUI.RefreshArrow()
+  local hideX = 160 * fScale / 0.8
+  local hideY = 70 * fScale / 0.8
+  check("hide cancel saves dragged x", math.abs((ns.Mining_DB().arrowX or 0) - hideX) < 1e-6, ns.Mining_DB().arrowX)
+  check("hide cancel saves dragged y", math.abs((ns.Mining_DB().arrowY or 0) - hideY) < 1e-6, ns.Mining_DB().arrowY)
   ns.Mining_DB().showArrow = true
-  ns.Mining_DB().arrowX = 40
-  ns.Mining_DB().arrowY = 30
+  ns.MiningUI.RefreshArrow()
   ns.MiningUI.PlaceArrow()
   local afterHide = frame._points[#frame._points]
-  local wantX = 40 * 0.8 / fScale
-  local wantY = 30 * 0.8 / fScale
-  check("hide during drag lets later placement run",
-    math.abs((afterHide[4] or 0) - wantX) < 1e-6 and math.abs((afterHide[5] or 0) - wantY) < 1e-6,
+  check("hide cancel keeps the dragged place",
+    math.abs((afterHide[4] or 0) - 160) < 1e-6 and math.abs((afterHide[5] or 0) - 70) < 1e-6,
     tostring(afterHide[4]) .. "," .. tostring(afterHide[5]))
+  -- Releasing the mouse after the cancel must not save or move again.
+  frame.GetLeft = function() return 10 end
+  frame.GetBottom = function() return 10 end
+  if type(stop) == "function" then stop(frame) end
+  check("release after hide cancel does not save again",
+    math.abs((ns.Mining_DB().arrowX or 0) - hideX) < 1e-6, ns.Mining_DB().arrowX)
+  local afterRelease = frame._points[#frame._points]
+  check("release after hide cancel does not move",
+    afterRelease[4] == afterHide[4] and afterRelease[5] == afterHide[5],
+    tostring(afterRelease[4]) .. "," .. tostring(afterRelease[5]))
 
-  -- Combat during a drag also clears the flag.
+  -- Combat during a drag saves the spot where it stopped.
+  frame.GetLeft = function() return 140 end
+  frame.GetBottom = function() return 55 end
   if type(start) == "function" then start(frame) end
   _G.__combat = true
   ns.MiningUI.RefreshArrow()
   _G.__combat = false
-  ns.Mining_DB().arrowX = 64
-  ns.Mining_DB().arrowY = 48
+  local combatX = 140 * fScale / 0.8
+  local combatY = 55 * fScale / 0.8
+  check("combat cancel saves dragged x",
+    math.abs((ns.Mining_DB().arrowX or 0) - combatX) < 1e-6, ns.Mining_DB().arrowX)
+  check("combat cancel saves dragged y",
+    math.abs((ns.Mining_DB().arrowY or 0) - combatY) < 1e-6, ns.Mining_DB().arrowY)
   ns.MiningUI.ApplyArrowSettings()
   local afterCombat = frame._points[#frame._points]
-  wantX = 64 * 0.8 / fScale
-  wantY = 48 * 0.8 / fScale
-  check("combat during drag lets later placement run",
-    math.abs((afterCombat[4] or 0) - wantX) < 1e-6 and math.abs((afterCombat[5] or 0) - wantY) < 1e-6,
+  check("combat cancel keeps the dragged place",
+    math.abs((afterCombat[4] or 0) - 140) < 1e-6 and math.abs((afterCombat[5] or 0) - 55) < 1e-6,
     tostring(afterCombat[4]) .. "," .. tostring(afterCombat[5]))
+end
+
+-- Cancelled drags survive reload, fall back when unreadable, and ignore a cancel with no drag.
+do
+  local scales = { 100, 150 }
+  for i = 1, #scales do
+    local pct = scales[i]
+    local ns, frame = loadArrowAt(pct, 0.8, 120, 80)
+    ns.MiningMap.SetRoute({
+      zone = 1429, width = 4000, height = 2000,
+      order = { 1 },
+      clusters = { { x = 0.50, y = 0.50 } },
+    })
+    _G.__px, _G.__py = 0.20, 0.20
+    ns.MiningUI.RefreshArrow()
+    frame.GetLeft = function() return 180 end
+    frame.GetBottom = function() return 60 end
+    local start = frame:GetScript("OnDragStart")
+    if type(start) == "function" then start(frame) end
+    _G.__combat = true
+    ns.MiningUI.RefreshArrow()
+    _G.__combat = false
+    local fScale = 0.8 * (pct / 100)
+    local savedX = ns.Mining_DB().arrowX
+    local savedY = ns.Mining_DB().arrowY
+    check("combat cancel saved at " .. pct,
+      math.abs((savedX or 0) - 180 * fScale / 0.8) < 1e-6
+        and math.abs((savedY or 0) - 60 * fScale / 0.8) < 1e-6,
+      tostring(savedX) .. "," .. tostring(savedY))
+    local _, frame2 = loadArrowAt(pct, 0.8, savedX, savedY)
+    local p = frame2._points[#frame2._points]
+    check("combat cancel reload restores at " .. pct,
+      math.abs((p[4] or 0) * fScale - savedX * 0.8) < 1e-6
+        and math.abs((p[5] or 0) * fScale - savedY * 0.8) < 1e-6,
+      tostring(p[4]) .. "," .. tostring(p[5]))
+  end
+
+  local nsH, frameH = loadArrowAt(150, 0.8, 120, 80)
+  nsH.MiningMap.SetRoute({
+    zone = 1429, width = 4000, height = 2000,
+    order = { 1 },
+    clusters = { { x = 0.50, y = 0.50 } },
+  })
+  _G.__px, _G.__py = 0.20, 0.20
+  nsH.MiningUI.RefreshArrow()
+  frameH.GetLeft = function() return 175 end
+  frameH.GetBottom = function() return 65 end
+  local startH = frameH:GetScript("OnDragStart")
+  if type(startH) == "function" then startH(frameH) end
+  nsH.Mining_DB().showArrow = false
+  nsH.MiningUI.RefreshArrow()
+  local hideSavedX = nsH.Mining_DB().arrowX
+  local hideSavedY = nsH.Mining_DB().arrowY
+  local _, frameH2 = loadArrowAt(150, 0.8, hideSavedX, hideSavedY)
+  local hp = frameH2._points[#frameH2._points]
+  local hideScale = 0.8 * 1.5
+  check("hide cancel reload restores at 150%",
+    math.abs((hp[4] or 0) - 175) < 1e-6 and math.abs((hp[5] or 0) - 65) < 1e-6,
+    tostring(hp[4]) .. "," .. tostring(hp[5]))
+  check("hide cancel reload scale units", hideScale > 0)
+
+  -- Unreadable position keeps the old saved place and puts the arrow back there.
+  local nsU, frameU = loadArrowAt(100, 0.8, 120, 80)
+  nsU.MiningMap.SetRoute({
+    zone = 1429, width = 4000, height = 2000,
+    order = { 1 },
+    clusters = { { x = 0.50, y = 0.50 } },
+  })
+  _G.__px, _G.__py = 0.20, 0.20
+  nsU.MiningUI.RefreshArrow()
+  local old = frameU._points[#frameU._points]
+  local startU = frameU:GetScript("OnDragStart")
+  if type(startU) == "function" then startU(frameU) end
+  frameU.GetLeft = function() return nil end
+  frameU.GetBottom = function() return nil end
+  _G.__combat = true
+  nsU.MiningUI.RefreshArrow()
+  _G.__combat = false
+  check("unreadable cancel keeps old x", nsU.Mining_DB().arrowX == 120, nsU.Mining_DB().arrowX)
+  check("unreadable cancel keeps old y", nsU.Mining_DB().arrowY == 80, nsU.Mining_DB().arrowY)
+  local back = frameU._points[#frameU._points]
+  check("unreadable cancel places old spot",
+    back[4] == old[4] and back[5] == old[5],
+    tostring(back[4]) .. "," .. tostring(back[5]))
+
+  -- Cancel with no drag changes nothing.
+  local nsN, frameN = loadArrowAt(100, 0.8, 120, 80)
+  local beforeN = frameN._points[#frameN._points]
+  _G.__combat = true
+  nsN.MiningUI.RefreshArrow()
+  _G.__combat = false
+  nsN.Mining_DB().showArrow = false
+  nsN.MiningUI.RefreshArrow()
+  check("cancel with no drag keeps saved x", nsN.Mining_DB().arrowX == 120, nsN.Mining_DB().arrowX)
+  check("cancel with no drag keeps saved y", nsN.Mining_DB().arrowY == 80, nsN.Mining_DB().arrowY)
+  local afterN = frameN._points[#frameN._points]
+  check("cancel with no drag keeps anchor",
+    afterN[4] == beforeN[4] and afterN[5] == beforeN[5],
+    tostring(afterN[4]) .. "," .. tostring(afterN[5]))
 end
 
 -- South & West duplicate Tainted Foothills stop.

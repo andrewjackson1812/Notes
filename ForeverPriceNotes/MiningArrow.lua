@@ -26,6 +26,7 @@ local lineA, lineB, lineC
 local built = false
 local dragging = false
 local CancelDrag
+local SavePos
 local accum = 0
 local step = 1
 local routeToken
@@ -188,6 +189,11 @@ CancelDrag = function()
         pcall(frame.StopMovingOrSizing, frame)
     end
     dragging = false
+    -- Keep the spot where the drag stopped. If it cannot be read, put the
+    -- arrow back on the old saved place so the screen and the save match.
+    if not SavePos() then
+        UI.PlaceArrow()
+    end
 end
 
 function UI.PlaceArrow()
@@ -213,9 +219,9 @@ function UI.PlaceArrow()
     end
 end
 
-local function SavePos()
+SavePos = function()
     if not frame or not frame.GetLeft or not _G.UIParent then
-        return
+        return false
     end
     local left = Plain(frame:GetLeft())
     local bottom = Plain(frame:GetBottom())
@@ -236,9 +242,10 @@ local function SavePos()
         end
     end
     if type(left) ~= "number" or type(bottom) ~= "number" then
-        return
+        return false
     end
     Call("SetArrowPosition", left * fScale / uScale, bottom * fScale / uScale)
+    return true
 end
 
 local function Rot(x, y, a)

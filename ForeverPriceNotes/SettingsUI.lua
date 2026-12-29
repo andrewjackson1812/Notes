@@ -59,13 +59,23 @@ function UI.Run(via, msg)
   if api and api.run then return api.run(via, msg) end
 end
 
+function UI.TestOpacitySlider()
+  local w = rowsW.mine_minialpha
+  return w and w.slider
+end
+
 function UI.Click(id)
   local e = entryById(id)
   if not e then return end
   if e.kind == "slider" then return end
   if e.kind == "choice" then
-    local cmd = L.Command(e)
-    if cmd then UI.Run(e.via, cmd) end
+    -- Quiet: Mining Options direction is silent, so Settings matches it.
+    if e.id == "mine_dir" and ns.Mining_ToggleRouteDirection then
+      ns.Mining_ToggleRouteDirection()
+    else
+      local cmd = L.Command(e)
+      if cmd then UI.Run(e.via, cmd) end
+    end
     UI.PaintStates()
     return
   end
@@ -105,28 +115,28 @@ local function makeChoice(parent, e)
 end
 
 local function makeSlider(parent, e)
-  local bar = CreateFrame("Frame", nil, parent)
-  bar:SetSize(180, 14)
-  bar:EnableMouse(true)
-  local track = bar:CreateTexture(nil, "BACKGROUND")
-  track:SetAllPoints(bar)
+  local sbar = CreateFrame("Frame", nil, parent)
+  sbar:SetSize(180, 14)
+  sbar:EnableMouse(true)
+  local track = sbar:CreateTexture(nil, "BACKGROUND")
+  track:SetAllPoints(sbar)
   fill(track, 0.16, 0.16, 0.12, 1)
-  local fillTex = bar:CreateTexture(nil, "ARTWORK")
-  fillTex:SetPoint("TOPLEFT", bar, "TOPLEFT", 0, 0)
-  fillTex:SetPoint("BOTTOMLEFT", bar, "BOTTOMLEFT", 0, 0)
+  local fillTex = sbar:CreateTexture(nil, "ARTWORK")
+  fillTex:SetPoint("TOPLEFT", sbar, "TOPLEFT", 0, 0)
+  fillTex:SetPoint("BOTTOMLEFT", sbar, "BOTTOMLEFT", 0, 0)
   fillTex:SetWidth(60)
   fill(fillTex, 1, 0.82, 0.2, 1)
-  local thumb = CreateFrame("Button", nil, bar)
-  thumb:SetSize(10, 18)
-  thumb:EnableMouse(true)
-  local tbg = thumb:CreateTexture(nil, "OVERLAY")
-  tbg:SetAllPoints(thumb)
+  local sthumb = CreateFrame("Button", nil, sbar)
+  sthumb:SetSize(10, 18)
+  sthumb:EnableMouse(true)
+  local tbg = sthumb:CreateTexture(nil, "OVERLAY")
+  tbg:SetAllPoints(sthumb)
   fill(tbg, 1, 1, 1, 1)
-  bar._lo, bar._hi, bar._value = e.min or 0.1, e.max or 1, e.def or 0.6
-  bar._fill, bar._thumb = fillTex, thumb
-  bar._entry = e
-  bar._dragging = false
-  function bar:Repaint()
+  sbar._lo, sbar._hi, sbar._value = e.min or 0.1, e.max or 1, e.def or 0.6
+  sbar._fill, sbar._thumb = fillTex, sthumb
+  sbar._entry = e
+  sbar._dragging = false
+  function sbar:Repaint()
     local width = tonumber(plain(self:GetWidth())) or 180
     local t = 0
     if self._hi > self._lo then
@@ -138,7 +148,7 @@ local function makeSlider(parent, e)
     if self._thumb.ClearAllPoints then self._thumb:ClearAllPoints() end
     self._thumb:SetPoint("CENTER", self, "LEFT", x, 0)
   end
-  function bar:SetValue(v, silent)
+  function sbar:SetValue(v, silent)
     v = tonumber(v)
     if type(v) ~= "number" then return end
     if v < self._lo then v = self._lo elseif v > self._hi then v = self._hi end
@@ -159,15 +169,15 @@ local function makeSlider(parent, e)
       end
     end
   end
-  function bar:GetValue()
+  function sbar:GetValue()
     return self._value
   end
   local function applyFromCursor()
-    local left = tonumber(plain(bar.GetLeft and bar:GetLeft()))
-    local width = tonumber(plain(bar:GetWidth())) or 180
+    local left = tonumber(plain(sbar.GetLeft and sbar:GetLeft()))
+    local width = tonumber(plain(sbar:GetWidth())) or 180
     local scale = 1
-    if bar.GetEffectiveScale then
-      local ok, s = pcall(bar.GetEffectiveScale, bar)
+    if sbar.GetEffectiveScale then
+      local ok, s = pcall(sbar.GetEffectiveScale, sbar)
       s = tonumber(plain(ok and s or nil))
       if ok and type(s) == "number" and s > 0 then scale = s end
     end
@@ -179,24 +189,31 @@ local function makeSlider(parent, e)
     if type(cx) ~= "number" then return end
     local t = (cx / scale - left) / width
     if t < 0 then t = 0 elseif t > 1 then t = 1 end
-    bar:SetValue(bar._lo + t * (bar._hi - bar._lo))
+    sbar:SetValue(sbar._lo + t * (sbar._hi - sbar._lo))
+  end
+  local function stopDrag()
+    sbar._dragging = false
+    sbar:SetScript("OnUpdate", nil)
   end
   local function startDrag()
-    bar._dragging = true
-    bar:SetScript("OnUpdate", function()
-      if bar._dragging then applyFromCursor() end
+    sbar._dragging = true
+    sbar:SetScript("OnUpdate", function()
+      if not sbar._dragging then return end
+      if type(_G.IsMouseButtonDown) == "function" and not _G.IsMouseButtonDown("LeftButton") then
+        stopDrag()
+        return
+      end
+      applyFromCursor()
     end)
     applyFromCursor()
   end
-  local function stopDrag()
-    bar._dragging = false
-    bar:SetScript("OnUpdate", nil)
-  end
-  bar:SetScript("OnMouseDown", startDrag)
-  bar:SetScript("OnMouseUp", stopDrag)
-  thumb:SetScript("OnMouseDown", startDrag)
-  thumb:SetScript("OnMouseUp", stopDrag)
-  bar:SetScript("OnEnter", function(self)
+  sbar:SetScript("OnMouseDown", startDrag)
+  sbar:SetScript("OnMouseUp", stopDrag)
+  sbar:SetScript("OnHide", stopDrag)
+  sthumb:SetScript("OnMouseDown", startDrag)
+  sthumb:SetScript("OnMouseUp", stopDrag)
+  sbar.StopDrag = stopDrag
+  sbar:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
     if GameTooltip.SetText then GameTooltip:SetText(e.label .. "  (" .. e.slash .. ")") end
@@ -205,9 +222,9 @@ local function makeSlider(parent, e)
     end
     GameTooltip:Show()
   end)
-  bar:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
-  bar:Repaint()
-  return bar
+  sbar:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+  sbar:Repaint()
+  return sbar
 end
 
 local function makeCheck(parent, e)
@@ -322,6 +339,12 @@ local function BuildPanel()
     w.help = {}
     rowsW[e.id] = w
   end
+  panel:SetScript("OnHide", function()
+    local w = rowsW.mine_minialpha
+    if w and w.slider and w.slider.StopDrag then
+      w.slider.StopDrag()
+    end
+  end)
   panel:SetScript("OnUpdate", function(_, elapsed)
     W.acc = (W.acc or 0) + (tonumber(elapsed) or 0)
     if W.acc < 0.3 then return end
@@ -359,8 +382,13 @@ function UI.PaintStates()
         dir = L.Get(e, rt)
         isDefault = dir == nil
       end
-      local name = (dir == "ccw") and "Counterclockwise" or "Clockwise"
-      local text = isDefault and ("Direction: " .. name .. " (default)") or ("Direction: " .. name)
+      local text
+      if dir ~= "cw" and dir ~= "ccw" then
+        text = "Direction: Not set"
+      else
+        local name = (dir == "ccw") and "Counterclockwise" or "Clockwise"
+        text = isDefault and ("Direction: " .. name .. " (default)") or ("Direction: " .. name)
+      end
       if w and w.choice and W.painted[e.id] ~= text then
         w.choice:SetChoice(text)
         W.painted[e.id] = text

@@ -87,6 +87,17 @@ local function CopyDefaults(dst)
     dst.arrowAlpha = Logic.ClampArrowAlpha(dst.arrowAlpha)
     dst.minimapAlpha = Logic.ClampMinimapAlpha(dst.minimapAlpha)
     dst.direction = Logic.NormalizeDirection(dst.direction)
+    -- 0.20.7: the arrow frame grew from 168 to 210. Saved place is the
+    -- bottom-left, so lower an existing y by 42 once and keep the top edge.
+    if dst.arrow0207Height ~= true then
+        if type(dst.arrowY) == "number" then
+            dst.arrowY = dst.arrowY - 42
+            if dst.arrowY < 0 then
+                dst.arrowY = 0
+            end
+        end
+        dst.arrow0207Height = true
+    end
     if dst.arrowShowText ~= false then
         dst.arrowShowText = true
     end
@@ -798,12 +809,30 @@ function ns.Mining_SetMinimapAlpha(n)
     if not db then
         return
     end
-    db.minimapAlpha = Logic.ClampMinimapAlpha(n)
+    local nextAlpha = Logic.ClampMinimapAlpha(n)
+    if db.minimapAlpha == nextAlpha then
+        return db.minimapAlpha
+    end
+    db.minimapAlpha = nextAlpha
     if Map.SetMinimapAlpha then
         Map.SetMinimapAlpha(db.minimapAlpha)
     end
     RefreshOptionsUI()
     return db.minimapAlpha
+end
+
+function ns.Mining_ToggleRouteDirection()
+    if not db then
+        InitDB()
+    end
+    if not db then
+        return
+    end
+    local cur = db.direction
+    if cur ~= "cw" and cur ~= "ccw" then
+        cur = EffectiveDirection() or "cw"
+    end
+    SetRouteDirection(cur == "cw" and "ccw" or "cw")
 end
 
 SetRouteDirection = function(want)
@@ -823,8 +852,6 @@ SetRouteDirection = function(want)
             local step = UI.ArrowStep and UI.ArrowStep() or 1
             if UI.SetArrowStep then
                 UI.SetArrowStep(Logic.RemapStepAfterReverse(step, n))
-            elseif UI.SetArrowStepForTest then
-                UI.SetArrowStepForTest(Logic.RemapStepAfterReverse(step, n))
             end
         end
         Map.SetRoute(route)
@@ -1171,11 +1198,7 @@ local function Slash(msg)
             return
         end
         if dirArg == "toggle" then
-            local cur = db.direction
-            if cur ~= "cw" and cur ~= "ccw" then
-                cur = EffectiveDirection() or "cw"
-            end
-            SetRouteDirection(cur == "cw" and "ccw" or "cw")
+            ns.Mining_ToggleRouteDirection()
         else
             local want = Logic.NormalizeDirection(dirArg)
             if not want then
@@ -1488,12 +1511,7 @@ UI.Bind({
         RefreshOptionsUI()
     end,
     ToggleRouteDirection = function()
-        local cur = db and db.direction
-        if cur ~= "cw" and cur ~= "ccw" then
-            cur = EffectiveDirection() or "cw"
-        end
-        SetRouteDirection(cur == "cw" and "ccw" or "cw")
-        RefreshOptionsUI()
+        ns.Mining_ToggleRouteDirection()
     end,
     ShowWorldMapLines = function()
         return not db or db.showWorldMap ~= false

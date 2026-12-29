@@ -682,11 +682,20 @@ function Map.RefreshMinimap()
                     if key then
                         seenMini[key] = true
                     end
-                    local dot = AcquireMiniDot()
-                    dot:ClearAllPoints()
-                    dot:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
-                    PaintMiniOutline(dot, miniAlpha)
-                    dot:Show()
+                    -- Hide the outline when any corner of the 12 px square
+                    -- would stick out past the round minimap edge.
+                    local half = MiniNodeSize() / 2
+                    local fits = true
+                    if Logic and Logic.MiniNodeSquareFits then
+                        fits = Logic.MiniNodeSquareFits(sx, sy, half, cx, cy, radiusPx)
+                    end
+                    if fits then
+                        local dot = AcquireMiniDot()
+                        dot:ClearAllPoints()
+                        dot:SetPoint("CENTER", frame, "BOTTOMLEFT", sx, sy)
+                        PaintMiniOutline(dot, miniAlpha)
+                        dot:Show()
+                    end
                 end
                 pts[#pts + 1] = { x = sx, y = sy, i = i }
             elseif sx then

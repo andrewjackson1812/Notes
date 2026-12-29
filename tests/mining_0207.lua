@@ -165,6 +165,9 @@ local function installClient()
   _G.GetTime = function() return 100 end
   _G.InCombatLockdown = function() return _G.__combat == true end
   _G.issecretvalue = function() return false end
+  _G.__mouseDown = true
+  _G.IsMouseButtonDown = function() return _G.__mouseDown == true end
+  _G.GetCursorPosition = function() return _G.__cx or 200, _G.__cy or 200 end
   _G.GetCVar = function(name)
     if name == "rotateMinimap" then
       return _G.__rotate or "0"
@@ -571,6 +574,181 @@ do
   end
   check("settings slider kind", sawSlider)
   check("settings direction choice kind", sawChoice)
+end
+
+-- S1: hide a node outline unless the whole square fits in the minimap circle.
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  local L = ns.MiningLogic
+  -- Circle center 0,0 radius 68, half-size 6.
+  check("axis square fits inside", L.MiniNodeSquareFits(60, 0, 6, 0, 0, 68) == true)
+  check("axis square sticks out", L.MiniNodeSquareFits(63, 0, 6, 0, 0, 68) == false)
+  check("diagonal square fits inside", L.MiniNodeSquareFits(40, 40, 6, 0, 0, 68) == true)
+  check("diagonal square sticks out", L.MiniNodeSquareFits(46, 46, 6, 0, 0, 68) == false)
+  -- Boundary: farthest axis corner is the right corners at (sx+6, +/-6).
+  local edge = math.sqrt(68 * 68 - 36) - 6
+  check("axis boundary just inside", L.MiniNodeSquareFits(edge - 0.01, 0, 6, 0, 0, 68) == true)
+  check("axis boundary just outside", L.MiniNodeSquareFits(edge + 0.01, 0, 6, 0, 0, 68) == false)
+end
+
+installClient()
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  local Map = ns.MiningMap
+  Map.Ensure()
+  -- radiusPx = 68 on a 140 px minimap. Place one node near the right edge.
+  _G.__px, _G.__py = 0.50, 0.50
+  _G.__radius = 400
+  --  view 400, radiusPx 68: a node 0.078 map-x east is about 53 px right of center.
+  Map.SetRoute({
+    zone = 1429, width = 4000, height = 2000,
+    order = { 1 },
+    clusters = { { x = 0.592, y = 0.50 } },
+  })
+  Map.RefreshMinimap()
+  local overlay = _G.FPNMiningMiniOverlay
+  local shown = 0
+  local function walk(f)
+    if not f then return end
+    if f._hollow and f._shown then shown = shown + 1 end
+    for i = 1, #(f._kids or {}) do walk(f._kids[i]) end
+  end
+  walk(overlay)
+  check("edge node outline hidden when square sticks out", shown == 0, shown)
+  Map.SetRoute({
+    zone = 1429, width = 4000, height = 2000,
+    order = { 1 },
+    clusters = { { x = 0.50, y = 0.50 } },
+  })
+  Map.RefreshMinimap()
+  shown = 0
+  walk(overlay)
+  check("center node outline shown", shown >= 1, shown)
+end
+
+-- S2: slider drag ends on hide and when the left button is up.
+installClient()
+do
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningUI.lua", ns)
+  ns.MiningUI.Ensure()
+  local slider = ns.MiningUI.miniAlphaSlider
+  check("mining opacity slider exists", slider ~= nil)
+  _G.__mouseDown = true
+  if slider and slider:GetScript("OnMouseDown") then
+    slider:GetScript("OnMouseDown")()
+  end
+  check("mining slider drag starts", slider and slider._dragging == true)
+  if slider and slider:GetScript("OnHide") then
+    slider:GetScript("OnHide")()
+  end
+  check("mining slider drag ends on hide", slider and slider._dragging == false)
+  if slider and slider:GetScript("OnMouseDown") then
+    slider:GetScript("OnMouseDown")()
+  end
+  _G.__mouseDown = false
+  if slider and slider:GetScript("OnUpdate") then
+    slider:GetScript("OnUpdate")()
+  end
+  check("mining slider drag ends when button up", slider and slider._dragging == false)
+
+  loadAddon("ForeverPriceNotes/SettingsLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/SettingsUI.lua", ns)
+  local win = _G.CreateFrame("Frame", "NotesWin", _G.UIParent)
+  ns.Settings_Build(win, {})
+  local sslider = ns.SettingsUI.TestOpacitySlider()
+  check("settings opacity slider exists", sslider ~= nil)
+  _G.__mouseDown = true
+  if sslider and sslider:GetScript("OnMouseDown") then
+    sslider:GetScript("OnMouseDown")()
+  end
+  check("settings slider drag starts", sslider and sslider._dragging == true)
+  if sslider and sslider:GetScript("OnHide") then
+    sslider:GetScript("OnHide")()
+  end
+  check("settings slider drag ends on hide", sslider and sslider._dragging == false)
+  if sslider and sslider:GetScript("OnMouseDown") then
+    sslider:GetScript("OnMouseDown")()
+  end
+  _G.__mouseDown = false
+  if sslider and sslider:GetScript("OnUpdate") then
+    sslider:GetScript("OnUpdate")()
+  end
+  check("settings slider drag ends when button up", sslider and sslider._dragging == false)
+end
+
+-- S3: unchanged opacity is a no-op, direction toggle is silent, unset label, arrow migrate.
+installClient()
+do
+  _G.ForeverPriceNotesDB = { mining = { arrowX = 40, arrowY = 200 } }
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningOreData.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningUI.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningArrow.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
+  ns.Mining_InitDB()
+  local db = ns.Mining_DB()
+  check("arrow y migrated down by 42", db.arrowY == 158, db.arrowY)
+  check("arrow height migration flag", db.arrow0207Height == true)
+  db.arrowY = 158
+  -- CopyDefaults runs only on first InitDB; a second load with the flag set must keep y.
+  check("migration flag stored", _G.ForeverPriceNotesDB.mining.arrow0207Height == true)
+
+  prints = {}
+  ns.Mining_SetMinimapAlpha(0.6)
+  ns.Mining_SetMinimapAlpha(0.6)
+  local quiet = table.concat(prints, "\n")
+  check("unchanged opacity stays", db.minimapAlpha == 0.6)
+  check("unchanged opacity does not print", quiet == "", quiet)
+
+  prints = {}
+  ns.Mining_ToggleRouteDirection()
+  local toggled = table.concat(prints, "\n")
+  check("quiet direction toggle does not print", toggled == "", toggled)
+  check("quiet direction toggle sets a value", db.direction == "cw" or db.direction == "ccw", db.direction)
+
+  db.direction = nil
+  ns.MiningMap.SetRoute(nil)
+  local dir, isDefault = ns.Mining_EffectiveDirection()
+  check("no route direction is unset", dir == nil and isDefault == true, tostring(dir))
+  check("not set label fits narrow",
+    ns.MiningUI.FitDirectionLabel("Direction: Not set", 80, ns.MiningUI.EstimateWidth) == "Not set"
+      or ns.MiningUI.FitDirectionLabel("Direction: Not set", 200, ns.MiningUI.EstimateWidth) == "Direction: Not set")
+  local core = readFile("ForeverPriceNotes/MiningCore.lua")
+  check("no SetArrowStepForTest fallback", core:find("SetArrowStepForTest", 1, true) == nil)
+end
+
+installClient()
+do
+  _G.ForeverPriceNotesDB = { mining = { arrowX = 40, arrowY = 158, arrow0207Height = true } }
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningUI.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningArrow.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
+  ns.Mining_InitDB()
+  check("migrated arrow y stays", ns.Mining_DB().arrowY == 158, ns.Mining_DB().arrowY)
+end
+
+installClient()
+do
+  _G.ForeverPriceNotesDB = { mining = { arrowX = 10, arrowY = 10 } }
+  local ns = {}
+  loadAddon("ForeverPriceNotes/MiningLogic.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningMap.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningUI.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningArrow.lua", ns)
+  loadAddon("ForeverPriceNotes/MiningCore.lua", ns)
+  ns.Mining_InitDB()
+  check("migrated arrow y clamps at 0", ns.Mining_DB().arrowY == 0, ns.Mining_DB().arrowY)
 end
 
 if failed > 0 then

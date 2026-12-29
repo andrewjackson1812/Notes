@@ -693,24 +693,41 @@ local function MakeSlider(parent, lo, hi)
         if t > 1 then t = 1 end
         bar:SetValue(bar._lo + t * (bar._hi - bar._lo))
     end
-    local function startDrag()
-        bar._dragging = true
-        bar:SetScript("OnUpdate", function()
-            if bar._dragging then
-                applyFromCursor()
-            end
-        end)
-        applyFromCursor()
-    end
     local function stopDrag()
         bar._dragging = false
         bar:SetScript("OnUpdate", nil)
     end
+    local function startDrag()
+        bar._dragging = true
+        bar:SetScript("OnUpdate", function()
+            if not bar._dragging then
+                return
+            end
+            if type(_G.IsMouseButtonDown) == "function" and not _G.IsMouseButtonDown("LeftButton") then
+                stopDrag()
+                return
+            end
+            applyFromCursor()
+        end)
+        applyFromCursor()
+    end
     bar:SetScript("OnMouseDown", startDrag)
     bar:SetScript("OnMouseUp", stopDrag)
+    bar:SetScript("OnHide", stopDrag)
     thumb:SetScript("OnMouseDown", startDrag)
     thumb:SetScript("OnMouseUp", stopDrag)
+    bar.StopDrag = stopDrag
     return bar
+end
+
+local function StopMiningSliderDrags()
+    local sliders = { UI.miniAlphaSlider, UI.scaleSlider, UI.alphaSlider }
+    for i = 1, #sliders do
+        local s = sliders[i]
+        if s and s.StopDrag then
+            s.StopDrag()
+        end
+    end
 end
 
 -- Checkbox drawn with textures: the fill marks the checked state so the
@@ -1101,6 +1118,7 @@ local function BuildPanel()
     UI.optionChecks = optionChecks
     UI.panel = panel
     panel:SetScript("OnHide", function()
+        StopMiningSliderDrags()
         local box = W.search
         if box and box.HasFocus and box:HasFocus() then box:ClearFocus() end
     end)
@@ -1641,12 +1659,16 @@ function UI.PaintOptions()
     if dir ~= "cw" and dir ~= "ccw" then
         dir = CB("RouteDirection")
     end
-    local name = UI.DIR_LABELS[dir] or "Clockwise"
     local dirLabel
-    if CB("RouteDirectionIsDefault") ~= false then
-        dirLabel = "Direction: " .. name .. " (default)"
+    if dir ~= "cw" and dir ~= "ccw" then
+        dirLabel = "Direction: Not set"
     else
-        dirLabel = "Direction: " .. name
+        local name = UI.DIR_LABELS[dir] or "Clockwise"
+        if CB("RouteDirectionIsDefault") ~= false then
+            dirLabel = "Direction: " .. name .. " (default)"
+        else
+            dirLabel = "Direction: " .. name
+        end
     end
     local dirW = UI.lastPlan and UI.lastPlan.dir and UI.lastPlan.dir.w
     if dirW then

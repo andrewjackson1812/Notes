@@ -1362,6 +1362,30 @@ end
 
 -- Distance from a square-outline center to the edge along unit direction
 -- (ux, uy). halfSize is half the marker width. Lines meet the outline edge.
+-- True when every corner of the axis-aligned square centered at (sx, sy)
+-- with half-size `half` lies inside the circle at (cx, cy) radius r.
+function Logic.MiniNodeSquareFits(sx, sy, half, cx, cy, r)
+    if type(sx) ~= "number" or type(sy) ~= "number" or type(half) ~= "number"
+        or type(cx) ~= "number" or type(cy) ~= "number" or type(r) ~= "number" or r <= 0 then
+        return false
+    end
+    local r2 = r * r
+    local corners = {
+        { sx - half, sy - half },
+        { sx + half, sy - half },
+        { sx - half, sy + half },
+        { sx + half, sy + half },
+    }
+    for i = 1, 4 do
+        local dx = corners[i][1] - cx
+        local dy = corners[i][2] - cy
+        if dx * dx + dy * dy > r2 then
+            return false
+        end
+    end
+    return true
+end
+
 function Logic.SquareOutlineTrim(ux, uy, halfSize)
     halfSize = tonumber(halfSize) or 0
     local ax = math.abs(tonumber(ux) or 0)

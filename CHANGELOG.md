@@ -7,8 +7,9 @@
 - Group titles sort ignoring a leading `The `. Display is unchanged.
 - The Dungeon chip lists dungeon-typed quests only under their dungeon group.
 - Duplicate displayed group titles never show a raw area id. Unnamed areas merge into one `Unknown zone` group. Area 133 shows `Gnomeregan (New Tinkertown Old)`.
-- Search ignores case, apostrophes, punctuation, and a leading `The `, and trims spaces. `ahnqiraj`, `dire maul north`, and `deadmines ` match. A chain starter that does not match is not listed.
-- Data-addon loads report turned off, missing folder, corrupt, wrong version, and combat as separate messages. A turned-off addon asks you to enable it, then log out and back in. Missing rewards uses that real Reward DB error.
+- Search ignores case, apostrophes, and punctuation, and trims spaces. A leading `The ` is stripped from the query only, so `the` and `th` still match titles that contain them, and `the deadmines` matches Deadmines. A query that is only spaces or punctuation is no search. `ahnqiraj`, `dire maul north`, and `deadmines ` match. A chain starter that does not match is not listed.
+- Normalized quest names and group titles are cached, so search stays near the previous speed.
+- Data-addon loads report turned off, missing folder, corrupt, wrong version, and combat as separate messages. A turned-off addon asks you to enable it, then log out and back in. Crafting mats messages use plural agreement. Missing rewards uses that real Reward DB error, including a required addon that is turned off.
 - Version 0.20.8 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/quests_0208.lua`. Checksums: `ForeverPriceNotes_v0.20.8.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.7 (28 Dec 2026): Mining minimap hollow nodes, opacity, route direction, Prev

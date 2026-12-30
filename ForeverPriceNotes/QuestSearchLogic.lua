@@ -353,9 +353,9 @@ QS.KIND_WORD = { n = "NPC", o = "Object", i = "Quest item", z = "Place" }
 -- (groups with no hit are left out). Quests are searched by Quest_Browse.
 function QS.Search(query, opts)
   opts = opts or {}
-  local q = fold(query)
+  local q = ns.SearchQuery and ns.SearchQuery(query) or fold(query)
   local out = {}
-  if #q < QS.MIN_LETTERS or tonumber(q) then return out end
+  if (ns.SearchIsEmpty and ns.SearchIsEmpty(query)) or #q < QS.MIN_LETTERS or tonumber(q) then return out end
   local idx = QS.BuildIndex()
   local pre, sub, count = {}, {}, {}
   for _, g in ipairs(QS.GROUPS) do pre[g.kind] = {}; sub[g.kind] = {}; count[g.kind] = 0 end

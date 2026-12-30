@@ -1188,7 +1188,7 @@ local function refreshList()
     if shown and ns.Quests_Layout then ns.Quests_Layout() end
   end
   -- 0.3.44: groups closed during a search are forgotten when the search text changes.
-  local qf = ns.QS and ns.QS.Fold(searchText) or searchText
+  local qf = ns.SearchQuery and ns.SearchQuery(searchText) or (ns.QS and ns.QS.Fold(searchText) or searchText)
   if qf ~= Q.lastQuestFold then searchZones = {}; Q.lastQuestFold = qf end
   listRows = ns.Quest_Browse({
     query = searchText,
@@ -1207,7 +1207,7 @@ local function refreshList()
   -- quest items and places. Their groups lead the list; quests follow in
   -- their zones. Each hit is two rows: the name with a Pin button, then
   -- where it is (zone + coordinates).
-  local sq = ns.QS and ns.QS.Fold(searchText) or ""
+  local sq = ns.SearchQuery and ns.SearchQuery(searchText) or (ns.QS and ns.QS.Fold(searchText) or "")
   -- 0.4.1: the Missing rewards view follows the list (same group, the shown character's quests).
   if Q.missingView then
     for i = 1, #listRows do
@@ -1935,7 +1935,7 @@ function ns.Quests_PaintList()
   end
   if Q.countFs then
     local shownN, seen = 0, {}
-    local searching = (ns.SearchNorm and ns.SearchNorm(searchText) or searchText) ~= ""
+    local searching = not (ns.SearchIsEmpty and ns.SearchIsEmpty(searchText)) and searchText ~= ""
     for i = 1, n do
       if listRows[i].kind == "quest" and listRows[i].id then -- 0.10.0: a Tier 0.5 step with no quest data has no id
         if searching then

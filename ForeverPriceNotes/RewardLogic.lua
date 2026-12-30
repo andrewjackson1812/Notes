@@ -103,7 +103,9 @@ function RW.MissingRewardsCopy()
   if db then return nil, nil end
   local err = loadErr or "Reward data did not load."
   local row = "Missing rewards"
-  if type(err) == "string" and err:find("turned off", 1, true) then
+  if type(err) == "string" and err:find("needs ", 1, true) and err:find("turned off", 1, true) then
+    row = "Missing rewards (required addon turned off)"
+  elseif type(err) == "string" and err:find("turned off", 1, true) then
     row = "Missing rewards (Reward DB turned off)"
   elseif type(err) == "string" and err:find("folder is missing", 1, true) then
     row = "Missing rewards (Reward DB missing)"
@@ -369,8 +371,8 @@ end
 -- keep(qid) -> bool (player / faction / status filter from the Quests tab).
 -- Returns hits { {item=, qid=, choice=, n=, prefix=} } and the total count.
 function RW.Search(query, filters, keep)
-  local q = fold(query)
-  local hasText = #q >= RW.MIN_LETTERS and not tonumber(q)
+  local q = ns.SearchQuery and ns.SearchQuery(query) or fold(query)
+  local hasText = not (ns.SearchIsEmpty and ns.SearchIsEmpty(query)) and #q >= RW.MIN_LETTERS and not tonumber(q)
   local active = RW.FilterActive(filters)
   if not hasText and not active then return {}, 0, 0 end
   local cap = active and RW.FILTER_CAP or RW.GROUP_CAP
@@ -545,8 +547,8 @@ end
 -- Same text rules and filters as RW.Search (no quest keep: drops are not
 -- faction-bound). Returns hits { {item=, inst=, boss=, prefix=} }, total, cap.
 function RW.DropSearch(query, filters)
-  local q = fold(query)
-  local hasText = #q >= RW.MIN_LETTERS and not tonumber(q)
+  local q = ns.SearchQuery and ns.SearchQuery(query) or fold(query)
+  local hasText = not (ns.SearchIsEmpty and ns.SearchIsEmpty(query)) and #q >= RW.MIN_LETTERS and not tonumber(q)
   local active = RW.FilterActive(filters)
   if not hasText and not active then return {}, 0, 0 end
   local cap = active and RW.FILTER_CAP or RW.GROUP_CAP

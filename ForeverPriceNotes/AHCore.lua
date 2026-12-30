@@ -1705,7 +1705,8 @@ local function searchWords(query)
   if type(query) ~= "string" then return {} end
   query = query:gsub("|c%x%x%x%x%x%x%x%x", ""):gsub("|cn[%w]+:?", ""):gsub("|H.-|h%[(.-)%]|h", "%1"):gsub("|r", "")
   local words = {}
-  local norm = ns.SearchNorm and ns.SearchNorm(query) or query:lower()
+  if ns.SearchIsEmpty and ns.SearchIsEmpty(query) then return words end
+  local norm = ns.SearchQuery and ns.SearchQuery(query) or query:lower()
   for w in norm:gmatch("%S+") do
     words[#words + 1] = w
   end

@@ -564,7 +564,8 @@ end
 function ns.goldSessionMatches(e, word)
   if not word or word == "" then return true end
   if type(e) ~= "table" then return false end
-  local want = ns.SearchNorm and ns.SearchNorm(tostring(word)) or tostring(word):lower()
+  if ns.SearchIsEmpty and ns.SearchIsEmpty(tostring(word)) then return true end
+  local want = ns.SearchQuery and ns.SearchQuery(tostring(word)) or tostring(word):lower()
   if want == "" then return true end
   if type(e.activity) == "string" and e.activity ~= "" then
     local act = ns.SearchNorm and ns.SearchNorm(e.activity) or e.activity:lower()

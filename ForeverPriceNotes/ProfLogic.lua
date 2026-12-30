@@ -372,11 +372,11 @@ function ns.Prof_SetSearch(text)
 end
 
 local function matchesSearch(hay, q)
-  if not q or q == "" then
+  if not q or q == "" or (ns.SearchIsEmpty and ns.SearchIsEmpty(q)) then
     return true
   end
   hay = ns.SearchNorm and ns.SearchNorm(tostring(hay or "")) or string.lower(tostring(hay or ""))
-  q = ns.SearchNorm and ns.SearchNorm(q) or string.lower(q)
+  q = ns.SearchQuery and ns.SearchQuery(q) or string.lower(q)
   if q == "" then return true end
   for word in string.gmatch(q, "%S+") do
     if not string.find(hay, word, 1, true) then

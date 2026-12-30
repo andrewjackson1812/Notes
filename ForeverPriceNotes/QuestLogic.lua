@@ -1527,6 +1527,7 @@ end
 local zoneTitleCache = {}
 function ns.Quest_ResetBrowseCache()
   foldCache = setmetatable({}, { __mode = "k" })
+  wingFoldCache = {}
   zoneTitleCache = {}
   baseCache = {}
   if ns.Quest_ResetTypeCache then ns.Quest_ResetTypeCache() end
@@ -1534,14 +1535,23 @@ end
 
 -- Sort key for a group title: ignore a leading "The " (display stays the same).
 function ns.Quest_BrowseSortKey(title)
-  if ns.SearchNorm then return ns.SearchNorm(title) end
+  if ns.SearchQuery then return ns.SearchQuery(title) end
   local s = tostring(title or "")
   local low = string.lower(s)
   if low:sub(1, 4) == "the " then return low:sub(5) end
   return low
 end
 
-local punctOnly = false
+local wingFoldCache = {}
+local function wingFold(id)
+  local f = wingFoldCache[id]
+  if f ~= nil then return f end
+  local wt = ns.Quest_WingSearchText(id)
+  f = wt and nameFold(wt) or false
+  wingFoldCache[id] = f
+  return f
+end
+
 local function matchesQuery(id, q, query)
   if not query or query == "" then return true end
   if tonumber(query) then
@@ -1551,17 +1561,11 @@ local function matchesQuery(id, q, query)
     if tostring(id):sub(1, #query) == query then return true end
     return false
   end
-  if punctOnly then
-    local n = q and q.n
-    return type(n) == "string" and string.lower(n):find(query, 1, true) ~= nil
-  end
-  if ns.SearchFind and ns.SearchFind(q and q.n, query) then return true end
-  if (not ns.SearchFind) and questFold(q):find(query, 1, true) ~= nil then return true end
+  if questFold(q):find(query, 1, true) ~= nil then return true end
   -- 0.3.47: a wing's name or short name finds its quests ("lbrs", "ubrs", "dm north", "library"); 3+ letters only.
   if #query >= 3 then
-    local wt = ns.Quest_WingSearchText(id)
-    if wt and ns.SearchFind and ns.SearchFind(wt, query) then return true end
-    if wt and (not ns.SearchFind) and nameFold(wt):find(query, 1, true) then return true end
+    local wt = wingFold(id)
+    if wt and wt:find(query, 1, true) then return true end
   end
   return false
 end
@@ -1854,12 +1858,14 @@ function ns.Quest_ResolveDuplicateTitles(groups)
     table.sort(unknown, function(a, b) return tostring(a.key) < tostring(b.key) end)
     local keep = unknown[1]
     keep.searchTitle = "Unknown zone"
+    keep.searchFold = nameFold("Unknown zone")
     for i = 2, #unknown do
       mergeGroupInto(keep, unknown[i])
       groups[unknown[i].key] = nil
     end
   elseif #unknown == 1 then
     unknown[1].searchTitle = "Unknown zone"
+    unknown[1].searchFold = nameFold("Unknown zone")
   end
 
   local byTitle = {}
@@ -1867,6 +1873,7 @@ function ns.Quest_ResolveDuplicateTitles(groups)
     local t = G and G.title
     if type(t) == "string" then
       G.searchTitle = G.searchTitle or t
+      G.searchFold = G.searchFold or nameFold(G.searchTitle)
       byTitle[t] = byTitle[t] or {}
       local list = byTitle[t]
       list[#list + 1] = G
@@ -1885,6 +1892,7 @@ function ns.Quest_ResolveDuplicateTitles(groups)
       if same or title == "Unknown zone" then
         local keep = list[1]
         keep.searchTitle = title
+        keep.searchFold = nameFold(title)
         for i = 2, #list do
           mergeGroupInto(keep, list[i])
           groups[list[i].key] = nil
@@ -1893,6 +1901,7 @@ function ns.Quest_ResolveDuplicateTitles(groups)
         for i = 1, #list do
           local G = list[i]
           G.searchTitle = title
+          G.searchFold = nameFold(title)
           local word = readableDistinguisher(G, title)
           if word then
             G.title = title .. " (" .. word .. ")"
@@ -1956,11 +1965,10 @@ function ns.Quest_Browse(opts)
   local rows = {}
   if not ns.Quest_IsLoaded() then return rows end
   local rawQuery = type(opts.query) == "string" and opts.query or ""
-  local query = nameFold(rawQuery)
-  if ns.SearchNorm then query = ns.SearchNorm(rawQuery) end
-  -- A punctuation-only query such as "(" is a search, not a blank browse.
-  punctOnly = query == "" and rawQuery:find("%S") ~= nil
-  if punctOnly then query = string.lower((rawQuery:gsub("^%s+", ""):gsub("%s+$", ""))) end
+  local query = ""
+  if not (ns.SearchIsEmpty and ns.SearchIsEmpty(rawQuery)) then
+    query = ns.SearchQuery and ns.SearchQuery(rawQuery) or nameFold(rawQuery)
+  end
   -- 0.3.41 (Tim t6674u): no Horde default; an unknown faction filters nothing.
   local faction = opts.faction
   local showOther = opts.showOther == true
@@ -2006,10 +2014,8 @@ function ns.Quest_Browse(opts)
     -- quest in that group that still passes status (and the other filters
     -- already applied in buildBase), including Repeatable / Daily / Event /
     -- Can't do. Title and id matches still work through matchesQuery.
-    local realTitle = G.searchTitle or G.title
-    local titleHit = (not punctOnly) and query ~= "" and type(realTitle) == "string"
-      and ((ns.SearchFind and ns.SearchFind(realTitle, query))
-        or ((not ns.SearchFind) and nameFold(realTitle):find(query, 1, true) ~= nil))
+    local titleFold = G.searchFold or nameFold(G.searchTitle or G.title)
+    local titleHit = query ~= "" and type(titleFold) == "string" and titleFold:find(query, 1, true) ~= nil
     for i = 1, #G.ids do
       local id = G.ids[i]
       local q = data.q[id]

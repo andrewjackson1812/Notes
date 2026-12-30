@@ -811,12 +811,13 @@ end
 function W.Search(text, limit)
   limit = tonumber(limit) or 10
   local res = { quests = {}, npcs = {}, objects = {}, items = {} }
-  local q = (ns.SearchNorm and ns.SearchNorm(text)) or fold(text):gsub("^%s+", ""):gsub("%s+$", "")
+  if ns.SearchIsEmpty and ns.SearchIsEmpty(text) then return res end
+  local q = (ns.SearchQuery and ns.SearchQuery(text)) or fold(text):gsub("^%s+", ""):gsub("%s+$", "")
   if #q < 2 then return res end
   local qd = ns.Quest_Data and ns.Quest_Data()
   if type(qd) == "table" and type(qd.q) == "table" then
     for id, row in pairs(qd.q) do
-      local hit = ns.SearchFind and ns.SearchFind(row.n, q) or fold(row.n):find(q, 1, true)
+      local hit = fold(row.n):find(q, 1, true)
       if #res.quests < limit and hit then res.quests[#res.quests + 1] = id end
     end
   end
@@ -827,15 +828,15 @@ function W.Search(text, limit)
   end
   if D then
     for id, row in pairs(D.n) do
-      local npcHit = ns.SearchFind and ns.SearchFind(row[1], q) or fold(row[1]):find(q, 1, true)
+      local npcHit = fold(row[1]):find(q, 1, true)
       if #res.npcs < limit and npcHit then res.npcs[#res.npcs + 1] = { id = id, spawns = points(row[4]) } end
     end
     for id, row in pairs(D.o) do
-      local objHit = ns.SearchFind and ns.SearchFind(row[1], q) or fold(row[1]):find(q, 1, true)
+      local objHit = fold(row[1]):find(q, 1, true)
       if #res.objects < limit and objHit then res.objects[#res.objects + 1] = { id = id, spawns = points(row[2]) } end
     end
     for id, row in pairs(D.i or {}) do
-      local itemHit = ns.SearchFind and ns.SearchFind(row[1], q) or fold(row[1]):find(q, 1, true)
+      local itemHit = fold(row[1]):find(q, 1, true)
       if #res.items < limit and itemHit then
         res.items[#res.items + 1] = { id = id, droppers = type(row[2]) == "table" and #row[2] or 0 }
       end

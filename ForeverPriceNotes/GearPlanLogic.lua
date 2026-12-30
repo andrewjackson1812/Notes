@@ -526,7 +526,8 @@ end
 -- every word must match; starts-with first, then shorter names; at most max results.
 function GP.Search(index, query, max)
   max = max or 30
-  query = ns.SearchNorm and ns.SearchNorm(trim(query)) or trim(query):lower()
+  if ns.SearchIsEmpty and ns.SearchIsEmpty(query) then return {} end
+  query = ns.SearchQuery and ns.SearchQuery(trim(query)) or trim(query):lower()
   if #query < 2 then return {} end
   local words = {}
   for w in query:gmatch("%S+") do words[#words + 1] = w end

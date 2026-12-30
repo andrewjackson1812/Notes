@@ -319,7 +319,8 @@ function ns.mobSearch(list, query, max)
   local out = {}
   if type(list) ~= "table" or type(query) ~= "string" then return out, 0 end
   if #query > ns.KILL_MAX_NAME then query = query:sub(1, ns.KILL_MAX_NAME) end
-  local q = ns.SearchNorm and ns.SearchNorm(query) or ns.killKey(query)
+  if ns.SearchIsEmpty and ns.SearchIsEmpty(query) then return out, 0 end
+  local q = ns.SearchQuery and ns.SearchQuery(query) or ns.killKey(query)
   if not q or #q < ns.MOB_SUGGEST_MIN_CHARS then return out, 0 end
   max = math.floor(tonumber(max) or ns.MOB_SUGGEST_MAX)
   if max < 1 then return out, 0 end

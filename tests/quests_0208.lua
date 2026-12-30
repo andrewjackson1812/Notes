@@ -429,8 +429,47 @@ check("whitespace-only query is not a search", blank.matchCount == ns.Quest_Coun
   tostring(blank.matchCount) .. "/" .. tostring(blank.listedCount))
 
 local paren = browse({ query = "(" })
-check("search ( does not match title decoration", (paren.matchCount or 0) < 20, paren.matchCount)
-check("search ( is not treated as a blank browse", (paren.matchCount or 0) < ns.Quest_Count(), paren.matchCount)
+local blankBrowse = browse({ query = "" })
+check("search ( is no search", paren.matchCount == blankBrowse.matchCount, paren.matchCount)
+check("search % is no search", browse({ query = "%" }).matchCount == blankBrowse.matchCount)
+check("search [ is no search", browse({ query = "[" }).matchCount == blankBrowse.matchCount)
+check("search ' is no search", browse({ query = "'" }).matchCount == blankBrowse.matchCount)
+
+local theRows = browse({ query = "the" })
+local thRows = browse({ query = "th" })
+check("search the keeps titles that start with The", (theRows.matchCount or 0) > 2000, theRows.matchCount)
+check("search th keeps titles that contain th", (thRows.matchCount or 0) > 2800, thRows.matchCount)
+local theDead = browse({ query = "the deadmines" })
+local theDeadIds = listedUnder(theDead, "The Deadmines")
+check("search the deadmines lists the Deadmines group", #theDeadIds == 6, #theDeadIds)
+
+local pvpEmpty = { name = "Shortsword of the Yawning", slot = "One-Hand", kind = "blue", side = "B" }
+local pvpPunct = { tierRare = true, gearSearch = "(", gearSlot = "all", gearSource = "all" }
+check("PvP punctuation-only search is no search", ns.PvP.GearPasses(pvpEmpty, pvpPunct, "B", nil) == true)
+
+check("SearchIsEmpty treats punctuation as no search", ns.SearchIsEmpty("(") == true and ns.SearchIsEmpty("the") == false)
+check("SearchNorm keeps leading the in text", ns.SearchNorm("The Deadmines"):find("the", 1, true) == 1)
+check("SearchQuery strips leading the from the query", ns.SearchQuery("the deadmines") == "deadmines")
+
+stubLoad("DEP_DISABLED")
+_G.ForeverPriceNotes_RewardDB = nil
+ns.RW.Load()
+local depRow, depDetail = ns.RW.MissingRewardsCopy()
+check("DEP_DISABLED load message names a required addon",
+  type(ns.RW.LoadError()) == "string" and ns.RW.LoadError():find("needs ", 1, true) ~= nil, ns.RW.LoadError())
+check("Missing rewards DEP_DISABLED row is not Reward DB turned off",
+  depRow == "Missing rewards (required addon turned off)", depRow)
+check("Missing rewards DEP_DISABLED detail is the real reason", depDetail == ns.RW.LoadError(), depDetail)
+
+check("Crafting mats corrupt message uses are",
+  ns.DataAddonFailMessage("ForeverPriceNotes_ProfDBReagents", false, "CORRUPT", "missing", "Crafting mats"):find("Crafting mats are damaged.", 1, true) == 1)
+check("Crafting mats version message uses are",
+  ns.DataAddonFailMessage("ForeverPriceNotes_ProfDBReagents", false, "INTERFACE_VERSION", "missing", "Crafting mats"):find("Crafting mats are for a different game version.", 1, true) == 1)
+
+local t0 = os.clock()
+for _ = 1, 10 do browse({ query = "deadmines" }) end
+local deadMs = (os.clock() - t0) / 10 * 1000
+check("deadmines search stays near the old speed", deadMs < 15, string.format("%.1f ms", deadMs))
 
 local ahn = browse({ query = "ahnqiraj" })
 check("ahnqiraj matches Ahn'Qiraj", (ahn.matchCount or 0) > 0, ahn.matchCount)

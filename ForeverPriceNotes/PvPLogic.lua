@@ -641,11 +641,9 @@ function P.GearPasses(row, t, faction, playerCls)
     if not classMatches(row.cls, playerCls) then return false end
   end
   local q = t.gearSearch
-  if type(q) == "string" and q ~= "" then
+  if type(q) == "string" and not (ns.SearchIsEmpty and ns.SearchIsEmpty(q)) and q ~= "" then
     local hay = (row.name or "") .. " " .. (row.slot or "") .. " " .. (row.note or "")
-    if ns.SearchNorm and ns.SearchNorm(q) == "" then
-      -- whitespace-only search matches everything
-    elseif ns.SearchFind then
+    if ns.SearchFind then
       if not ns.SearchFind(hay, q) then return false end
     else
       local nq = q:lower():gsub("^%s+", ""):gsub("%s+$", "")

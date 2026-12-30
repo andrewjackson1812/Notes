@@ -41,24 +41,43 @@ function ns.AddOnDisabledMessage(addonName)
   return title .. " is turned off for this character. Enable it in the AddOns list at character select, then log out and back in."
 end
 
--- Shared search normalization: trim, lower case, drop apostrophes, turn
--- punctuation and dashes into spaces, collapse spaces, and ignore a leading
--- "The ". Matching always uses plain find, so %, (, [, -, . never error.
+-- Shared search normalization for searched text: trim, lower case, drop
+-- apostrophes, turn punctuation and dashes into spaces, collapse spaces.
+-- A leading "The " stays in the text so "the" and "th" still match it.
+-- Matching always uses plain find, so %, (, [, -, . never error.
 function ns.SearchNorm(s)
   if type(s) ~= "string" then return "" end
   s = string.lower(s)
   s = s:gsub("'", ""):gsub("\226\128\152", ""):gsub("\226\128\153", "")
   s = s:gsub("[%p]", " ")
   s = s:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
-  if s:sub(1, 4) == "the " and #s > 4 then s = s:sub(5) end
   return s
 end
 
+-- Query normalization: same as SearchNorm, then drop a leading "The " so
+-- "the deadmines" and "deadmines" both match. "the" itself stays "the".
+function ns.SearchQuery(s)
+  local q = ns.SearchNorm(s)
+  if q:sub(1, 4) == "the " and #q > 4 then q = q:sub(5) end
+  return q
+end
+
+-- True when the query is only spaces or punctuation and should not search.
+function ns.SearchIsEmpty(s)
+  return ns.SearchQuery(s) == ""
+end
+
 function ns.SearchFind(hay, needle)
-  local n = ns.SearchNorm(needle)
+  local n = ns.SearchQuery(needle)
   if n == "" then return nil end
   local h = ns.SearchNorm(hay)
   return h:find(n, 1, true)
+end
+
+-- hay and needle are already normalized. needle should be a SearchQuery.
+function ns.SearchFindNorm(hay, needle)
+  if type(hay) ~= "string" or type(needle) ~= "string" or needle == "" then return nil end
+  return hay:find(needle, 1, true)
 end
 
 function ns.AddOnEnableState(name)
@@ -134,9 +153,39 @@ function ns.DataAddonFailReason(addonName, loaded, reason)
 end
 
 -- Plain-English load failure. Only MISSING says the folder is missing.
+local function nounIsPlural(noun)
+  return noun == "Crafting mats"
+end
+
+function ns.AddOnDisabledDependency(addonName)
+  local deps
+  local C = rawget(_G, "C_AddOns")
+  if type(C) == "table" and type(C.GetAddOnDependencies) == "function" then
+    local ok, a, b, c, d = pcall(C.GetAddOnDependencies, addonName)
+    if ok then deps = { a, b, c, d } end
+  end
+  if not deps then
+    local fn = rawget(_G, "GetAddOnDependencies")
+    if type(fn) == "function" then
+      local ok, a, b, c, d = pcall(fn, addonName)
+      if ok then deps = { a, b, c, d } end
+    end
+  end
+  if not deps then return nil end
+  for i = 1, #deps do
+    local dep = deps[i]
+    if type(dep) == "string" and dep ~= "" and ns.AddOnIsDisabled(dep) then
+      return dep
+    end
+  end
+  if type(deps[1]) == "string" and deps[1] ~= "" then return deps[1] end
+  return nil
+end
+
 function ns.DataAddonFailMessage(addonName, loaded, reason, missingMsg, noun)
   local why = ns.DataAddonFailReason(addonName, loaded, reason)
   noun = noun or "Data"
+  local plural = nounIsPlural(noun)
   if why == "DISABLED" then
     return ns.AddOnDisabledMessage(addonName)
   end
@@ -144,22 +193,26 @@ function ns.DataAddonFailMessage(addonName, loaded, reason, missingMsg, noun)
     return missingMsg
   end
   if why == "CORRUPT" then
-    return noun .. " is damaged. Reinstall the " .. tostring(addonName) .. " folder."
+    return noun .. (plural and " are" or " is") .. " damaged. Reinstall the " .. tostring(addonName) .. " folder."
   end
   if why == "INTERFACE_VERSION" then
-    return noun .. " is for a different game version."
+    return noun .. (plural and " are" or " is") .. " for a different game version."
   end
   if why == "DEP_DISABLED" then
-    return noun .. " needs another addon that is turned off for this character. Enable it in the AddOns list at character select, then log out and back in."
+    local dep = ns.AddOnDisabledDependency(addonName)
+    local who = dep and (dep .. ", which is") or "another addon that is"
+    return noun .. (plural and " need " or " needs ") .. who .. " turned off for this character. Enable it in the AddOns list at character select, then log out and back in."
   end
   if why == "DEP_MISSING" then
-    return noun .. " needs another addon that is missing."
+    local dep = ns.AddOnDisabledDependency(addonName)
+    local who = dep or "another addon"
+    return noun .. (plural and " need " or " needs ") .. who .. ", which is missing."
   end
   if why == "DEP_INTERFACE_VERSION" then
-    return noun .. " needs another addon that is for a different game version."
+    return noun .. (plural and " need " or " needs ") .. "another addon that is for a different game version."
   end
   if why == "BANNED" then
-    return noun .. " is banned on this client."
+    return noun .. (plural and " are" or " is") .. " banned on this client."
   end
   if why == "FAILED" or why == nil then
     return noun .. " could not be loaded."

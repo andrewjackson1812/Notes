@@ -1,6 +1,15 @@
-# Notes 0.20.7 (ForeverPriceNotes)
+# Notes 0.20.8 (ForeverPriceNotes)
 
 Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), a waypoint arrow, and an Explorer guide for remaining unexplored subzones. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+
+## 0.20.8
+
+- Quest search matches a group title (zone, dungeon, raid, wing) and lists every quest in that group that still passes the other filters. Searching `deadmines` lists all 6 Deadmines quests plus 92819 under Westfall.
+- While a search is active, each group header shows the listed quest count, for example `The Deadmines (6)`. `Quests (N)` and `N shown` equal the quest rows listed.
+- Group titles sort without a leading `The `, so The Deadmines sorts under D. The displayed title is unchanged.
+- While the Dungeon chip is on, dungeon-typed quests list only under their dungeon group.
+- Two area ids that resolve to the same displayed name no longer share a header. Area 133 shows `Gnomeregan (New Tinkertown Old)` when the client names it Gnomeregan.
+- Data-addon load errors distinguish a turned-off addon, a missing folder, and combat. The Missing rewards row uses that real error.
 
 ## 0.20.7
 

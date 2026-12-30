@@ -61,22 +61,60 @@ function RW.Load()
     loadErr = "Reward data loads out of combat."
     return false
   end
-  local ok, res
-  if C_AddOns and C_AddOns.LoadAddOn then
-    ok, res = pcall(C_AddOns.LoadAddOn, RW.DB_ADDON)
-  elseif LoadAddOn then
-    ok, res = pcall(LoadAddOn, RW.DB_ADDON)
+  local loaded, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    loaded, reason, pcallOk, pcallErr = ns.CallLoadAddOn(RW.DB_ADDON)
   else
     loadErr = "Reward data could not be loaded (no LoadAddOn)."
     return false
   end
-  if not ok then
-    loadErr = "Reward data failed to load: " .. tostring(res)
+  if type(_G[RW.DB_ADDON]) == "table" then return adopt(_G[RW.DB_ADDON]) end
+  if not pcallOk then
+    if pcallErr == "no LoadAddOn" then
+      loadErr = "Reward data could not be loaded (no LoadAddOn)."
+    else
+      loadErr = "Reward data failed to load: " .. tostring(pcallErr)
+    end
     return false
   end
-  if type(_G[RW.DB_ADDON]) == "table" then return adopt(_G[RW.DB_ADDON]) end
+  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(RW.DB_ADDON, loaded, reason) or reason
+  if why == "DISABLED" then
+    loadErr = ns.AddOnDisabledMessage(RW.DB_ADDON)
+    return false
+  end
   loadErr = "Reward data is not installed. The ForeverPriceNotes_RewardDB folder is missing."
   return false
+end
+
+-- True when InCombatLockdown() itself returns true. Missing rewards uses this
+-- so a turned-off Reward DB is never labeled "load out of combat".
+function RW.CombatLockdown()
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) ~= "function" then return false end
+  local ok, v = pcall(fn)
+  return ok and v == true
+end
+
+-- Row label and detail for a Missing rewards row when reward data is not ready.
+-- Returns nil, nil when the reward data is loaded.
+function RW.MissingRewardsCopy()
+  if db then return nil, nil end
+  if RW.CombatLockdown() then
+    return "Missing rewards (load out of combat)",
+      "The reward data loads out of combat. Click the Missing rewards row again after the fight."
+  end
+  RW.Load()
+  if db then return nil, nil end
+  local err = loadErr or "Reward data did not load."
+  local row = "Missing rewards"
+  if type(err) == "string" and err:find("turned off", 1, true) then
+    row = "Missing rewards (Reward DB turned off)"
+  elseif type(err) == "string" and err:find("folder is missing", 1, true) then
+    row = "Missing rewards (Reward DB missing)"
+  elseif type(err) == "string" and err:find("out of combat", 1, true) then
+    row = "Missing rewards (load out of combat)"
+  end
+  return row, err
 end
 
 function RW.AdoptData(t)

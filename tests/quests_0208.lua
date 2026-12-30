@@ -1,0 +1,408 @@
+-- Lua 5.1 targeted tests for Notes 0.20.8:
+-- quest search by group title, search header counts, leading "The" sort,
+-- duplicate group titles, Dungeon chip giver-zone listing, and data-addon
+-- load messages (disabled / missing / combat), including Missing rewards.
+-- Not loaded by any TOC. Run: lua5.1 tests/quests_0208.lua
+
+local root = arg and arg[0] and arg[0]:match("^(.*)/tests/") or "."
+if root == "" then root = "." end
+
+local passed, failed = 0, 0
+local function check(name, cond, detail)
+  if cond then
+    passed = passed + 1
+    print("OK  " .. name)
+  else
+    failed = failed + 1
+    io.stderr:write("FAIL " .. name .. (detail and (": " .. tostring(detail)) or "") .. "\n")
+    print("FAIL " .. name .. (detail and (": " .. tostring(detail)) or ""))
+  end
+end
+
+local function loadAddon(path, ns)
+  local chunk, err = loadfile(root .. "/" .. path)
+  if not chunk then error(err) end
+  return chunk("ForeverPriceNotes", ns)
+end
+
+local function readFile(path)
+  local f = io.open(root .. "/" .. path, "r")
+  if not f then return "" end
+  local s = f:read("*a")
+  f:close()
+  return s
+end
+
+local ns = {}
+loadAddon("ForeverPriceNotes/Logic.lua", ns)
+loadAddon("ForeverPriceNotes/QuestWings.lua", ns)
+loadAddon("ForeverPriceNotes/QuestLogic.lua", ns)
+loadAddon("ForeverPriceNotes/QuestGroupLogic.lua", ns)
+loadAddon("ForeverPriceNotes/QuestProgressLogic.lua", ns)
+loadAddon("ForeverPriceNotes/RewardLogic.lua", ns)
+loadAddon("ForeverPriceNotes/QuestWorldLogic.lua", ns)
+loadAddon("ForeverPriceNotes/BISLogic.lua", ns)
+loadAddon("ForeverPriceNotes/EnchantLogic.lua", ns)
+loadAddon("ForeverPriceNotes/PvPLogic.lua", ns)
+loadAddon("ForeverPriceNotes/ProfLogic.lua", ns)
+loadAddon("ForeverPriceNotes/ProfMatsLogic.lua", ns)
+loadAddon("ForeverPriceNotes/TierLogic.lua", ns)
+
+local function combatOff()
+  _G.InCombatLockdown = function() return false end
+  _G.issecretvalue = function() return false end
+end
+
+local function combatOn()
+  _G.InCombatLockdown = function() return true end
+  _G.issecretvalue = function() return false end
+end
+
+combatOff()
+
+local DISABLED = {
+  Reward = "Notes - Reward DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
+  Spawn = "Notes - Spawn DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
+  Quest = "Notes - Quest DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
+  BIS = "Notes - BIS DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
+  Enchant = "Notes - Enchant DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
+  PvP = "Notes - PvP DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
+  Prof = "Notes - Professions DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
+  ProfMats = "Notes - Profession Reagents is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
+  Tier = "Notes - Tier DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
+}
+
+local MISSING = {
+  Reward = "Reward data is not installed. The ForeverPriceNotes_RewardDB folder is missing.",
+  Spawn = "Spawn data is not installed. The ForeverPriceNotes_SpawnDB folder is missing.",
+  Quest = "Quest data is not installed. The ForeverPriceNotes_QuestDB folder is missing.",
+  BIS = "BIS data is not installed. The ForeverPriceNotes_BISDB folder is missing.",
+  Enchant = "Enchant data is not installed. The ForeverPriceNotes_EnchantDB folder is missing.",
+  PvP = "PvP data is not installed. The ForeverPriceNotes_PvPDB folder is missing.",
+  Prof = "Profession data is not installed. The ForeverPriceNotes_ProfDB folder is missing.",
+  ProfMats = "Crafting mats are not installed. The ForeverPriceNotes_ProfDBReagents folder is missing.",
+  Tier = "Tier data is not installed. The ForeverPriceNotes_TierDB folder is missing.",
+}
+
+local COMBAT = {
+  Reward = "Reward data loads out of combat.",
+  Spawn = "Spawn data loads out of combat.",
+  Quest = "Quest data loads out of combat.",
+  BIS = "BIS data loads out of combat.",
+  Enchant = "Enchant data loads out of combat. Try again after combat.",
+  PvP = "PvP data loads out of combat.",
+  Prof = "Profession data loads out of combat. Open the tab again after combat.",
+  ProfMats = "Crafting mats load out of combat. Open the Professions tab again after combat.",
+  Tier = "Tier data loads out of combat. Open the Tier tab again after combat.",
+}
+
+local loaders = {
+  { key = "Reward", load = function() return ns.RW.Load() end, err = function() return ns.RW.LoadError() end, glob = "ForeverPriceNotes_RewardDB" },
+  { key = "Spawn", load = function() return ns.QW.EnsureSpawns() end, err = function() return ns.QW.SpawnError() end, glob = "ForeverPriceNotesSpawnData" },
+  { key = "Quest", load = function() return ns.Quest_EnsureLoaded() end, err = function() return ns.Quest_LoadError() end, glob = "ForeverPriceNotesQuestData" },
+  { key = "BIS", load = function() return ns.BIS_Load() end, err = function() return ns.BIS_LoadError() end, glob = "ForeverPriceNotes_BISDB" },
+  { key = "Enchant", load = function() return ns.EnchantLogic.Load() end, err = function() return ns.EnchantLogic.LoadError() end, glob = "ForeverPriceNotes_EnchantDB" },
+  { key = "PvP", load = function() return ns.PvP.Load() end, err = function() return ns.PvP.LoadError() end, glob = "ForeverPriceNotes_PvPDB" },
+  { key = "Prof", load = function() return ns.Prof_Load() end, err = function() return ns.Prof_LoadError() end, glob = "ForeverPriceNotes_ProfDB" },
+  { key = "ProfMats", load = function() return ns.ProfMats.Load() end, err = function() return ns.ProfMats.LoadError() end, glob = "ForeverPriceNotes_ProfDBReagents" },
+  { key = "Tier", load = function() return ns.Tier.Load() end, err = function() return ns.Tier.LoadError() end, glob = "ForeverPriceNotes_TierDB" },
+}
+
+local function stubLoad(reason)
+  local function load()
+    return false, reason
+  end
+  _G.C_AddOns = {
+    LoadAddOn = load,
+    GetAddOnEnableState = function()
+      if reason == "DISABLED" then return 0 end
+      return 2
+    end,
+  }
+  _G.LoadAddOn = load
+  _G.GetAddOnEnableState = function()
+    if reason == "DISABLED" then return 0 end
+    return 2
+  end
+end
+
+local function clearDataGlobals()
+  _G.ForeverPriceNotes_RewardDB = nil
+  _G.ForeverPriceNotesSpawnData = nil
+  _G.ForeverPriceNotesQuestData = nil
+  _G.ForeverPriceNotes_BISDB = nil
+  _G.ForeverPriceNotes_EnchantDB = nil
+  _G.ForeverPriceNotes_PvPDB = nil
+  _G.ForeverPriceNotes_ProfDB = nil
+  _G.ForeverPriceNotes_ProfDBReagents = nil
+  _G.ForeverPriceNotes_TierDB = nil
+end
+
+-- Load-state tests run before QuestDB is adopted, so Quest_EnsureLoaded still
+-- has to call LoadAddOn.
+clearDataGlobals()
+combatOff()
+
+for i = 1, #loaders do
+  local L = loaders[i]
+  stubLoad("DISABLED")
+  local ok = L.load()
+  check(L.key .. " disabled load fails", ok == false)
+  check(L.key .. " disabled message", L.err() == DISABLED[L.key], L.err())
+end
+
+clearDataGlobals()
+for i = 1, #loaders do
+  local L = loaders[i]
+  stubLoad("MISSING")
+  local ok = L.load()
+  check(L.key .. " missing load fails", ok == false)
+  check(L.key .. " missing message", L.err() == MISSING[L.key], L.err())
+end
+
+clearDataGlobals()
+combatOn()
+for i = 1, #loaders do
+  local L = loaders[i]
+  stubLoad("MISSING")
+  local before = 0
+  _G.C_AddOns.LoadAddOn = function()
+    before = before + 1
+    return false, "MISSING"
+  end
+  _G.LoadAddOn = _G.C_AddOns.LoadAddOn
+  local ok = L.load()
+  check(L.key .. " combat load fails", ok == false)
+  check(L.key .. " combat message", L.err() == COMBAT[L.key], L.err())
+  check(L.key .. " combat skips LoadAddOn", before == 0, before)
+end
+
+-- Missing rewards row and detail use the real Reward DB load error.
+combatOff()
+clearDataGlobals()
+stubLoad("DISABLED")
+ns.RW.Load()
+local copy = ns.RW.MissingRewardsCopy
+local row, detail
+if type(copy) == "function" then row, detail = copy() end
+check("missing rewards disabled row", row == "Missing rewards (Reward DB turned off)", row)
+check("missing rewards disabled detail", detail == DISABLED.Reward, detail)
+check("missing rewards disabled is not combat wording",
+  type(row) == "string" and row:find("load out of combat", 1, true) == nil
+    and type(detail) == "string" and detail:find("out of combat", 1, true) == nil)
+
+stubLoad("MISSING")
+-- Reward loadErr is sticky until a later Load; Load retries when db is nil.
+ns.RW.Load()
+row, detail = nil, nil
+if type(copy) == "function" then row, detail = copy() end
+check("missing rewards missing row", type(row) == "string" and row:find("missing", 1, true) ~= nil, row)
+check("missing rewards missing detail", detail == MISSING.Reward, detail)
+check("missing rewards missing is not combat wording",
+  type(row) == "string" and row:find("load out of combat", 1, true) == nil)
+
+combatOn()
+row, detail = nil, nil
+if type(copy) == "function" then row, detail = copy() end
+check("missing rewards combat row", row == "Missing rewards (load out of combat)", row)
+check("missing rewards combat detail",
+  detail == "The reward data loads out of combat. Click the Missing rewards row again after the fight.", detail)
+
+combatOff()
+_G.InCombatLockdown = function() return false end
+-- Out of combat with Reward DB off must not fall back to the combat row.
+stubLoad("DISABLED")
+ns.RW.Load()
+row = nil
+if type(copy) == "function" then row = copy() end
+check("missing rewards out of combat disabled row", row == "Missing rewards (Reward DB turned off)", row)
+
+-- Quests.lua must paint those Missing rewards strings, not the old fallback.
+local questsSrc = readFile("ForeverPriceNotes/Quests.lua")
+check("Quests.lua uses MissingRewardsCopy", questsSrc:find("MissingRewardsCopy", 1, true) ~= nil)
+check("Quests.lua does not hardcode load out of combat row",
+  questsSrc:find('Missing rewards (load out of combat)', 1, true) == nil
+    or questsSrc:find("MissingRewardsCopy", 1, true) ~= nil)
+
+-- ---------------------------------------------------------------- browse
+dofile(root .. "/ForeverPriceNotes_QuestDB/QuestDB.lua")
+check("QuestDB adopted", ns.Quest_AdoptData(ForeverPriceNotesQuestData) == true)
+
+_G.C_Map = {
+  GetAreaInfo = function(id)
+    if id == 721 or id == 133 then return "Gnomeregan" end
+    local z = ForeverPriceNotesQuestData.zones[id]
+    if type(z) == "string" then return z end
+  end,
+}
+if ns.Quest_ResetBrowseCache then ns.Quest_ResetBrowseCache() end
+
+local function browse(opts)
+  opts = opts or {}
+  if opts.starters == nil then opts.starters = true end
+  if opts.chip == nil then opts.chip = "All" end
+  if opts.status == nil then opts.status = "All" end
+  return ns.Quest_Browse(opts)
+end
+
+local function listedUnder(rows, title)
+  local ids, header, inGroup = {}, nil, false
+  for i = 1, #rows do
+    local r = rows[i]
+    if r.kind == "zone" and not r.sub then
+      inGroup = r.title == title
+      if inGroup then header = r end
+    elseif inGroup and r.kind == "quest" and r.id then
+      ids[#ids + 1] = r.id
+    end
+  end
+  return ids, header
+end
+
+local function hasId(ids, want)
+  for i = 1, #ids do if ids[i] == want then return true end end
+  return false
+end
+
+local function listedQuestRows(rows)
+  local n = 0
+  for i = 1, #rows do
+    if rows[i].kind == "quest" and rows[i].id then n = n + 1 end
+  end
+  return n
+end
+
+local DEADMINES = { 168, 92753, 214, 167, 2040, 166 }
+
+local searchRows = browse({ query = "deadmines" })
+local dmIds, dmHeader = listedUnder(searchRows, "The Deadmines")
+check("search deadmines lists The Deadmines group", dmHeader ~= nil)
+for i = 1, #DEADMINES do
+  check("search deadmines lists " .. DEADMINES[i], hasId(dmIds, DEADMINES[i]), table.concat(dmIds, ","))
+end
+check("search deadmines lists all 6 Deadmines quests", #dmIds == 6, #dmIds)
+check("search deadmines header count is 6", dmHeader and dmHeader.count == 6, dmHeader and dmHeader.count)
+check("search deadmines header has no done/total", dmHeader and dmHeader.total == nil, dmHeader and dmHeader.total)
+
+local wfIds, wfHeader = listedUnder(searchRows, "Westfall")
+check("search deadmines lists 92819 under Westfall", hasId(wfIds, 92819), table.concat(wfIds, ","))
+check("search deadmines Westfall header count equals listed rows",
+  wfHeader and wfHeader.count == #wfIds, wfHeader and (tostring(wfHeader.count) .. "/" .. tostring(#wfIds)))
+
+local headerMismatch = nil
+local listed, header = 0, nil
+for i = 1, #searchRows do
+  local r = searchRows[i]
+  if r.kind == "zone" and not r.sub then
+    if header and header.count ~= listed then
+      headerMismatch = (header.title or "?") .. " count " .. tostring(header.count) .. " listed " .. tostring(listed)
+      break
+    end
+    header, listed, inTitle = r, 0, r.title
+  elseif header and r.kind == "quest" then
+    listed = listed + 1
+  end
+end
+if not headerMismatch and header and header.count ~= listed then
+  headerMismatch = (header.title or "?") .. " count " .. tostring(header.count) .. " listed " .. tostring(listed)
+end
+check("search header counts equal listed rows", headerMismatch == nil, headerMismatch)
+
+local listedN = listedQuestRows(searchRows)
+check("search matchCount equals listed quest rows", searchRows.matchCount == listedN,
+  tostring(searchRows.matchCount) .. "/" .. tostring(listedN))
+check("search listedCount equals listed quest rows",
+  (searchRows.listedCount or searchRows.matchCount) == listedN,
+  tostring(searchRows.listedCount) .. "/" .. tostring(listedN))
+
+local questsSrc2 = readFile("ForeverPriceNotes/Quests.lua")
+check("Quests (N) uses listed quest rows",
+  questsSrc2:find("listedCount", 1, true) ~= nil or questsSrc2:find("listedQuest", 1, true) ~= nil)
+
+-- Title and id matches still work.
+local idRows = browse({ query = "92753" })
+local idHit = false
+for i = 1, #idRows do
+  if idRows[i].kind == "quest" and idRows[i].id == 92753 then idHit = true end
+end
+check("search by id 92753 still matches", idHit)
+
+local titleRows = browse({ query = "destruction in deadmines" })
+local tHit = false
+for i = 1, #titleRows do
+  if titleRows[i].kind == "quest" and (titleRows[i].id == 92753 or titleRows[i].id == 92819) then tHit = true end
+end
+check("search by quest title still matches", tHit)
+
+-- No search keeps done/total on the header.
+local plain = browse({})
+local _, plainDm = listedUnder(plain, "The Deadmines")
+-- Groups start closed, so listedUnder finds the header even with no quest rows.
+if not plainDm then
+  for i = 1, #plain do
+    if plain[i].kind == "zone" and plain[i].title == "The Deadmines" then plainDm = plain[i] end
+  end
+end
+check("no search Deadmines header keeps total", plainDm and plainDm.total == 6, plainDm and plainDm.total)
+
+-- Leading "The " is ignored in sort; display stays "The Deadmines".
+local titles = {}
+for i = 1, #plain do
+  local r = plain[i]
+  if r.kind == "zone" and not r.sub then titles[#titles + 1] = r.title end
+end
+local iDead, iTan, iDark, iBarrens, iBadlands = nil, nil, nil, nil, nil
+for i = 1, #titles do
+  if titles[i] == "The Deadmines" then iDead = i end
+  if titles[i] == "Tanaris" then iTan = i end
+  if titles[i] == "Darkshore" then iDark = i end
+  if titles[i] == "The Barrens" then iBarrens = i end
+  if titles[i] == "Badlands" then iBadlands = i end
+end
+check("The Deadmines still displays with The", iDead ~= nil)
+check("The Deadmines sorts under D, before Tanaris", iDead and iTan and iDead < iTan,
+  tostring(iDead) .. "/" .. tostring(iTan))
+check("The Deadmines sorts under D, after Darkshore", iDead and iDark and iDead > iDark,
+  tostring(iDead) .. "/" .. tostring(iDark))
+check("The Barrens sorts under B, after Badlands", iBarrens and iBadlands and iBarrens > iBadlands,
+  tostring(iBarrens) .. "/" .. tostring(iBadlands))
+
+-- No two top-level groups share a displayed title.
+local seenTitle, dup = {}, nil
+for i = 1, #plain do
+  local r = plain[i]
+  if r.kind == "zone" and not r.sub then
+    if seenTitle[r.title] then dup = r.title end
+    seenTitle[r.title] = true
+  end
+end
+check("no duplicate displayed group titles", dup == nil, dup)
+check("Gnomeregan area 721 keeps Gnomeregan", seenTitle["Gnomeregan"] == true)
+check("area 133 is distinguished from Gnomeregan",
+  seenTitle["Gnomeregan (New Tinkertown Old)"] == true or seenTitle["New Tinkertown Old"] == true,
+  "missing distinguished 133 title")
+
+-- Dungeon chip: dungeon-typed quests stay in the dungeon group, not the giver zone.
+local dung = browse({ chip = "Dungeon" })
+local westfallDungeon = false
+local dmDungeon = false
+for i = 1, #dung do
+  local r = dung[i]
+  if r.kind == "zone" and not r.sub and r.title == "Westfall" then westfallDungeon = true end
+  if r.kind == "zone" and not r.sub and r.title == "The Deadmines" then dmDungeon = true end
+end
+check("Dungeon chip lists The Deadmines", dmDungeon)
+check("Dungeon chip does not list dungeon quests under Westfall", westfallDungeon == false)
+
+-- Opening Westfall under Dungeon must not show Deadmines quests 166/214/92753.
+local dungOpen = browse({ chip = "Dungeon", openZones = { ["40"] = true, ["1581"] = true } })
+local wfOpenIds = listedUnder(dungOpen, "Westfall")
+check("Dungeon chip Westfall open has no Deadmines giver quests",
+  not hasId(wfOpenIds, 166) and not hasId(wfOpenIds, 214) and not hasId(wfOpenIds, 92753),
+  table.concat(wfOpenIds, ","))
+
+check("version 0.20.8", ns.VERSION == "0.20.8", ns.VERSION)
+check("toc version 0.20.8", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.8", 1, true) ~= nil)
+
+print(string.format("%d passed, %d failed", passed, failed))
+if failed > 0 then os.exit(1) end

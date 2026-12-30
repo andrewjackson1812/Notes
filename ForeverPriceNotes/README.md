@@ -1,4 +1,14 @@
-# Notes 0.20.7
+# Notes 0.20.8
+
+## 0.20.8 (30 Dec 2026): Quest search, group titles, Dungeon chip, data-addon load messages
+
+- Search matches a group's displayed title (zone, dungeon, raid, wing) and lists every quest in that group that passes the other active filters, including Repeatable, Daily, Event, and Can't do. Title and id matches still work. Searching `deadmines` lists all 6 Deadmines quests (`z=1581`: 168, 92753, 214, 167, 2040, 166) plus 92819 under Westfall as a title match.
+- While a search is active, each group header shows the count of quests listed under it, for example `The Deadmines (6)`. With no search the header keeps done/total. `Quests (N)` and `N shown` equal the quest rows listed.
+- Group titles sort ignoring a leading `The `. The displayed title is unchanged, so The Deadmines sorts under D.
+- While the Dungeon chip is on, dungeon-typed quests list only under their dungeon group, not again under the giver's open-world zone.
+- No two groups share a displayed title. When two area ids are the same baked place they merge. When the baked names differ, the header adds a distinguisher: area 133 shows `Gnomeregan (New Tinkertown Old)` if the client names both 721 and 133 Gnomeregan. Unnamed areas show `Unknown zone (<id>)`.
+- Every data-addon load (Reward, Spawn, Quest, BIS, Enchant, PvP, Prof, ProfMats, Tier) captures `LoadAddOn`'s reason and, when present, `C_AddOns.GetAddOnEnableState` / `GetAddOnEnableState`. A turned-off addon says it is turned off for this character. A missing folder keeps the folder-is-missing message. Combat keeps the combat message. The Missing rewards row uses that real error: a turned-off Reward DB reads `Missing rewards (Reward DB turned off)`, and `load out of combat` appears only when `InCombatLockdown()` is true.
+- Version 0.20.8 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/quests_0208.lua`. Checksums: `ForeverPriceNotes_v0.20.8.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.7 (28 Dec 2026): Mining minimap hollow nodes, opacity, route direction, Prev
 

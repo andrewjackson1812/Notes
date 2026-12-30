@@ -128,11 +128,24 @@ function W.EnsureSpawns()
     spawnErr = "Spawn data loads out of combat."
     return false
   end
-  local load = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
-  if type(load) ~= "function" then spawnErr = "no LoadAddOn"; return false end
-  local ok, res = pcall(load, ns.QW_SPAWN_ADDON)
+  local loaded, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    loaded, reason, pcallOk, pcallErr = ns.CallLoadAddOn(ns.QW_SPAWN_ADDON)
+  else
+    spawnErr = "no LoadAddOn"
+    return false
+  end
   if type(ForeverPriceNotesSpawnData) == "table" then return adopt(ForeverPriceNotesSpawnData) end
-  spawnErr = "Spawn data did not load (" .. tostring(ok and res or "error") .. ")."
+  if not pcallOk then
+    spawnErr = "Spawn data did not load (" .. tostring(pcallErr or "error") .. ")."
+    return false
+  end
+  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(ns.QW_SPAWN_ADDON, loaded, reason) or reason
+  if why == "DISABLED" then
+    spawnErr = ns.AddOnDisabledMessage(ns.QW_SPAWN_ADDON)
+    return false
+  end
+  spawnErr = "Spawn data is not installed. The ForeverPriceNotes_SpawnDB folder is missing."
   return false
 end
 

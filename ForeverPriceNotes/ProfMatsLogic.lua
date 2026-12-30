@@ -70,11 +70,9 @@ function M.Load()
     return false
   end
   loadErr = nil
-  local ok
-  if C_AddOns and C_AddOns.LoadAddOn then
-    ok = pcall(C_AddOns.LoadAddOn, M.DB_ADDON)
-  elseif LoadAddOn then
-    ok = pcall(LoadAddOn, M.DB_ADDON)
+  local didLoad, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    didLoad, reason, pcallOk, pcallErr = ns.CallLoadAddOn(M.DB_ADDON)
   else
     loadErr = "Crafting mats could not be loaded (no LoadAddOn)."
     return false
@@ -84,8 +82,14 @@ function M.Load()
     loadErr = nil
     return true
   end
-  if not ok then
-    loadErr = "Crafting mats could not be loaded."
+  if not pcallOk then
+    loadErr = pcallErr == "no LoadAddOn" and "Crafting mats could not be loaded (no LoadAddOn)."
+      or "Crafting mats could not be loaded."
+    return false
+  end
+  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(M.DB_ADDON, didLoad, reason) or reason
+  if why == "DISABLED" then
+    loadErr = ns.AddOnDisabledMessage(M.DB_ADDON)
     return false
   end
   loadErr = "Crafting mats are not installed. The ForeverPriceNotes_ProfDBReagents folder is missing."

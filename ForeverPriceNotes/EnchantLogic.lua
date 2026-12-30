@@ -26,15 +26,25 @@ function EL.Load()
     loadErr = "Enchant data loads out of combat. Try again after combat."
     return false
   end
-  local load = (C_AddOns and C_AddOns.LoadAddOn) or rawget(_G, "LoadAddOn")
-  if type(load) ~= "function" then
+  local loaded, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    loaded, reason, pcallOk, pcallErr = ns.CallLoadAddOn(EL.DB_ADDON)
+  else
     loadErr = "Enchant data could not be loaded (no LoadAddOn)."
     return false
   end
-  local ok = pcall(load, EL.DB_ADDON)
   if type(ForeverPriceNotes_EnchantDB) == "table" and adopt(ForeverPriceNotes_EnchantDB) then return true end
-  loadErr = ok and "Enchant data is not installed. The ForeverPriceNotes_EnchantDB folder is missing."
-    or "Enchant data could not be loaded."
+  if not pcallOk then
+    loadErr = pcallErr == "no LoadAddOn" and "Enchant data could not be loaded (no LoadAddOn)."
+      or "Enchant data could not be loaded."
+    return false
+  end
+  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(EL.DB_ADDON, loaded, reason) or reason
+  if why == "DISABLED" then
+    loadErr = ns.AddOnDisabledMessage(EL.DB_ADDON)
+    return false
+  end
+  loadErr = "Enchant data is not installed. The ForeverPriceNotes_EnchantDB folder is missing."
   return false
 end
 

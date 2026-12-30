@@ -3,7 +3,7 @@
 
 local _, ns = ...
 
-ns.VERSION = "0.20.7"
+ns.VERSION = "0.20.8"
 
 -- True when a protected LoadAddOn must not run.
 -- A missing InCombatLockdown (unit tests, or a client without that API) is
@@ -19,6 +19,92 @@ function ns.IsInCombat()
     if not oks or s == true then return true end
   end
   return v == true
+end
+
+-- 0.20.8: LoadOnDemand child addons. Capture LoadAddOn's loaded flag and
+-- reason, and the enable state, so a turned-off folder is not reported as
+-- missing. Guarded: a client without these APIs is treated as unknown.
+ns.DATA_ADDON_TITLE = {
+  ForeverPriceNotes_RewardDB = "Notes - Reward DB",
+  ForeverPriceNotes_SpawnDB = "Notes - Spawn DB",
+  ForeverPriceNotes_QuestDB = "Notes - Quest DB",
+  ForeverPriceNotes_BISDB = "Notes - BIS DB",
+  ForeverPriceNotes_EnchantDB = "Notes - Enchant DB",
+  ForeverPriceNotes_PvPDB = "Notes - PvP DB",
+  ForeverPriceNotes_ProfDB = "Notes - Professions DB",
+  ForeverPriceNotes_ProfDBReagents = "Notes - Profession Reagents",
+  ForeverPriceNotes_TierDB = "Notes - Tier DB",
+}
+
+function ns.AddOnDisabledMessage(addonName)
+  local title = (ns.DATA_ADDON_TITLE and ns.DATA_ADDON_TITLE[addonName]) or tostring(addonName or "Notes")
+  return title .. " is turned off for this character. Turn it on in the AddOns list at character select, then /reload."
+end
+
+function ns.AddOnEnableState(name)
+  if type(name) ~= "string" or name == "" then return nil end
+  local C = rawget(_G, "C_AddOns")
+  if type(C) == "table" and type(C.GetAddOnEnableState) == "function" then
+    local ok, st = pcall(C.GetAddOnEnableState, name)
+    if ok and type(st) == "number" then return st end
+    local un = rawget(_G, "UnitName")
+    if type(un) == "function" then
+      local okn, player = pcall(un, "player")
+      if okn and player then
+        ok, st = pcall(C.GetAddOnEnableState, name, player)
+        if ok and type(st) == "number" then return st end
+      end
+    end
+  end
+  local fn = rawget(_G, "GetAddOnEnableState")
+  if type(fn) == "function" then
+    local un = rawget(_G, "UnitName")
+    if type(un) == "function" then
+      local okn, player = pcall(un, "player")
+      if okn and player then
+        local ok, st = pcall(fn, player, name)
+        if ok and type(st) == "number" then return st end
+      end
+    end
+    local ok, st = pcall(fn, name)
+    if ok and type(st) == "number" then return st end
+  end
+  return nil
+end
+
+function ns.AddOnIsDisabled(name)
+  return ns.AddOnEnableState(name) == 0
+end
+
+-- loaded, reason, pcallOk, pcallErr. reason is LoadAddOn's second return
+-- ("DISABLED", "MISSING", ...). Never calls LoadAddOn; the caller already
+-- refused combat.
+function ns.CallLoadAddOn(name)
+  local load
+  local C = rawget(_G, "C_AddOns")
+  if type(C) == "table" and type(C.LoadAddOn) == "function" then
+    load = C.LoadAddOn
+  else
+    load = rawget(_G, "LoadAddOn")
+  end
+  if type(load) ~= "function" then
+    return false, nil, false, "no LoadAddOn"
+  end
+  local pok, loaded, reason = pcall(load, name)
+  if not pok then
+    return false, nil, false, loaded
+  end
+  return loaded and true or false, reason, true, nil
+end
+
+function ns.DataAddonFailReason(addonName, loaded, reason)
+  if reason == "DISABLED" or ns.AddOnIsDisabled(addonName) then
+    return "DISABLED"
+  end
+  if reason == "MISSING" or not loaded then
+    return "MISSING"
+  end
+  return reason
 end
 
 -- ---------------------------------------------------------------- menus (0.3.50, Tim t6902u / dropdown.mov)

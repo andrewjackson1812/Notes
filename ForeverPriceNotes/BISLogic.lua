@@ -81,21 +81,28 @@ function ns.BIS_Load()
     loadErr = "BIS data loads out of combat."
     return false
   end
-  local ok, res
-  if C_AddOns and C_AddOns.LoadAddOn then
-    ok, res = pcall(C_AddOns.LoadAddOn, ns.BIS_DB_ADDON)
-  elseif LoadAddOn then
-    ok, res = pcall(LoadAddOn, ns.BIS_DB_ADDON)
+  local loaded, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    loaded, reason, pcallOk, pcallErr = ns.CallLoadAddOn(ns.BIS_DB_ADDON)
   else
     loadErr = "BIS data could not be loaded (no LoadAddOn)."
     return false
   end
-  if not ok then
-    loadErr = "BIS data failed to load: " .. tostring(res)
-    return false
-  end
   if type(ForeverPriceNotes_BISDB) == "table" then
     return adopt(ForeverPriceNotes_BISDB)
+  end
+  if not pcallOk then
+    if pcallErr == "no LoadAddOn" then
+      loadErr = "BIS data could not be loaded (no LoadAddOn)."
+    else
+      loadErr = "BIS data failed to load: " .. tostring(pcallErr)
+    end
+    return false
+  end
+  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(ns.BIS_DB_ADDON, loaded, reason) or reason
+  if why == "DISABLED" then
+    loadErr = ns.AddOnDisabledMessage(ns.BIS_DB_ADDON)
+    return false
   end
   loadErr = "BIS data is not installed. The ForeverPriceNotes_BISDB folder is missing."
   return false

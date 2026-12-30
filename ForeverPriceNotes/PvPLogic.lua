@@ -163,21 +163,28 @@ function P.Load()
     loadErr = "PvP data loads out of combat."
     return false
   end
-  local ok, res
-  if C_AddOns and C_AddOns.LoadAddOn then
-    ok, res = pcall(C_AddOns.LoadAddOn, P.DB_ADDON)
-  elseif LoadAddOn then
-    ok, res = pcall(LoadAddOn, P.DB_ADDON)
+  local loaded, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    loaded, reason, pcallOk, pcallErr = ns.CallLoadAddOn(P.DB_ADDON)
   else
     loadErr = "PvP data could not be loaded (no LoadAddOn)."
     return false
   end
-  if not ok then
-    loadErr = "PvP data failed to load: " .. tostring(res)
-    return false
-  end
   if type(ForeverPriceNotes_PvPDB) == "table" then
     return P.Adopt(ForeverPriceNotes_PvPDB)
+  end
+  if not pcallOk then
+    if pcallErr == "no LoadAddOn" then
+      loadErr = "PvP data could not be loaded (no LoadAddOn)."
+    else
+      loadErr = "PvP data failed to load: " .. tostring(pcallErr)
+    end
+    return false
+  end
+  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(P.DB_ADDON, loaded, reason) or reason
+  if why == "DISABLED" then
+    loadErr = ns.AddOnDisabledMessage(P.DB_ADDON)
+    return false
   end
   loadErr = "PvP data is not installed. The ForeverPriceNotes_PvPDB folder is missing."
   return false

@@ -160,11 +160,9 @@ function ns.Prof_Load()
     return false
   end
   loadErr = nil
-  local ok
-  if C_AddOns and C_AddOns.LoadAddOn then
-    ok = pcall(C_AddOns.LoadAddOn, ns.PROF_DB_ADDON)
-  elseif LoadAddOn then
-    ok = pcall(LoadAddOn, ns.PROF_DB_ADDON)
+  local loaded, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    loaded, reason, pcallOk, pcallErr = ns.CallLoadAddOn(ns.PROF_DB_ADDON)
   else
     loadErr = "Profession data could not be loaded (no LoadAddOn)."
     return false
@@ -172,8 +170,14 @@ function ns.Prof_Load()
   if type(ForeverPriceNotes_ProfDB) == "table" then
     return adopt(ForeverPriceNotes_ProfDB)
   end
-  if not ok then
-    loadErr = "Profession data could not be loaded."
+  if not pcallOk then
+    loadErr = pcallErr == "no LoadAddOn" and "Profession data could not be loaded (no LoadAddOn)."
+      or "Profession data could not be loaded."
+    return false
+  end
+  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(ns.PROF_DB_ADDON, loaded, reason) or reason
+  if why == "DISABLED" then
+    loadErr = ns.AddOnDisabledMessage(ns.PROF_DB_ADDON)
     return false
   end
   loadErr = "Profession data is not installed. The ForeverPriceNotes_ProfDB folder is missing."

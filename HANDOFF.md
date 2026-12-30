@@ -1,11 +1,11 @@
-# Notes (ForeverPriceNotes) 0.20.7: handoff notes
+# Notes (ForeverPriceNotes) 0.20.8: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.7** (Interface 16001). This branch is 0.20.7 (Mining minimap hollow nodes, opacity, route direction, Prev, Hyjal road count), based on `main` at 0.20.6.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6 and 0.20.7 are not installed or checked in game yet.
+- Version **0.20.8** (Interface 16001). This branch is 0.20.8 (quest search by group title, search header counts, leading The sort, Dungeon chip grouping, duplicate group titles, data-addon load messages), based on `main` at 0.20.7.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6, 0.20.7, and 0.20.8 are not installed or checked in game yet.
 - Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), #24 (0.20.4), and #25 (0.20.5) are merged into `main`.
 
 ## What the addon does
@@ -52,6 +52,20 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.20.8
+
+Quest search, group titles, Dungeon chip, and data-addon load messages. Branch `cursor/fpn-0208-quest-search-load-d235`, based on `main` at 0.20.7. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **Search.** A folded query that matches a group's displayed title lists every quest in that group that still passes status and the other filters, including Repeatable / Daily / Event / Can't do. Title and id matches still work. Searching `deadmines` lists all 6 Deadmines quests plus 92819 under Westfall.
+- **Search counts.** While searching, each group header shows the listed quest count (`The Deadmines (6)`). With no search, headers keep done/total. `Quests (N)` and `N shown` equal the quest rows listed.
+- **Sort.** Group titles sort ignoring a leading `The `. Display is unchanged.
+- **Dungeon chip.** While Dungeon is on, dungeon-typed quests list only under their dungeon group, not again under the giver's open-world zone. Chip All still lists a dungeon quest under its giver zone.
+- **Duplicate titles.** Same baked place merges. Different baked names get a distinguisher. Area 133 shows `Gnomeregan (New Tinkertown Old)` when the client names both 721 and 133 Gnomeregan. Unnamed areas show `Unknown zone (<id>)`.
+- **Load messages.** Reward, Spawn, Quest, BIS, Enchant, PvP, Prof, ProfMats, and Tier capture `LoadAddOn`'s reason and the guarded enable-state APIs. DISABLED, MISSING, and combat each have their own message. Missing rewards uses the real Reward DB error.
+- Targeted tests: `tests/quests_0208.lua`. Checksums: `ForeverPriceNotes_v0.20.8.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/QuestLogic.lua`, `Quests.lua`, `Logic.lua`, `RewardLogic.lua`, `QuestWorldLogic.lua`, `BISLogic.lua`, `EnchantLogic.lua`, `PvPLogic.lua`, `ProfLogic.lua`, `ProfMatsLogic.lua`, `TierLogic.lua`, TOC, docs, `tests/quests_0208.lua`.
 
 ## 0.20.7
 

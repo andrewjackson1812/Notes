@@ -10,6 +10,7 @@ Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide no
 - While the Dungeon chip is on, dungeon-typed quests list only under their dungeon group.
 - Two area ids that resolve to the same displayed name no longer share a header, and titles never show a raw area id. Unnamed areas merge into one `Unknown zone` group. Area 133 shows `Gnomeregan (New Tinkertown Old)`.
 - Search trims spaces and ignores apostrophes and punctuation. A leading `The ` is stripped from the query only. A query that is only spaces or punctuation is no search. Data-addon load errors distinguish turned off, missing, corrupt, wrong version, and combat. The Missing rewards row uses that real error.
+- The Explorer waypoint arrow's ‹ and › buttons stay clickable in combat. The arrow body, close, and Stop stay click-through in combat.
 
 ## 0.20.7
 

@@ -575,6 +575,191 @@ if wingKey then
     tostring(parentCount) .. "/" .. tostring(listedUnderParent))
 end
 
+-- Explorer arrow: ‹ › stay clickable in combat; the arrow body, X, and Stop do not.
+do
+  local savedCreate = _G.CreateFrame
+  local savedParent = _G.UIParent
+  local savedCombat = _G.InCombatLockdown
+  local savedSecret = _G.issecretvalue
+  local savedUnit = _G.UnitName
+  local savedRealm = _G.GetRealmName
+  local savedMap = _G.C_Map
+  local savedFacing = _G.GetPlayerFacing
+  local savedTip = _G.GameTooltip
+  local moves = 0
+  local function arrowWidget(name, typ, parent)
+    local t = {
+      _name = name, _type = typ or "Frame", _scripts = {}, _events = {},
+      _shown = true, _kids = {}, _parent = parent, _w = 184, _h = 128,
+      _text = "", _mouse = true,
+    }
+    function t:SetScript(ev, fn) self._scripts[ev] = fn end
+    function t:GetScript(ev) return self._scripts[ev] end
+    function t:RegisterEvent(ev) self._events[ev] = true end
+    function t:UnregisterEvent(ev) self._events[ev] = nil end
+    function t:SetPoint() end
+    function t.ClearAllPoints() end
+    function t.SetAllPoints() end
+    function t:SetSize(w, h) self._w, self._h = w, h end
+    function t:SetWidth(w) self._w = w end
+    function t:SetHeight(h) self._h = h end
+    function t:GetWidth() return self._w end
+    function t:GetHeight() return self._h end
+    function t:Show() self._shown = true end
+    function t:Hide() self._shown = false end
+    function t:IsShown() return self._shown end
+    function t:EnableMouse(v) self._mouse = v and true or false end
+    function t:IsMouseEnabled() return self._mouse == true end
+    function t:SetText(s) self._text = s or "" end
+    function t:GetText() return self._text end
+    function t.SetTextColor() end
+    function t:CreateFontString()
+      local fs = arrowWidget((self._name or "anon") .. "FS", "FontString", self)
+      self._kids[#self._kids + 1] = fs
+      return fs
+    end
+    function t:CreateTexture()
+      local tex = arrowWidget((self._name or "anon") .. "Tex", "Texture", self)
+      function tex.SetColorTexture() end
+      function tex.SetTexture() end
+      self._kids[#self._kids + 1] = tex
+      return tex
+    end
+    function t:CreateLine()
+      local line = arrowWidget((self._name or "anon") .. "Line", "Line", self)
+      function line.SetStartPoint() end
+      function line.SetEndPoint() end
+      function line.SetThickness() end
+      function line.SetColorTexture() end
+      return line
+    end
+    function t.SetFrameStrata() end
+    function t.SetClampedToScreen() end
+    function t.SetMovable() end
+    function t.RegisterForDrag() end
+    function t:StartMoving() moves = moves + 1 end
+    function t.StopMovingOrSizing() end
+    function t.SetScale() end
+    function t.SetAlpha() end
+    function t.GetEffectiveScale() return 1 end
+    function t.RegisterForClicks() end
+    setmetatable(t, {
+      __index = function(self, k)
+        if type(k) ~= "string" or k:sub(1, 1) == "_" then return nil end
+        local fn = function(s) return s end
+        rawset(self, k, fn)
+        return fn
+      end,
+    })
+    return t
+  end
+  _G.UIParent = arrowWidget("UIParent", "Frame")
+  _G.UIParent.GetEffectiveScale = function() return 1 end
+  _G.CreateFrame = function(typ, fname, parent)
+    local f = arrowWidget(fname or typ or "Frame", typ, parent or _G.UIParent)
+    if parent and parent._kids then
+      parent._kids[#parent._kids + 1] = f
+    end
+    if fname then _G[fname] = f end
+    return f
+  end
+  _G.GameTooltip = arrowWidget("GameTooltip", "GameTooltip")
+  function _G.GameTooltip.SetOwner() end
+  function _G.GameTooltip:SetText(s) self._text = s end
+  function _G.GameTooltip.Show() end
+  function _G.GameTooltip.Hide() end
+  _G.issecretvalue = function() return false end
+  _G.UnitName = function() return "Tester" end
+  _G.GetRealmName = function() return "Forever" end
+  _G.GetPlayerFacing = function() return 0 end
+  _G.C_Map = {
+    GetBestMapForUnit = function() return 1429 end,
+    GetPlayerMapPosition = function()
+      return { x = 0.5, y = 0.5, GetXY = function() return 0.5, 0.5 end }
+    end,
+    GetMapInfo = function()
+      return { name = "Elwynn Forest", mapType = 3, parentMapID = 1415 }
+    end,
+    GetWorldPosFromMapPos = function() return 0, 0, 0 end,
+  }
+  local arrowNs = {}
+  loadAddon("ForeverPriceNotes/Logic.lua", arrowNs)
+  loadAddon("ForeverPriceNotes/TravelArrowLogic.lua", arrowNs)
+  loadAddon("ForeverPriceNotes/TravelArrow.lua", arrowNs)
+  local db = { travelArrow = {} }
+  arrowNs.TravelArrow_Init({ getDB = function() return db end, say = function() end })
+  local prevHits, nextHits, stopHits = 0, 0, 0
+  local setOk = arrowNs.TravelArrow_SetExplorer(1429, 0.4, 0.4, "Northshire", function()
+    prevHits = prevHits + 1
+  end, function()
+    nextHits = nextHits + 1
+  end, function()
+    stopHits = stopHits + 1
+  end, "1 / 3")
+  local arrow = arrowNs.TravelArrow_Frame and arrowNs.TravelArrow_Frame()
+  local prevBtn, nextBtn, stopBtn = nil, nil, nil
+  if arrowNs.TravelArrow_ExplorerButtons then
+    prevBtn, nextBtn, stopBtn = arrowNs.TravelArrow_ExplorerButtons()
+  end
+  local closeBtn
+  if arrow then
+    for i = 1, #(arrow._kids or {}) do
+      local kid = arrow._kids[i]
+      if kid and kid._type == "Button" and kid._w == 16 then
+        closeBtn = kid
+      end
+    end
+  end
+  check("explorer arrow builds for combat mouse test", setOk ~= nil and arrow ~= nil and prevBtn ~= nil and nextBtn ~= nil and stopBtn ~= nil)
+  combatOff()
+  if arrow and arrow.GetScript then
+    local onEvent = arrow:GetScript("OnEvent")
+    if onEvent then onEvent(arrow, "PLAYER_REGEN_ENABLED") end
+  end
+  check("out of combat arrow body takes mouse", arrow and arrow:IsMouseEnabled())
+  check("out of combat prev stays mouse-enabled", prevBtn and prevBtn:IsMouseEnabled())
+  check("out of combat next stays mouse-enabled", nextBtn and nextBtn:IsMouseEnabled())
+  combatOn()
+  if arrow and arrow.GetScript then
+    local onEvent = arrow:GetScript("OnEvent")
+    if onEvent then onEvent(arrow, "PLAYER_REGEN_DISABLED") end
+  end
+  check("in combat arrow body is click-through", arrow and arrow:IsMouseEnabled() == false)
+  check("in combat close is click-through", closeBtn and closeBtn:IsMouseEnabled() == false, closeBtn and tostring(closeBtn:IsMouseEnabled()))
+  check("in combat stop is click-through", stopBtn and stopBtn:IsMouseEnabled() == false)
+  check("in combat prev stays clickable", prevBtn and prevBtn:IsMouseEnabled() == true)
+  check("in combat next stays clickable", nextBtn and nextBtn:IsMouseEnabled() == true)
+  moves = 0
+  if prevBtn and prevBtn.GetScript then
+    local click = prevBtn:GetScript("OnClick")
+    if click then click(prevBtn) end
+  end
+  if nextBtn and nextBtn.GetScript then
+    local click = nextBtn:GetScript("OnClick")
+    if click then click(nextBtn) end
+  end
+  check("in combat prev click cycles without a drag", prevHits == 1 and moves == 0, tostring(prevHits) .. "/" .. tostring(moves))
+  check("in combat next click cycles without a drag", nextHits == 1 and moves == 0, tostring(nextHits) .. "/" .. tostring(moves))
+  if arrow and arrow.GetScript then
+    local drag = arrow:GetScript("OnDragStart")
+    if drag then drag(arrow) end
+  end
+  check("in combat arrow drag does not start", moves == 0, moves)
+  check("stop click is not required for the cycle check", stopHits == 0)
+  local src = readFile("ForeverPriceNotes/TravelArrow.lua")
+  check("combat comment says ‹ › still work", src:find("‹", 1, true) ~= nil and src:find("still work in combat", 1, true) ~= nil)
+  _G.CreateFrame = savedCreate
+  _G.UIParent = savedParent
+  _G.InCombatLockdown = savedCombat
+  _G.issecretvalue = savedSecret
+  _G.UnitName = savedUnit
+  _G.GetRealmName = savedRealm
+  _G.C_Map = savedMap
+  _G.GetPlayerFacing = savedFacing
+  _G.GameTooltip = savedTip
+  combatOff()
+end
+
 check("version 0.20.8", ns.VERSION == "0.20.8", ns.VERSION)
 check("toc version 0.20.8", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.8", 1, true) ~= nil)
 

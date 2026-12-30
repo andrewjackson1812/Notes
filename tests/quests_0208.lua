@@ -454,11 +454,20 @@ check("SearchNorm keeps leading the in text",
   type(ns.SearchNorm) == "function" and ns.SearchNorm("The Deadmines"):find("the", 1, true) == 1)
 check("SearchQuery strips leading the from the query",
   type(ns.SearchQuery) == "function" and ns.SearchQuery("the deadmines") == "deadmines")
+local qwSrc = readFile("ForeverPriceNotes/QuestWorldLogic.lua")
+local cacheDecl = qwSrc:find("local searchNormCache", 1, true)
+local cacheClear = qwSrc:find("searchNormCache = {}", 1, true)
+check("Quest World search cache is local before adopt clears it",
+  cacheDecl ~= nil and cacheClear ~= nil and cacheDecl < cacheClear,
+  tostring(cacheDecl) .. "/" .. tostring(cacheClear))
 
 stubLoad("DEP_DISABLED")
 _G.ForeverPriceNotes_RewardDB = nil
 ns.RW.Load()
-local depRow, depDetail = ns.RW.MissingRewardsCopy()
+local depRow, depDetail
+if ns.RW and type(ns.RW.MissingRewardsCopy) == "function" then
+  depRow, depDetail = ns.RW.MissingRewardsCopy()
+end
 check("DEP_DISABLED load message names a required addon",
   type(ns.RW.LoadError()) == "string" and ns.RW.LoadError():find("needs ", 1, true) ~= nil, ns.RW.LoadError())
 check("Missing rewards DEP_DISABLED row is not Reward DB turned off",
@@ -466,10 +475,12 @@ check("Missing rewards DEP_DISABLED row is not Reward DB turned off",
 check("Missing rewards DEP_DISABLED detail is the real reason", depDetail == ns.RW.LoadError(), depDetail)
 
 dofile(root .. "/ForeverPriceNotes_SpawnDB/SpawnDB.lua")
-check("SpawnDB adopted", ns.QW.AdoptSpawns(ForeverPriceNotesSpawnData) == true)
+check("SpawnDB adopted", ns.QW and type(ns.QW.AdoptSpawns) == "function" and ns.QW.AdoptSpawns(ForeverPriceNotesSpawnData) == true)
 local function worldCount(q)
+  if not (ns.QW and type(ns.QW.Search) == "function") then return 0, 0, 0 end
   local r = ns.QW.Search(q, 50)
-  return #r.npcs, #r.objects, #r.quests
+  if type(r) ~= "table" then return 0, 0, 0 end
+  return #(r.npcs or {}), #(r.objects or {}), #(r.quests or {})
 end
 local aqNpc, aqObj = worldCount("ahn'qiraj")
 local aqNpc2 = worldCount("ahnqiraj")
@@ -487,20 +498,26 @@ _G.GetAddOnInfo = function(name)
   return name, name, "", true, true, nil
 end
 _G.C_AddOns = _G.C_AddOns or {}
-local missingMsg = ns.DataAddonFailMessage("ForeverPriceNotes_RewardDB", false, "DEP_MISSING", "missing", "Reward data")
+local function failMsg(...)
+  if type(ns.DataAddonFailMessage) ~= "function" then return nil end
+  return ns.DataAddonFailMessage(...)
+end
+local missingMsg = failMsg("ForeverPriceNotes_RewardDB", false, "DEP_MISSING", "missing", "Reward data")
 check("DEP_MISSING names the missing dependency",
   type(missingMsg) == "string" and missingMsg:find("MissingDep", 1, true) ~= nil
     and missingMsg:find("PresentDep", 1, true) == nil, missingMsg)
 _G.GetAddOnDependencies = function() return "PresentDep" end
 _G.GetAddOnInfo = function(name) return name, name, "", true, true, nil end
-local unknownMissing = ns.DataAddonFailMessage("ForeverPriceNotes_RewardDB", false, "DEP_MISSING", "missing", "Reward data")
+local unknownMissing = failMsg("ForeverPriceNotes_RewardDB", false, "DEP_MISSING", "missing", "Reward data")
 check("DEP_MISSING without a known missing dep says a required addon",
   type(unknownMissing) == "string" and unknownMissing:find("a required addon that is missing", 1, true) ~= nil, unknownMissing)
 
+local corruptMsg = failMsg("ForeverPriceNotes_ProfDBReagents", false, "CORRUPT", "missing", "Crafting mats")
+local versionMsg = failMsg("ForeverPriceNotes_ProfDBReagents", false, "INTERFACE_VERSION", "missing", "Crafting mats")
 check("Crafting mats corrupt message uses are",
-  ns.DataAddonFailMessage("ForeverPriceNotes_ProfDBReagents", false, "CORRUPT", "missing", "Crafting mats"):find("Crafting mats are damaged.", 1, true) == 1)
+  type(corruptMsg) == "string" and corruptMsg:find("Crafting mats are damaged.", 1, true) == 1)
 check("Crafting mats version message uses are",
-  ns.DataAddonFailMessage("ForeverPriceNotes_ProfDBReagents", false, "INTERFACE_VERSION", "missing", "Crafting mats"):find("Crafting mats are for a different game version.", 1, true) == 1)
+  type(versionMsg) == "string" and versionMsg:find("Crafting mats are for a different game version.", 1, true) == 1)
 
 local t0 = os.clock()
 for _ = 1, 10 do browse({ query = "deadmines" }) end

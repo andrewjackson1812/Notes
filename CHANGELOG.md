@@ -12,6 +12,7 @@
 - A missing dependency names the addon that is actually missing, or says a required addon is missing when that name is unknown.
 - Data-addon loads report turned off, missing folder, corrupt, wrong version, and combat as separate messages. A turned-off addon asks you to enable it, then log out and back in. Crafting mats messages use plural agreement. Missing rewards uses that real Reward DB error, including a required addon that is turned off.
 - The Explorer waypoint arrow's ‹ and › buttons stay clickable in combat. The arrow body, close, and Stop stay click-through in combat.
+- Quest World clears its local search-name cache when spawn data loads again.
 - Version 0.20.8 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/quests_0208.lua`. Checksums: `ForeverPriceNotes_v0.20.8.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.7 (28 Dec 2026): Mining minimap hollow nodes, opacity, route direction, Prev

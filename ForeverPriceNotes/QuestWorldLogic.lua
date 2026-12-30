@@ -106,6 +106,9 @@ end
 local D, spawnErr
 local giverIndex, enderIndex, zonesByMap, dropIndex
 local decoded = setmetatable({}, { __mode = "k" })
+-- Search text uses SearchNorm, cached per name string. Declared before adopt()
+-- so a spawn reload clears this local cache instead of writing a global.
+local searchNormCache = {}
 
 function W.SpawnData() return D end
 function W.SpawnError() return spawnErr end
@@ -377,8 +380,7 @@ end
 
 local function fold(s) return type(s) == "string" and s:lower() or "" end
 
--- Search text uses SearchNorm, cached per name string. The query uses SearchQuery.
-local searchNormCache = {}
+-- The query uses SearchQuery. searchNormCache is declared above adopt().
 local function searchFold(s)
   if type(s) ~= "string" then return "" end
   local f = searchNormCache[s]

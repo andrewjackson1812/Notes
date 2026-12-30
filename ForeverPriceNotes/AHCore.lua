@@ -1428,10 +1428,21 @@ end
 
 local function buildItemReply(link, itemId, asker)
   local ready, why = itemDataReady()
+  if not ready and why == "notloaded" and not inCombatNow() and PN and PN.RW and PN.RW.Load then
+    pcall(PN.RW.Load)
+    if PN.RW.IsLoaded and PN.RW.IsLoaded() then ready = true end
+  end
   if not ready then
     -- 0.3.47 (Tim t6850u-t6853u): never silent. One local line for Tim; the caller also tells the asker.
     if why == "combat" then say("!item from " .. tostring(asker) .. " not answered: item data loads only out of combat (the asker is told to try again)") end
-    if why == "notloaded" then say("!item from " .. tostring(asker) .. " not answered: item data is not loaded yet (it loads after login, out of combat; the asker is told to try again)") end
+    if why == "notloaded" then
+      local err = PN.RW and PN.RW.LoadError and PN.RW.LoadError()
+      if type(err) == "string" and err:find("turned off", 1, true) then
+        say("!item from " .. tostring(asker) .. " not answered: " .. err)
+      else
+        say("!item from " .. tostring(asker) .. " not answered: item data is not loaded yet (it loads after login, out of combat; the asker is told to try again)")
+      end
+    end
     if why == "missing" then say("!item from " .. tostring(asker) .. " not answered: the item data module is missing") end
     return nil, why
   end
@@ -1696,6 +1707,7 @@ local function searchAllIds()
   end
   table.sort(ids)
   S.ids, S.idsGen = ids, gen
+  S.fold = {}
   return ids
 end
 
@@ -1729,10 +1741,15 @@ local function runSearch(query, house, sortBy)
     local id = ids[i]
     local name, quality = searchItemName(id)
     if name then
-      local low = ns.SearchNorm and ns.SearchNorm(name) or name:lower()
+      local low = S.fold and S.fold[id]
+      if not low then
+        low = ns.SearchNorm and ns.SearchNorm(name) or name:lower()
+        S.fold = S.fold or {}
+        S.fold[id] = low
+      end
       local hit = true
       for w = 1, #words do
-        if not low:find(words[w], 1, true) then
+        if not ((ns.SearchFindNorm and ns.SearchFindNorm(low, words[w])) or low:find(words[w], 1, true)) then
           hit = false
           break
         end

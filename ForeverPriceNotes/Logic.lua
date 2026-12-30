@@ -43,12 +43,36 @@ function ns.AddOnDisabledMessage(addonName)
 end
 
 -- Shared search normalization for searched text: trim, lower case, drop
--- apostrophes, turn punctuation and dashes into spaces, collapse spaces.
--- A leading "The " stays in the text so "the" and "th" still match it.
--- Matching always uses plain find, so %, (, [, -, . never error.
+-- apostrophes, fold common accents, turn punctuation and dashes into spaces,
+-- collapse spaces. A leading "The " stays in the text so "the" and "th"
+-- still match it. Matching always uses plain find, so %, (, [, -, . never error.
+local SEARCH_ACCENT = {
+  ["\195\128"] = "a", ["\195\129"] = "a", ["\195\130"] = "a", ["\195\131"] = "a",
+  ["\195\132"] = "a", ["\195\133"] = "a",
+  ["\195\160"] = "a", ["\195\161"] = "a", ["\195\162"] = "a", ["\195\163"] = "a",
+  ["\195\164"] = "a", ["\195\165"] = "a",
+  ["\195\135"] = "c", ["\195\167"] = "c",
+  ["\195\136"] = "e", ["\195\137"] = "e", ["\195\138"] = "e", ["\195\139"] = "e",
+  ["\195\168"] = "e", ["\195\169"] = "e", ["\195\170"] = "e", ["\195\171"] = "e",
+  ["\195\140"] = "i", ["\195\141"] = "i", ["\195\142"] = "i", ["\195\143"] = "i",
+  ["\195\172"] = "i", ["\195\173"] = "i", ["\195\174"] = "i", ["\195\175"] = "i",
+  ["\195\145"] = "n", ["\195\177"] = "n",
+  ["\195\146"] = "o", ["\195\147"] = "o", ["\195\148"] = "o", ["\195\149"] = "o", ["\195\150"] = "o",
+  ["\195\178"] = "o", ["\195\179"] = "o", ["\195\180"] = "o", ["\195\181"] = "o", ["\195\182"] = "o",
+  ["\195\153"] = "u", ["\195\154"] = "u", ["\195\155"] = "u", ["\195\156"] = "u",
+  ["\195\185"] = "u", ["\195\186"] = "u", ["\195\187"] = "u", ["\195\188"] = "u",
+  ["\195\157"] = "y", ["\195\189"] = "y", ["\195\191"] = "y",
+}
+local function foldAccents(s)
+  return (s:gsub("[\194-\244][\128-\191]+", function(ch)
+    return SEARCH_ACCENT[ch] or ch
+  end))
+end
+
 function ns.SearchNorm(s)
   if type(s) ~= "string" then return "" end
   s = string.lower(s)
+  s = foldAccents(s)
   s = s:gsub("'", ""):gsub("\226\128\152", ""):gsub("\226\128\153", "")
   s = s:gsub("[%p]", " ")
   s = s:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
@@ -68,33 +92,51 @@ function ns.SearchIsEmpty(s)
   return ns.SearchQuery(s) == ""
 end
 
+-- Plain find, then the same find with spaces removed so "ahn qiraj",
+-- "ahn'qiraj" and "ahnqiraj" all match. A space-stripped hit at the start
+-- counts as a prefix.
+function ns.SearchFindNorm(hay, needle)
+  if type(hay) ~= "string" or type(needle) ~= "string" or needle == "" then return nil end
+  local at = hay:find(needle, 1, true)
+  if at then return at end
+  local hs = hay:gsub(" ", "")
+  local ns_ = needle:gsub(" ", "")
+  if ns_ == "" or (hs == hay and ns_ == needle) then return nil end
+  local at2 = hs:find(ns_, 1, true)
+  if not at2 then return nil end
+  if at2 == 1 then return 1 end
+  return 2
+end
+
 function ns.SearchFind(hay, needle)
   local n = ns.SearchQuery(needle)
   if n == "" then return nil end
   local h = ns.SearchNorm(hay)
-  return h:find(n, 1, true)
+  return ns.SearchFindNorm(h, n)
 end
 
--- hay and needle are already normalized. needle should be a SearchQuery.
-function ns.SearchFindNorm(hay, needle)
-  if type(hay) ~= "string" or type(needle) ~= "string" or needle == "" then return nil end
-  return hay:find(needle, 1, true)
+-- True when a normalized hit is a prefix, including a name that starts with "The ".
+function ns.SearchIsPrefix(hay, at)
+  if at == 1 then return true end
+  return at == 5 and type(hay) == "string" and hay:sub(1, 4) == "the "
 end
 
 function ns.AddOnEnableState(name)
   if type(name) ~= "string" or name == "" then return nil end
   local C = rawget(_G, "C_AddOns")
   if type(C) == "table" and type(C.GetAddOnEnableState) == "function" then
-    local ok, st = pcall(C.GetAddOnEnableState, name)
-    if ok and type(st) == "number" then return st end
+    -- Ask for this character first. With no character the client can report
+    -- the addon on when it is enabled for some other character.
     local un = rawget(_G, "UnitName")
     if type(un) == "function" then
       local okn, player = pcall(un, "player")
       if okn and player then
-        ok, st = pcall(C.GetAddOnEnableState, name, player)
+        local ok, st = pcall(C.GetAddOnEnableState, name, player)
         if ok and type(st) == "number" then return st end
       end
     end
+    local ok, st = pcall(C.GetAddOnEnableState, name)
+    if ok and type(st) == "number" then return st end
   end
   local fn = rawget(_G, "GetAddOnEnableState")
   if type(fn) == "function" then
@@ -138,11 +180,16 @@ function ns.CallLoadAddOn(name)
 end
 
 function ns.DataAddonFailReason(addonName, loaded, reason)
-  if reason == "DISABLED" or ns.AddOnIsDisabled(addonName) then
+  -- LoadAddOn's own reason wins. The enable state is only a fallback: WoW
+  -- also returns 0 for an addon that is not installed.
+  if reason == "DISABLED" then
     return "DISABLED"
   end
   if reason == "MISSING" then
     return "MISSING"
+  end
+  if (reason == nil or reason == "") and ns.AddOnIsDisabled(addonName) then
+    return "DISABLED"
   end
   if type(reason) == "string" and reason ~= "" then
     return reason
@@ -229,7 +276,6 @@ function ns.AddOnDisabledDependency(addonName)
       return dep
     end
   end
-  if type(deps[1]) == "string" and deps[1] ~= "" then return deps[1] end
   return nil
 end
 

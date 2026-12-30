@@ -361,10 +361,10 @@ function QS.Search(query, opts)
   for _, g in ipairs(QS.GROUPS) do pre[g.kind] = {}; sub[g.kind] = {}; count[g.kind] = 0 end
   for i = 1, #idx do
     local r = idx[i]
-    local at = r.fold:find(q, 1, true)
+    local at = (ns.SearchFindNorm and ns.SearchFindNorm(r.fold, q)) or r.fold:find(q, 1, true)
     if at then
       count[r.kind] = count[r.kind] + 1
-      if at == 1 then
+      if (ns.SearchIsPrefix and ns.SearchIsPrefix(r.fold, at)) or at == 1 then
         if #pre[r.kind] < QS.GROUP_CAP then pre[r.kind][#pre[r.kind] + 1] = r end
       elseif #sub[r.kind] < QS.GROUP_CAP then
         sub[r.kind][#sub[r.kind] + 1] = r

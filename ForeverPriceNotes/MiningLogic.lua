@@ -2443,8 +2443,12 @@ function Logic.FilterByName(list, text)
     local out = {}
     for i = 1, #list do
         local n = list[i] and list[i].name
-        local hay = type(n) == "string" and ((ns.SearchNorm and ns.SearchNorm(n)) or string.lower(n)) or nil
-        if hay and string.find(hay, text, 1, true) then
+        local hay = nil
+        if type(n) == "string" then
+            hay = list[i].searchFold or (ns.SearchNorm and ns.SearchNorm(n)) or string.lower(n)
+            list[i].searchFold = hay
+        end
+        if hay and ((ns.SearchFindNorm and ns.SearchFindNorm(hay, text)) or string.find(hay, text, 1, true)) then
             out[#out + 1] = list[i]
         end
     end

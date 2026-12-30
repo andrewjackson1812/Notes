@@ -439,7 +439,7 @@ check("search ' is no search", browse({ query = "'" }).matchCount == blankBrowse
 local theRows = browse({ query = "the" })
 local thRows = browse({ query = "th" })
 check("search the keeps titles that start with The", (theRows.matchCount or 0) > 2000, theRows.matchCount)
-check("search th keeps titles that contain th", (thRows.matchCount or 0) > 2800, thRows.matchCount)
+check("search th keeps titles that contain th", (thRows.matchCount or 0) > 2400, thRows.matchCount)
 local theDead = browse({ query = "the deadmines" })
 local theDeadIds = listedUnder(theDead, "The Deadmines")
 check("search the deadmines lists the Deadmines group", #theDeadIds == 6, #theDeadIds)
@@ -587,9 +587,24 @@ if wingKey then
       listedUnderParent = listedUnderParent + 1
     end
   end
-  check("closed wing keeps Dire Maul header count equal to listed rows",
-    parentCount == listedUnderParent,
-    tostring(parentCount) .. "/" .. tostring(listedUnderParent))
+  local openParent, openListed = nil, 0
+  local openRows = browse({ query = "dire maul" })
+  local inOpen = false
+  for i = 1, #openRows do
+    local r = openRows[i]
+    if r.kind == "zone" and not r.sub then
+      inOpen = r.title == "Dire Maul" or (type(r.title) == "string" and r.title:find("Dire Maul", 1, true) == 1)
+      if inOpen then openParent = r.count end
+    elseif inOpen and r.kind == "quest" then
+      openListed = openListed + 1
+    end
+  end
+  check("closed wing still counts in the Dire Maul header",
+    parentCount ~= nil and openParent ~= nil and parentCount == openParent,
+    tostring(parentCount) .. "/" .. tostring(openParent))
+  check("closed wing lists fewer Dire Maul rows than the header count",
+    parentCount ~= nil and listedUnderParent < parentCount,
+    tostring(listedUnderParent) .. "/" .. tostring(parentCount))
 end
 
 -- Explorer arrow: ‹ › stay clickable in combat; the arrow body, X, and Stop do not.
@@ -764,7 +779,10 @@ do
   check("in combat arrow drag does not start", moves == 0, moves)
   check("stop click is not required for the cycle check", stopHits == 0)
   local src = readFile("ForeverPriceNotes/TravelArrow.lua")
-  check("combat comment says ‹ › still work", src:find("‹", 1, true) ~= nil and src:find("still work in combat", 1, true) ~= nil)
+  check("combat comment says < > still work", src:find("The Explorer < and > buttons still work in combat.", 1, true) ~= nil)
+  check("arrow tooltip uses the button glyphs and wraps",
+    src:find("The < and > buttons still work in combat.", 1, true) ~= nil
+      and src:find("SetText(tip, nil, nil, nil, nil, true)", 1, true) ~= nil)
   _G.CreateFrame = savedCreate
   _G.UIParent = savedParent
   _G.InCombatLockdown = savedCombat
@@ -775,6 +793,121 @@ do
   _G.GetPlayerFacing = savedFacing
   _G.GameTooltip = savedTip
   combatOff()
+end
+
+-- Claude review M1-M4 and minor items.
+loadAddon("ForeverPriceNotes/AHBrowse.lua", ns)
+loadAddon("ForeverPriceNotes/KillLogic.lua", ns)
+loadAddon("ForeverPriceNotes/GearPlanLogic.lua", ns)
+
+local exactPq = ns.AH_B and ns.AH_B.ParseQuery and ns.AH_B.ParseQuery('"The Unstoppable Force"')
+check("AH exact search matches a name that starts with The",
+  exactPq and ns.AH_B.NameMatches(exactPq, "the unstoppable force") == true)
+
+_G.C_AddOns = {
+  LoadAddOn = function() return false, "MISSING" end,
+  GetAddOnEnableState = function() return 0 end,
+}
+_G.LoadAddOn = _G.C_AddOns.LoadAddOn
+_G.GetAddOnEnableState = _G.C_AddOns.GetAddOnEnableState
+_G.ForeverPriceNotes_RewardDB = nil
+if ns.RW and ns.RW.AdoptData then ns.RW.AdoptData(nil) end
+-- AdoptData(nil) leaves db nil; force a fresh load attempt.
+if ns.RW and ns.RW.RetryMissingLoad then ns.RW.RetryMissingLoad() end
+local missWhy = ns.DataAddonFailReason and ns.DataAddonFailReason("ForeverPriceNotes_RewardDB", false, "MISSING")
+check("missing folder stays MISSING when enable state is 0", missWhy == "MISSING", missWhy)
+check("missing folder message says the folder is missing",
+  ns.DataAddonFailMessage and ns.DataAddonFailMessage("ForeverPriceNotes_RewardDB", false, "MISSING",
+    "Reward data is not installed. The ForeverPriceNotes_RewardDB folder is missing.", "Reward data"):find("folder is missing", 1, true) ~= nil)
+
+_G.GetAddOnDependencies = function() return "ForeverPriceNotes" end
+_G.C_AddOns.GetAddOnEnableState = function() return 2 end
+_G.GetAddOnEnableState = _G.C_AddOns.GetAddOnEnableState
+check("disabled dependency fallback does not name ForeverPriceNotes",
+  ns.AddOnDisabledDependency and ns.AddOnDisabledDependency("ForeverPriceNotes_RewardDB") == nil)
+
+local enableCalls = {}
+_G.UnitName = function() return "Tester" end
+_G.C_AddOns.GetAddOnEnableState = function(name, who)
+  enableCalls[#enableCalls + 1] = tostring(who)
+  if who == "Tester" then return 0 end
+  return 1
+end
+check("enable state asks for this character first",
+  ns.AddOnEnableState and ns.AddOnEnableState("ForeverPriceNotes_RewardDB") == 0 and enableCalls[1] == "Tester",
+  enableCalls[1])
+
+local questsSrc3 = readFile("ForeverPriceNotes/Quests.lua")
+check("Quests load bands use the real load error out of combat",
+  questsSrc3:find("notReadyText", 1, true) ~= nil
+    and questsSrc3:find('title = "Reward search loads out of combat."', 1, true) == nil
+    and questsSrc3:find('title = "NPC, object and item search loads out of combat."', 1, true) == nil)
+check("BiS filter band asks for a class and spec",
+  questsSrc3:find("BiS filter: pick a class and spec", 1, true) ~= nil
+    and questsSrc3:find("BiS filter: pick a class and spec (BiS lists load out of combat).", 1, true) == nil)
+check("search footer says rows",
+  questsSrc3:find('searching and "rows" or "shown"', 1, true) ~= nil)
+
+local rawId = nil
+local allRows = browse({})
+for i = 1, #allRows do
+  local title = allRows[i].title
+  if type(title) == "string" and title:find("%s%d%d%d+") then rawId = title end
+end
+check("no group title ends with a raw area id", rawId == nil, rawId)
+check("area 16560 is not shown as City Of Dalaran 16560",
+  ns.Quest_ZoneName and ns.Quest_ZoneName(16560, "area") ~= "City Of Dalaran 16560",
+  ns.Quest_ZoneName and ns.Quest_ZoneName(16560, "area"))
+
+local oreRows = browse({ query = "ore" })
+local oreElwynn = listedUnder(oreRows, "Elwynn Forest")
+check("ore does not expand Elwynn Forest by a title substring", #oreElwynn < 20, #oreElwynn)
+local ashRows = browse({ query = "ash" })
+local ashHeader = nil
+for i = 1, #ashRows do
+  if ashRows[i].kind == "zone" and ashRows[i].title == "Ashenvale" then ashHeader = ashRows[i] end
+end
+check("ash still matches the Ashenvale title at a word start", ashHeader ~= nil)
+
+check("ahn qiraj matches Ahn'Qiraj", (browse({ query = "ahn qiraj" }).matchCount or 0) > 0)
+check("van cleef matches VanCleef", ns.SearchFind and ns.SearchFind("VanCleef", "van cleef") ~= nil)
+check("vancleef matches Van Cleef", ns.SearchFind and ns.SearchFind("Van Cleef", "vancleef") ~= nil)
+check("accented e folds to e", ns.SearchNorm and ns.SearchNorm("Andr\195\169") == "andre", ns.SearchNorm and ns.SearchNorm("Andr\195\169"))
+check("The Black ranks as a prefix for the black",
+  ns.SearchIsPrefix and ns.SearchIsPrefix("the black anvil", ns.SearchFindNorm("the black anvil", "black")) == true)
+
+local loadCalls = 0
+_G.ForeverPriceNotes_RewardDB = nil
+_G.C_AddOns = {
+  LoadAddOn = function() loadCalls = loadCalls + 1; return false, "DISABLED" end,
+  GetAddOnEnableState = function() return 0 end,
+}
+_G.LoadAddOn = _G.C_AddOns.LoadAddOn
+if ns.RW and ns.RW.RetryMissingLoad then ns.RW.RetryMissingLoad() end
+if ns.RW and ns.RW.MissingRewardsCopy then
+  ns.RW.MissingRewardsCopy()
+  local afterFirst = loadCalls
+  ns.RW.MissingRewardsCopy()
+  check("Missing rewards paint does not load again after a failure", loadCalls == afterFirst, loadCalls)
+  if ns.RW.RetryMissingLoad then ns.RW.RetryMissingLoad() end
+  ns.RW.MissingRewardsCopy()
+  check("Missing rewards retries after a row click or tab reopen", loadCalls > afterFirst, loadCalls)
+else
+  check("Missing rewards paint does not load again after a failure", false)
+  check("Missing rewards retries after a row click or tab reopen", false)
+end
+
+check("Quest World search stops looking up after the cap",
+  readFile("ForeverPriceNotes/QuestWorldLogic.lua"):find("if #res.npcs < limit then", 1, true) ~= nil)
+check("Gear Plan does not cache an empty index before BIS data loads",
+  readFile("ForeverPriceNotes/GearPlan.lua"):find("if not db then return {} end", 1, true) ~= nil)
+check("!item uses the Reward DB load error when it is turned off",
+  readFile("ForeverPriceNotes/AHCore.lua"):find('err:find("turned off"', 1, true) ~= nil)
+
+if ns.KillLogic or ns.mobSearch then
+  local mobs = { "The Black Anvil", "Black Iron Ore" }
+  local hits = ns.mobSearch(mobs, "the black", 5)
+  check("kill search ranks The Black Anvil first for the black", hits[1] == "The Black Anvil", hits[1])
 end
 
 check("version 0.20.8", ns.VERSION == "0.20.8", ns.VERSION)

@@ -36,6 +36,7 @@ RW.GROUP_CAP = 8      -- text search only (same cap as the other groups)
 RW.FILTER_CAP = 50    -- a category / BiS filter is on: browse more rows
 
 local db, loadErr
+local missLoadTried = false
 
 local function adopt(t)
   if type(t) ~= "table" or type(t.items) ~= "table" or type(t.q) ~= "table" then
@@ -54,6 +55,10 @@ function RW.LoadError() return loadErr end
 function RW.DB() return db end
 
 -- Only from the Quests tab, out of combat (lesson 7: no LoadAddOn in combat).
+function RW.RetryMissingLoad()
+  missLoadTried = false
+end
+
 function RW.Load()
   if db then return true end
   if type(_G[RW.DB_ADDON]) == "table" then return adopt(_G[RW.DB_ADDON]) end
@@ -99,7 +104,10 @@ function RW.MissingRewardsCopy()
     return "Missing rewards (load out of combat)",
       "The reward data loads out of combat. Click the Missing rewards row again after the fight."
   end
-  RW.Load()
+  if not missLoadTried then
+    RW.Load()
+    missLoadTried = true
+  end
   if db then return nil, nil end
   local err = loadErr or "Reward data did not load."
   local row = "Missing rewards"
@@ -117,6 +125,7 @@ end
 
 function RW.AdoptData(t)
   db, loadErr = nil, nil
+  missLoadTried = false
   return adopt(t)
 end
 
@@ -382,10 +391,10 @@ function RW.Search(query, filters, keep)
   for i = 1, #idx do
     local r = idx[i]
     local at = 1
-    if hasText then at = r.fold:find(q, 1, true) end
+    if hasText then at = (ns.SearchFindNorm and ns.SearchFindNorm(r.fold, q)) or r.fold:find(q, 1, true) end
     if at and RW.Matches(r, filters) and (not keep or keep(r.qid)) then
       total = total + 1
-      if at == 1 then pre[#pre + 1] = r else sub[#sub + 1] = r end
+      if (ns.SearchIsPrefix and ns.SearchIsPrefix(r.fold, at)) or at == 1 then pre[#pre + 1] = r else sub[#sub + 1] = r end
     end
   end
   local qlv = ns.Quest_Get and function(id) local qq = ns.Quest_Get(id); return qq and tonumber(qq.lv) or 0 end
@@ -558,10 +567,10 @@ function RW.DropSearch(query, filters)
   for i = 1, #idx do
     local r = idx[i]
     local at = 1
-    if hasText then at = r.fold:find(q, 1, true) end
+    if hasText then at = (ns.SearchFindNorm and ns.SearchFindNorm(r.fold, q)) or r.fold:find(q, 1, true) end
     if at and RW.Matches(r, filters) then
       total = total + 1
-      if at == 1 then pre[#pre + 1] = r else sub[#sub + 1] = r end
+      if (ns.SearchIsPrefix and ns.SearchIsPrefix(r.fold, at)) or at == 1 then pre[#pre + 1] = r else sub[#sub + 1] = r end
     end
   end
   local function order(a, b)

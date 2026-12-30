@@ -533,11 +533,21 @@ function GP.Search(index, query, max)
   for w in query:gmatch("%S+") do words[#words + 1] = w end
   local hits = {}
   for _, it in ipairs(index or {}) do
-    local n = type(it.name) == "string" and (ns.SearchNorm and ns.SearchNorm(it.name) or it.name:lower()) or nil
+    local n = it.searchFold
+    if not n and type(it.name) == "string" then
+      n = ns.SearchNorm and ns.SearchNorm(it.name) or it.name:lower()
+      it.searchFold = n
+    end
     if n then
       local ok = true
-      for _, w in ipairs(words) do if not n:find(w, 1, true) then ok = false break end end
-      if ok then hits[#hits + 1] = { id = it.id, name = it.name, starts = n:sub(1, #query) == query } end
+      for _, w in ipairs(words) do
+        if not ((ns.SearchFindNorm and ns.SearchFindNorm(n, w)) or n:find(w, 1, true)) then ok = false break end
+      end
+      if ok then
+        local at = (ns.SearchFindNorm and ns.SearchFindNorm(n, query)) or n:find(query, 1, true)
+        local starts = (ns.SearchIsPrefix and ns.SearchIsPrefix(n, at)) or n:sub(1, #query) == query
+        hits[#hits + 1] = { id = it.id, name = it.name, starts = starts }
+      end
     end
   end
   table.sort(hits, function(a, b)

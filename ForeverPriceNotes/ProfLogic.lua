@@ -8,6 +8,7 @@ local _, ns = ...
 ns.PROF_DB_ADDON = "ForeverPriceNotes_ProfDB"
 
 local catalog, loadErr, loaded
+local profFoldCache = {}
 local getRootDB
 local learned = {} -- name lower -> true, filled after the player opens a profession window
 local evFrame
@@ -144,6 +145,7 @@ local function adopt(t)
   catalog = t
   loaded = true
   loadErr = nil
+  profFoldCache = {}
   return true
 end
 
@@ -371,15 +373,24 @@ function ns.Prof_SetSearch(text)
   db.profSearch = text
 end
 
+local function profFold(hay)
+  hay = tostring(hay or "")
+  local f = profFoldCache[hay]
+  if f then return f end
+  f = ns.SearchNorm and ns.SearchNorm(hay) or string.lower(hay)
+  profFoldCache[hay] = f
+  return f
+end
+
 local function matchesSearch(hay, q)
   if not q or q == "" or (ns.SearchIsEmpty and ns.SearchIsEmpty(q)) then
     return true
   end
-  hay = ns.SearchNorm and ns.SearchNorm(tostring(hay or "")) or string.lower(tostring(hay or ""))
+  hay = profFold(hay)
   q = ns.SearchQuery and ns.SearchQuery(q) or string.lower(q)
   if q == "" then return true end
   for word in string.gmatch(q, "%S+") do
-    if not string.find(hay, word, 1, true) then
+    if not ((ns.SearchFindNorm and ns.SearchFindNorm(hay, word)) or string.find(hay, word, 1, true)) then
       return false
     end
   end

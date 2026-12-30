@@ -293,6 +293,10 @@ local function zoneNamePlaceholder(name)
   if name:match("^Zone %d+$") or name:match("^Map %d+$") or name:match("^%d+$") then
     return true
   end
+  -- 0.20.8 review: a baked name with an area id on the end ("City Of Dalaran 16560").
+  if name:match("%s%d%d%d+$") then
+    return true
+  end
   return false
 end
 
@@ -1561,11 +1565,12 @@ local function matchesQuery(id, q, query)
     if tostring(id):sub(1, #query) == query then return true end
     return false
   end
-  if questFold(q):find(query, 1, true) ~= nil then return true end
+  local qf = questFold(q)
+  if (ns.SearchFindNorm and ns.SearchFindNorm(qf, query)) or qf:find(query, 1, true) then return true end
   -- 0.3.47: a wing's name or short name finds its quests ("lbrs", "ubrs", "dm north", "library"); 3+ letters only.
   if #query >= 3 then
     local wt = wingFold(id)
-    if wt and wt:find(query, 1, true) then return true end
+    if wt and ((ns.SearchFindNorm and ns.SearchFindNorm(wt, query)) or wt:find(query, 1, true)) then return true end
   end
   return false
 end
@@ -2015,13 +2020,32 @@ function ns.Quest_Browse(opts)
     -- already applied in buildBase), including Repeatable / Daily / Event /
     -- Can't do. Title and id matches still work through matchesQuery.
     local titleFold = G.searchFold or nameFold(G.searchTitle or G.title)
-    local titleHit = query ~= "" and type(titleFold) == "string" and titleFold:find(query, 1, true) ~= nil
+    -- Group titles match only at the start of a word, and only from 3 letters.
+    -- Quest names still use substring matching.
+    local titleHit = false
+    if query ~= "" and #query >= 3 and type(titleFold) == "string" then
+      titleHit = (" " .. titleFold):find(" " .. query, 1, true) ~= nil
+      if not titleHit then
+        local q2 = query:gsub(" ", "")
+        if #q2 >= 3 then
+          local pos = 1
+          while true do
+            local s = titleFold:find("%S", pos)
+            if not s then break end
+            local rest = titleFold:sub(s):gsub(" ", "")
+            if rest:sub(1, #q2) == q2 then titleHit = true; break end
+            pos = (titleFold:find("%s", s) or #titleFold) + 1
+          end
+        end
+      end
+    end
     for i = 1, #G.ids do
       local id = G.ids[i]
       local q = data.q[id]
       if (titleHit or matchesQuery(id, q, query)) and matchesStatus(id, status) then
         if not z then
           z = { title = G.title, sort = G.sort, quests = {}, G = G, baseG = G, attune = G.attune }
+          z.sortKey = ns.Quest_BrowseSortKey(G.sort or G.title)
           byZone[key] = z
         end
         z.quests[#z.quests + 1] = mkRec(id)
@@ -2036,6 +2060,7 @@ function ns.Quest_Browse(opts)
       if R.forever and not base[gk] and not byZone[gk] then
         local G = { key = gk, ids = {}, set = {}, root = {}, depth = {}, raidKey = rk }
         byZone[gk] = { title = R.name, sort = R.name, quests = {}, G = G, baseG = G, emptyRaid = true }
+        byZone[gk].sortKey = ns.Quest_BrowseSortKey(R.name)
       end
     end
   end
@@ -2044,7 +2069,8 @@ function ns.Quest_Browse(opts)
   for k in pairs(byZone) do keys[#keys + 1] = k end
   table.sort(keys, function(a, b)
     local za, zb = byZone[a], byZone[b]
-    local sa, sb = ns.Quest_BrowseSortKey(za.sort or za.title), ns.Quest_BrowseSortKey(zb.sort or zb.title)
+    local sa = za.sortKey or ns.Quest_BrowseSortKey(za.sort or za.title)
+    local sb = zb.sortKey or ns.Quest_BrowseSortKey(zb.sort or zb.title)
     if sa ~= sb then return sa < sb end
     return a < b
   end)
@@ -2054,6 +2080,9 @@ function ns.Quest_Browse(opts)
   if bothOny then
     byZone["__attune:ony_a"].title = "Onyxia, Alliance"
     byZone["__attune:ony_h"].title = "Onyxia, Horde"
+    local oa, oh = byZone["__attune:ony_a"], byZone["__attune:ony_h"]
+    oa.sortKey = ns.Quest_BrowseSortKey(oa.sort or oa.title)
+    oh.sortKey = ns.Quest_BrowseSortKey(oh.sort or oh.title)
   end
 
   -- 0.3.44 (Tim, "Doctor Theolen Krastinov, the Butcher" not found): while searching, EVERY group with a
@@ -2393,14 +2422,8 @@ function ns.Quest_Browse(opts)
     if wingList then
       count = groupCount(z)
       for w = 1, #wingList do
-        local wkey = wingList[w].key
-        local wOpen = openZones[wkey] == true
-        if searchOpenAll then wOpen = searchZones[wkey] ~= false end
-        if searchShort then wOpen = searchZones[wkey] == true or (searchZones[wkey] == nil and exactKeys[wkey] == true) end
-        -- While searching, a closed wing is not listed, so it is not in the parent count.
-        if query == "" or wOpen then
-          count = count + groupCount(wingList[w].z)
-        end
+        -- While searching, a closed wing still counts in the parent, like a closed group.
+        count = count + groupCount(wingList[w].z)
       end
     end
     -- 0.8.0: add any other group that counts in the zone total (Can't do only when QG.COUNT_CANT_DO;

@@ -686,9 +686,11 @@ ns.GearPlan_SetSide = function(side) local st = store(); GP.SetSide(st, side); i
 local searchIndex
 local function buildIndex()
   if searchIndex then return searchIndex end
-  searchIndex = {}
   local db = ns.BIS_DB and ns.BIS_DB()
-  if db and type(db.items) == "table" then
+  -- Do not cache an empty index from a search before BIS data is loaded.
+  if not db then return {} end
+  searchIndex = {}
+  if type(db.items) == "table" then
     for id, it in pairs(db.items) do
       if type(it) == "table" and type(it[1]) == "string" then searchIndex[#searchIndex + 1] = { id = id, name = ns.BIS_CleanName and ns.BIS_CleanName(it[1]) or it[1] } end
     end

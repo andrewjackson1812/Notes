@@ -3,15 +3,17 @@
 ## 0.20.8 (30 Dec 2026): Quest search, group titles, Dungeon chip, data-addon load messages
 
 - Quest search matches a group title and lists every quest in that group that still passes the other filters. Searching `deadmines` lists all 6 Deadmines quests plus 92819 under Westfall.
-- Search headers show the listed quest count. `Quests (N)` stays the unique match count, including short searches whose groups stay closed. `N shown` and group headers show listed rows. With no search, headers keep done/total.
+- Search headers show the matching quest count, including a closed wing. `Quests (N)` stays the unique match count, including short searches whose groups stay closed. While searching, the footer says `N rows` for the quest rows listed. With no search, headers keep done/total and the footer says `N shown`.
+- Group titles match only at the start of a word, and only once the query is at least 3 letters. Quest names still use substring matching, so `ore` does not list every quest in Elwynn Forest.
 - Group titles sort ignoring a leading `The `. Display is unchanged.
 - The Dungeon chip lists dungeon-typed quests only under their dungeon group.
 - Duplicate displayed group titles never show a raw area id. Unnamed areas merge into one `Unknown zone` group. Area 133 shows `Gnomeregan (New Tinkertown Old)`.
-- Search ignores case, apostrophes, and punctuation, and trims spaces. A leading `The ` is stripped from the query only, so `the` and `th` still match titles that contain them, and `the deadmines` matches Deadmines. A query that is only spaces or punctuation is no search. `ahnqiraj`, `dire maul north`, and `deadmines ` match. A chain starter that does not match is not listed.
-- Normalized quest names and group titles are cached, so search stays near the previous speed. Quest World search compares the normalized query to normalized NPC, object, item, and quest names, so `ahn'qiraj` and `zul'gurub` match again.
+- Search ignores case, apostrophes, and punctuation, and trims spaces. A leading `The ` is stripped from the query only, so `the` and `th` still match titles that contain them, and `the deadmines` matches Deadmines. A query that is only spaces or punctuation is no search. `ahnqiraj`, `ahn qiraj`, `van cleef`, `vancleef`, `dire maul north`, and `deadmines ` match. Common accents fold to plain letters. A chain starter that does not match is not listed.
+- Quests tab browse for `deadmines` stayed under 15 ms in `tests/quests_0208.lua`. Normalized names are cached on the other search paths, and Quest World stops looking up names after the result cap.
 - A missing dependency names the addon that is actually missing, or says a required addon is missing when that name is unknown.
-- Data-addon loads report turned off, missing folder, corrupt, wrong version, and combat as separate messages. A turned-off addon asks you to enable it, then log out and back in. Crafting mats messages use plural agreement. Missing rewards uses that real Reward DB error, including a required addon that is turned off.
-- The Explorer waypoint arrow's ‹ and › buttons stay clickable in combat. The arrow body, close, and Stop stay click-through in combat.
+- Data-addon loads report turned off, missing folder, corrupt, wrong version, and combat as separate messages. LoadAddOn's reason wins over the enable state, so a missing folder is not reported as turned off. A turned-off addon asks you to enable it, then log out and back in. Crafting mats messages use plural agreement. Missing rewards uses that real Reward DB error, including a required addon that is turned off, and keeps a failed load until the row is clicked or the tab reopens. Quests tab lines say the real load error out of combat.
+- Auction House exact search matches a quoted name that starts with `The`.
+- The Explorer waypoint arrow's `<` and `>` buttons stay clickable in combat. The arrow body, close, and Stop stay click-through in combat.
 - Quest World clears its local search-name cache when spawn data loads again.
 - Version 0.20.8 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/quests_0208.lua`. Checksums: `ForeverPriceNotes_v0.20.8.FILES.SHA256SUMS`. Not installed or checked in game yet.
 

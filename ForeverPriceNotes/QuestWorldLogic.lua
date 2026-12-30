@@ -113,6 +113,7 @@ function W.SpawnError() return spawnErr end
 local function adopt(tbl)
   if type(tbl) ~= "table" or type(tbl.n) ~= "table" or type(tbl.o) ~= "table" then return false end
   D = tbl
+  searchNormCache = {}
   giverIndex, enderIndex, zonesByMap, dropIndex = nil, nil, nil, nil
   spawnErr = nil
   return true
@@ -375,6 +376,18 @@ function W.LogEntries()
 end
 
 local function fold(s) return type(s) == "string" and s:lower() or "" end
+
+-- Search text uses SearchNorm, cached per name string. The query uses SearchQuery.
+local searchNormCache = {}
+local function searchFold(s)
+  if type(s) ~= "string" then return "" end
+  local f = searchNormCache[s]
+  if not f then
+    f = ns.SearchNorm and ns.SearchNorm(s) or fold(s)
+    searchNormCache[s] = f
+  end
+  return f
+end
 
 -- Static objective targets that are still unfinished. Matches live objective
 -- text by name; if live objectives are unreadable, every static target counts.
@@ -817,7 +830,7 @@ function W.Search(text, limit)
   local qd = ns.Quest_Data and ns.Quest_Data()
   if type(qd) == "table" and type(qd.q) == "table" then
     for id, row in pairs(qd.q) do
-      local hit = fold(row.n):find(q, 1, true)
+      local hit = searchFold(row.n):find(q, 1, true)
       if #res.quests < limit and hit then res.quests[#res.quests + 1] = id end
     end
   end
@@ -828,15 +841,15 @@ function W.Search(text, limit)
   end
   if D then
     for id, row in pairs(D.n) do
-      local npcHit = fold(row[1]):find(q, 1, true)
+      local npcHit = searchFold(row[1]):find(q, 1, true)
       if #res.npcs < limit and npcHit then res.npcs[#res.npcs + 1] = { id = id, spawns = points(row[4]) } end
     end
     for id, row in pairs(D.o) do
-      local objHit = fold(row[1]):find(q, 1, true)
+      local objHit = searchFold(row[1]):find(q, 1, true)
       if #res.objects < limit and objHit then res.objects[#res.objects + 1] = { id = id, spawns = points(row[2]) } end
     end
     for id, row in pairs(D.i or {}) do
-      local itemHit = fold(row[1]):find(q, 1, true)
+      local itemHit = searchFold(row[1]):find(q, 1, true)
       if #res.items < limit and itemHit then
         res.items[#res.items + 1] = { id = id, droppers = type(row[2]) == "table" and #row[2] or 0 }
       end

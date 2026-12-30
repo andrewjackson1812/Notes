@@ -1097,14 +1097,14 @@ function Q.repRefresh(po, skills)
   local doneFn = ns.Quest_ViewDone
   local p = RL.Progress(V, doneFn)
   Q.repView, Q.repProgress = V, p
-  local fold = ns.QS and ns.QS.Fold(searchText) or (searchText or ""):lower()
+  local fold = ns.SearchQuery and ns.SearchQuery(searchText) or (ns.QS and ns.QS.Fold(searchText) or (searchText or ""):lower())
   local qnum = tonumber(fold)
   local function match(id, q)
     if fold ~= "" then
       if qnum then
         if tostring(id):sub(1, #fold) ~= fold then return false end
       else
-        local n = ns.QS and ns.QS.Fold(q.n or "") or tostring(q.n or ""):lower()
+        local n = ns.SearchNorm and ns.SearchNorm(q.n or "") or (ns.QS and ns.QS.Fold(q.n or "") or tostring(q.n or ""):lower())
         if not n:find(fold, 1, true) then return false end
       end
     end

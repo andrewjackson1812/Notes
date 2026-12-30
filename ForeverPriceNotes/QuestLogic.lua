@@ -1525,6 +1525,7 @@ local function questFold(q)
   return f
 end
 local zoneTitleCache = {}
+local wingFoldCache = {}
 function ns.Quest_ResetBrowseCache()
   foldCache = setmetatable({}, { __mode = "k" })
   wingFoldCache = {}
@@ -1542,7 +1543,6 @@ function ns.Quest_BrowseSortKey(title)
   return low
 end
 
-local wingFoldCache = {}
 local function wingFold(id)
   local f = wingFoldCache[id]
   if f ~= nil then return f end

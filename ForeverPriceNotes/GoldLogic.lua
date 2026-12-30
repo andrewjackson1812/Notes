@@ -571,7 +571,9 @@ function ns.goldSessionMatches(e, word)
     local act = ns.SearchNorm and ns.SearchNorm(e.activity) or e.activity:lower()
     return act == want
   end
-  return type(e.name) == "string" and ((ns.SearchNorm and ns.SearchFind(e.name, want)) or e.name:lower():find(want, 1, true)) ~= nil
+  if type(e.name) ~= "string" then return false end
+  if ns.SearchFind then return ns.SearchFind(e.name, want) ~= nil end
+  return e.name:lower():find(want, 1, true) ~= nil
 end
 
 -- Sorted view. sortKey: "newest" (default), "rate", "gold".

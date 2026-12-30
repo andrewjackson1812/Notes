@@ -2428,7 +2428,15 @@ function Logic.FilterByName(list, text)
     if ns.SearchIsEmpty and ns.SearchIsEmpty(text) then
         return list
     end
-    text = type(text) == "string" and ((ns.SearchQuery and ns.SearchQuery(text)) or string.lower((text:gsub("^%s+", ""):gsub("%s+$", "")))) or ""
+    if type(text) == "string" then
+        if ns.SearchQuery then
+            text = ns.SearchQuery(text)
+        else
+            text = string.lower((text:gsub("^%s+", ""):gsub("%s+$", "")))
+        end
+    else
+        text = ""
+    end
     if text == "" then
         return list
     end

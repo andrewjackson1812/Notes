@@ -1729,7 +1729,7 @@ local function runSearch(query, house, sortBy)
     local id = ids[i]
     local name, quality = searchItemName(id)
     if name then
-      local low = name:lower()
+      local low = ns.SearchNorm and ns.SearchNorm(name) or name:lower()
       local hit = true
       for w = 1, #words do
         if not low:find(words[w], 1, true) then

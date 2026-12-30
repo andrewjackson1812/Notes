@@ -38,7 +38,8 @@ ns.DATA_ADDON_TITLE = {
 
 function ns.AddOnDisabledMessage(addonName)
   local title = (ns.DATA_ADDON_TITLE and ns.DATA_ADDON_TITLE[addonName]) or tostring(addonName or "Notes")
-  return title .. " is turned off for this character. Enable it in the AddOns list at character select, then log out and back in."
+  return title .. " is turned off for this character. Enable it in the AddOns list"
+    .. " at character select, then log out and back in."
 end
 
 -- Shared search normalization for searched text: trim, lower case, drop
@@ -157,6 +158,56 @@ local function nounIsPlural(noun)
   return noun == "Crafting mats"
 end
 
+local function addonDeps(addonName)
+  local C = rawget(_G, "C_AddOns")
+  if type(C) == "table" and type(C.GetAddOnDependencies) == "function" then
+    local ok, a, b, c, d = pcall(C.GetAddOnDependencies, addonName)
+    if ok then return { a, b, c, d } end
+  end
+  local fn = rawget(_G, "GetAddOnDependencies")
+  if type(fn) == "function" then
+    local ok, a, b, c, d = pcall(fn, addonName)
+    if ok then return { a, b, c, d } end
+  end
+  return nil
+end
+
+local function addonLoadReason(dep)
+  local function fromCall(fn)
+    local ok, a, b, c, d, e, f, g = pcall(fn, dep)
+    if not ok then return nil, nil end
+    local reason
+    for _, v in ipairs({ b, c, d, e, f, g }) do
+      if v == "MISSING" or v == "DISABLED" or v == "INTERFACE_VERSION" or v == "CORRUPT" then
+        reason = v
+      end
+    end
+    return a, reason
+  end
+  local C = rawget(_G, "C_AddOns")
+  if type(C) == "table" and type(C.GetAddOnInfo) == "function" then
+    return fromCall(C.GetAddOnInfo)
+  end
+  local fn = rawget(_G, "GetAddOnInfo")
+  if type(fn) == "function" then
+    return fromCall(fn)
+  end
+  return nil, nil
+end
+
+function ns.AddOnMissingDependency(addonName)
+  local deps = addonDeps(addonName)
+  if not deps then return nil end
+  for i = 1, #deps do
+    local dep = deps[i]
+    if type(dep) == "string" and dep ~= "" then
+      local name, reason = addonLoadReason(dep)
+      if reason == "MISSING" or name == nil then return dep end
+    end
+  end
+  return nil
+end
+
 function ns.AddOnDisabledDependency(addonName)
   local deps
   local C = rawget(_G, "C_AddOns")
@@ -201,12 +252,16 @@ function ns.DataAddonFailMessage(addonName, loaded, reason, missingMsg, noun)
   if why == "DEP_DISABLED" then
     local dep = ns.AddOnDisabledDependency(addonName)
     local who = dep and (dep .. ", which is") or "another addon that is"
-    return noun .. (plural and " need " or " needs ") .. who .. " turned off for this character. Enable it in the AddOns list at character select, then log out and back in."
+    return noun .. (plural and " need " or " needs ") .. who
+      .. " turned off for this character. Enable it in the AddOns list"
+      .. " at character select, then log out and back in."
   end
   if why == "DEP_MISSING" then
-    local dep = ns.AddOnDisabledDependency(addonName)
-    local who = dep or "another addon"
-    return noun .. (plural and " need " or " needs ") .. who .. ", which is missing."
+    local dep = ns.AddOnMissingDependency(addonName)
+    if dep then
+      return noun .. (plural and " need " or " needs ") .. dep .. ", which is missing."
+    end
+    return noun .. (plural and " need " or " needs ") .. "a required addon that is missing."
   end
   if why == "DEP_INTERFACE_VERSION" then
     return noun .. (plural and " need " or " needs ") .. "another addon that is for a different game version."

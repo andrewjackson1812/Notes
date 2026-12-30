@@ -42,6 +42,7 @@ loadAddon("ForeverPriceNotes/QuestGroupLogic.lua", ns)
 loadAddon("ForeverPriceNotes/QuestProgressLogic.lua", ns)
 loadAddon("ForeverPriceNotes/RewardLogic.lua", ns)
 loadAddon("ForeverPriceNotes/QuestWorldLogic.lua", ns)
+loadAddon("ForeverPriceNotes/QuestSearchLogic.lua", ns)
 loadAddon("ForeverPriceNotes/BISLogic.lua", ns)
 loadAddon("ForeverPriceNotes/EnchantLogic.lua", ns)
 loadAddon("ForeverPriceNotes/PvPLogic.lua", ns)
@@ -447,9 +448,12 @@ local pvpEmpty = { name = "Shortsword of the Yawning", slot = "One-Hand", kind =
 local pvpPunct = { tierRare = true, gearSearch = "(", gearSlot = "all", gearSource = "all" }
 check("PvP punctuation-only search is no search", ns.PvP.GearPasses(pvpEmpty, pvpPunct, "B", nil) == true)
 
-check("SearchIsEmpty treats punctuation as no search", ns.SearchIsEmpty("(") == true and ns.SearchIsEmpty("the") == false)
-check("SearchNorm keeps leading the in text", ns.SearchNorm("The Deadmines"):find("the", 1, true) == 1)
-check("SearchQuery strips leading the from the query", ns.SearchQuery("the deadmines") == "deadmines")
+check("SearchIsEmpty treats punctuation as no search",
+  type(ns.SearchIsEmpty) == "function" and ns.SearchIsEmpty("(") == true and ns.SearchIsEmpty("the") == false)
+check("SearchNorm keeps leading the in text",
+  type(ns.SearchNorm) == "function" and ns.SearchNorm("The Deadmines"):find("the", 1, true) == 1)
+check("SearchQuery strips leading the from the query",
+  type(ns.SearchQuery) == "function" and ns.SearchQuery("the deadmines") == "deadmines")
 
 stubLoad("DEP_DISABLED")
 _G.ForeverPriceNotes_RewardDB = nil
@@ -460,6 +464,38 @@ check("DEP_DISABLED load message names a required addon",
 check("Missing rewards DEP_DISABLED row is not Reward DB turned off",
   depRow == "Missing rewards (required addon turned off)", depRow)
 check("Missing rewards DEP_DISABLED detail is the real reason", depDetail == ns.RW.LoadError(), depDetail)
+
+dofile(root .. "/ForeverPriceNotes_SpawnDB/SpawnDB.lua")
+check("SpawnDB adopted", ns.QW.AdoptSpawns(ForeverPriceNotesSpawnData) == true)
+local function worldCount(q)
+  local r = ns.QW.Search(q, 50)
+  return #r.npcs, #r.objects, #r.quests
+end
+local aqNpc, aqObj = worldCount("ahn'qiraj")
+local aqNpc2 = worldCount("ahnqiraj")
+local zgNpc = worldCount("zul'gurub")
+local zgNpc2 = worldCount("zulgurub")
+check("Quest World ahn'qiraj finds NPCs", aqNpc > 0, aqNpc)
+check("Quest World ahn'qiraj finds objects", aqObj > 0, aqObj)
+check("Quest World ahnqiraj finds NPCs", aqNpc2 > 0, aqNpc2)
+check("Quest World zul'gurub finds NPCs", zgNpc > 0, zgNpc)
+check("Quest World zulgurub finds NPCs", zgNpc2 > 0, zgNpc2)
+
+_G.GetAddOnDependencies = function() return "PresentDep", "MissingDep" end
+_G.GetAddOnInfo = function(name)
+  if name == "MissingDep" then return nil, nil, nil, nil, nil, "MISSING" end
+  return name, name, "", true, true, nil
+end
+_G.C_AddOns = _G.C_AddOns or {}
+local missingMsg = ns.DataAddonFailMessage("ForeverPriceNotes_RewardDB", false, "DEP_MISSING", "missing", "Reward data")
+check("DEP_MISSING names the missing dependency",
+  type(missingMsg) == "string" and missingMsg:find("MissingDep", 1, true) ~= nil
+    and missingMsg:find("PresentDep", 1, true) == nil, missingMsg)
+_G.GetAddOnDependencies = function() return "PresentDep" end
+_G.GetAddOnInfo = function(name) return name, name, "", true, true, nil end
+local unknownMissing = ns.DataAddonFailMessage("ForeverPriceNotes_RewardDB", false, "DEP_MISSING", "missing", "Reward data")
+check("DEP_MISSING without a known missing dep says a required addon",
+  type(unknownMissing) == "string" and unknownMissing:find("a required addon that is missing", 1, true) ~= nil, unknownMissing)
 
 check("Crafting mats corrupt message uses are",
   ns.DataAddonFailMessage("ForeverPriceNotes_ProfDBReagents", false, "CORRUPT", "missing", "Crafting mats"):find("Crafting mats are damaged.", 1, true) == 1)

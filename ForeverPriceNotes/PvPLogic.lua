@@ -646,8 +646,9 @@ function P.GearPasses(row, t, faction, playerCls)
     if ns.SearchFind then
       if not ns.SearchFind(hay, q) then return false end
     else
-      local nq = q:lower():gsub("^%s+", ""):gsub("%s+$", "")
-      if nq ~= "" and not hay:lower():find(nq, 1, true) then return false end
+      local nq = ns.SearchQuery and ns.SearchQuery(q) or q:lower():gsub("^%s+", ""):gsub("%s+$", "")
+      local nh = ns.SearchNorm and ns.SearchNorm(hay) or hay:lower()
+      if nq ~= "" and not nh:find(nq, 1, true) then return false end
     end
   end
   return true

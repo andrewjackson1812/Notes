@@ -77,12 +77,8 @@ function RW.Load()
     end
     return false
   end
-  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(RW.DB_ADDON, loaded, reason) or reason
-  if why == "DISABLED" then
-    loadErr = ns.AddOnDisabledMessage(RW.DB_ADDON)
-    return false
-  end
-  loadErr = "Reward data is not installed. The ForeverPriceNotes_RewardDB folder is missing."
+  loadErr = ns.DataAddonFailMessage(RW.DB_ADDON, loaded, reason,
+    "Reward data is not installed. The ForeverPriceNotes_RewardDB folder is missing.", "Reward data")
   return false
 end
 
@@ -281,6 +277,7 @@ function RW.ResetIndex()
 end
 
 local function fold(s)
+  if ns.SearchNorm then return ns.SearchNorm(s) end
   if type(s) ~= "string" then return "" end
   return (s:lower():gsub("^%s+", ""):gsub("%s+$", ""))
 end

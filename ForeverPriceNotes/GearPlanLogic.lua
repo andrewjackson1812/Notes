@@ -526,13 +526,13 @@ end
 -- every word must match; starts-with first, then shorter names; at most max results.
 function GP.Search(index, query, max)
   max = max or 30
-  query = trim(query):lower()
+  query = ns.SearchNorm and ns.SearchNorm(trim(query)) or trim(query):lower()
   if #query < 2 then return {} end
   local words = {}
   for w in query:gmatch("%S+") do words[#words + 1] = w end
   local hits = {}
   for _, it in ipairs(index or {}) do
-    local n = type(it.name) == "string" and it.name:lower() or nil
+    local n = type(it.name) == "string" and (ns.SearchNorm and ns.SearchNorm(it.name) or it.name:lower()) or nil
     if n then
       local ok = true
       for _, w in ipairs(words) do if not n:find(w, 1, true) then ok = false break end end

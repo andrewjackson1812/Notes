@@ -1226,8 +1226,6 @@ local function refreshList()
   if sq ~= "" then
     local qOpen = not searchClosed["__s:q"]
     local nq = listRows.matchCount or 0
-    -- 0.20.8: Quests (N) equals the quest rows the browse listed.
-    if listRows.listedCount and listRows.listedCount > 0 then nq = listRows.listedCount end
     local block = { { kind = "zone", key = "__s:q", title = "Quests", open = qOpen, count = nq, search = true } }
     if qOpen then
       if nq == 0 then
@@ -1361,7 +1359,10 @@ local function paintMissing()
     string.format("%s: %s done  ·  %d left", who, short, total - done), string.format("%s done  ·  %d left", short, total - done),
     short .. " done" })
   if not res then
-    local _, detail = ns.RW and ns.RW.MissingRewardsCopy and ns.RW.MissingRewardsCopy()
+    local detail
+    if ns.RW and ns.RW.MissingRewardsCopy then
+      detail = select(2, ns.RW.MissingRewardsCopy())
+    end
     add(detail or "The reward data loads out of combat. Click the Missing rewards row again after the fight.")
   else
     add("Reward items from the quests in this group that " .. (Q.viewChar and (who .. " has") or "you have") .. " not done yet.")
@@ -1934,7 +1935,7 @@ function ns.Quests_PaintList()
   end
   if Q.countFs then
     local shownN, seen = 0, {}
-    local searching = searchText ~= ""
+    local searching = (ns.SearchNorm and ns.SearchNorm(searchText) or searchText) ~= ""
     for i = 1, n do
       if listRows[i].kind == "quest" and listRows[i].id then -- 0.10.0: a Tier 0.5 step with no quest data has no id
         if searching then

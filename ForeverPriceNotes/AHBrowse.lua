@@ -282,8 +282,16 @@ function B.ParseQuery(q, words)
 end
 
 function B.NameMatches(pq, low)
-  if pq.exact then return low == pq.exact end
-  for _, w in ipairs(pq.words) do if not low:find(w, 1, true) then return false end end
+  if pq.exact then
+    local exact = ns.SearchNorm and ns.SearchNorm(pq.exact) or pq.exact
+    local name = ns.SearchNorm and ns.SearchNorm(low) or low
+    return name == exact
+  end
+  local name = ns.SearchNorm and ns.SearchNorm(low) or low
+  for _, w in ipairs(pq.words) do
+    local word = ns.SearchNorm and ns.SearchNorm(w) or w
+    if word ~= "" and not name:find(word, 1, true) then return false end
+  end
   return true
 end
 

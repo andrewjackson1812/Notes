@@ -3,11 +3,12 @@
 ## 0.20.8 (30 Dec 2026): Quest search, group titles, Dungeon chip, data-addon load messages
 
 - Quest search matches a group title and lists every quest in that group that still passes the other filters. Searching `deadmines` lists all 6 Deadmines quests plus 92819 under Westfall.
-- Search headers show the listed quest count. `Quests (N)` and `N shown` equal the quest rows listed. With no search, headers keep done/total.
+- Search headers show the listed quest count. `Quests (N)` stays the unique match count, including short searches whose groups stay closed. `N shown` and group headers show listed rows. With no search, headers keep done/total.
 - Group titles sort ignoring a leading `The `. Display is unchanged.
 - The Dungeon chip lists dungeon-typed quests only under their dungeon group.
-- Duplicate displayed group titles are merged when the baked place is the same, or distinguished when the baked names differ (`Gnomeregan (New Tinkertown Old)`).
-- Data-addon loads report turned off, missing folder, and combat as separate messages. Missing rewards uses that real Reward DB error.
+- Duplicate displayed group titles never show a raw area id. Unnamed areas merge into one `Unknown zone` group. Area 133 shows `Gnomeregan (New Tinkertown Old)`.
+- Search ignores case, apostrophes, punctuation, and a leading `The `, and trims spaces. `ahnqiraj`, `dire maul north`, and `deadmines ` match. A chain starter that does not match is not listed.
+- Data-addon loads report turned off, missing folder, corrupt, wrong version, and combat as separate messages. A turned-off addon asks you to enable it, then log out and back in. Missing rewards uses that real Reward DB error.
 - Version 0.20.8 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/quests_0208.lua`. Checksums: `ForeverPriceNotes_v0.20.8.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.7 (28 Dec 2026): Mining minimap hollow nodes, opacity, route direction, Prev

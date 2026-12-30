@@ -58,14 +58,15 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 Quest search, group titles, Dungeon chip, and data-addon load messages. Branch `cursor/fpn-0208-quest-search-load-d235`, based on `main` at 0.20.7. `db.version` is unchanged. Not installed or checked in game yet.
 
 - **Search.** A folded query that matches a group's displayed title lists every quest in that group that still passes status and the other filters, including Repeatable / Daily / Event / Can't do. Title and id matches still work. Searching `deadmines` lists all 6 Deadmines quests plus 92819 under Westfall.
-- **Search counts.** While searching, each group header shows the listed quest count (`The Deadmines (6)`). With no search, headers keep done/total. `Quests (N)` and `N shown` equal the quest rows listed.
+- **Search counts.** While searching, each group header shows the listed quest count (`The Deadmines (6)`). With no search, headers keep done/total. `Quests (N)` is the unique match count, including short searches whose groups stay closed. `N shown` is the quest rows listed. A closed wing is left out of both.
 - **Sort.** Group titles sort ignoring a leading `The `. Display is unchanged.
 - **Dungeon chip.** While Dungeon is on, dungeon-typed quests list only under their dungeon group, not again under the giver's open-world zone. Chip All still lists a dungeon quest under its giver zone.
-- **Duplicate titles.** Same baked place merges. Different baked names get a distinguisher. Area 133 shows `Gnomeregan (New Tinkertown Old)` when the client names both 721 and 133 Gnomeregan. Unnamed areas show `Unknown zone (<id>)`.
-- **Load messages.** Reward, Spawn, Quest, BIS, Enchant, PvP, Prof, ProfMats, and Tier capture `LoadAddOn`'s reason and the guarded enable-state APIs. DISABLED, MISSING, and combat each have their own message. Missing rewards uses the real Reward DB error.
+- **Duplicate titles.** Same baked place merges. Different baked names get a readable distinguisher, never a raw id. Area 133 shows `Gnomeregan (New Tinkertown Old)`. Unnamed areas merge into one `Unknown zone` group.
+- **Search folding.** One helper, `ns.SearchNorm`, trims, lowercases, drops apostrophes, turns punctuation into spaces, and ignores a leading `The `. Quest, reward, spawn, gear, profession, PvP, mining, AH, kill, and gold search use it with plain find.
+- **Load messages.** Reward, Spawn, Quest, BIS, Enchant, PvP, Prof, ProfMats, and Tier capture `LoadAddOn`'s reason and the guarded enable-state APIs. DISABLED asks you to enable the addon, then log out and back in. Only MISSING says the folder is missing. CORRUPT, INTERFACE_VERSION, and dependency reasons have their own messages. Missing rewards uses the real Reward DB error.
 - Targeted tests: `tests/quests_0208.lua`. Checksums: `ForeverPriceNotes_v0.20.8.FILES.SHA256SUMS`.
 
-Files: `ForeverPriceNotes/QuestLogic.lua`, `Quests.lua`, `Logic.lua`, `RewardLogic.lua`, `QuestWorldLogic.lua`, `BISLogic.lua`, `EnchantLogic.lua`, `PvPLogic.lua`, `ProfLogic.lua`, `ProfMatsLogic.lua`, `TierLogic.lua`, TOC, docs, `tests/quests_0208.lua`.
+Files: `ForeverPriceNotes/QuestLogic.lua`, `Quests.lua`, `Logic.lua`, `RewardLogic.lua`, `QuestWorldLogic.lua`, `QuestSearchLogic.lua`, `BISLogic.lua`, `EnchantLogic.lua`, `PvPLogic.lua`, `ProfLogic.lua`, `ProfMatsLogic.lua`, `TierLogic.lua`, `GearPlanLogic.lua`, `MiningLogic.lua`, `AHBrowse.lua`, `AHCore.lua`, `KillLogic.lua`, `GoldLogic.lua`, TOC, docs, `tests/quests_0208.lua`.
 
 ## 0.20.7
 

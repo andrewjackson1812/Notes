@@ -36,6 +36,7 @@ end
 local ns = {}
 loadAddon("ForeverPriceNotes/Logic.lua", ns)
 loadAddon("ForeverPriceNotes/QuestWings.lua", ns)
+loadAddon("ForeverPriceNotes/GoldInstances.lua", ns)
 loadAddon("ForeverPriceNotes/QuestLogic.lua", ns)
 loadAddon("ForeverPriceNotes/QuestGroupLogic.lua", ns)
 loadAddon("ForeverPriceNotes/QuestProgressLogic.lua", ns)
@@ -61,15 +62,15 @@ end
 combatOff()
 
 local DISABLED = {
-  Reward = "Notes - Reward DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
-  Spawn = "Notes - Spawn DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
-  Quest = "Notes - Quest DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
-  BIS = "Notes - BIS DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
-  Enchant = "Notes - Enchant DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
-  PvP = "Notes - PvP DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
-  Prof = "Notes - Professions DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
-  ProfMats = "Notes - Profession Reagents is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
-  Tier = "Notes - Tier DB is turned off for this character. Turn it on in the AddOns list at character select, then /reload.",
+  Reward = "Notes - Reward DB is turned off for this character. Enable it in the AddOns list at character select, then log out and back in.",
+  Spawn = "Notes - Spawn DB is turned off for this character. Enable it in the AddOns list at character select, then log out and back in.",
+  Quest = "Notes - Quest DB is turned off for this character. Enable it in the AddOns list at character select, then log out and back in.",
+  BIS = "Notes - BIS DB is turned off for this character. Enable it in the AddOns list at character select, then log out and back in.",
+  Enchant = "Notes - Enchant DB is turned off for this character. Enable it in the AddOns list at character select, then log out and back in.",
+  PvP = "Notes - PvP DB is turned off for this character. Enable it in the AddOns list at character select, then log out and back in.",
+  Prof = "Notes - Professions DB is turned off for this character. Enable it in the AddOns list at character select, then log out and back in.",
+  ProfMats = "Notes - Profession Reagents is turned off for this character. Enable it in the AddOns list at character select, then log out and back in.",
+  Tier = "Notes - Tier DB is turned off for this character. Enable it in the AddOns list at character select, then log out and back in.",
 }
 
 local MISSING = {
@@ -286,6 +287,7 @@ check("search deadmines header has no done/total", dmHeader and dmHeader.total =
 
 local wfIds, wfHeader = listedUnder(searchRows, "Westfall")
 check("search deadmines lists 92819 under Westfall", hasId(wfIds, 92819), table.concat(wfIds, ","))
+check("search deadmines does not list chain starter 92742", not hasId(wfIds, 92742), table.concat(wfIds, ","))
 check("search deadmines Westfall header count equals listed rows",
   wfHeader and wfHeader.count == #wfIds, wfHeader and (tostring(wfHeader.count) .. "/" .. tostring(#wfIds)))
 
@@ -309,15 +311,17 @@ end
 check("search header counts equal listed rows", headerMismatch == nil, headerMismatch)
 
 local listedN = listedQuestRows(searchRows)
-check("search matchCount equals listed quest rows", searchRows.matchCount == listedN,
-  tostring(searchRows.matchCount) .. "/" .. tostring(listedN))
 check("search listedCount equals listed quest rows",
-  (searchRows.listedCount or searchRows.matchCount) == listedN,
+  searchRows.listedCount == listedN,
   tostring(searchRows.listedCount) .. "/" .. tostring(listedN))
+check("search matchCount is unique matches and does not undercount",
+  type(searchRows.matchCount) == "number" and searchRows.matchCount >= 7,
+  searchRows.matchCount)
 
 local questsSrc2 = readFile("ForeverPriceNotes/Quests.lua")
-check("Quests (N) uses listed quest rows",
-  questsSrc2:find("listedCount", 1, true) ~= nil or questsSrc2:find("listedQuest", 1, true) ~= nil)
+check("Quests (N) uses unique matchCount",
+  questsSrc2:find("listRows.matchCount", 1, true) ~= nil
+    and questsSrc2:find("listedCount > 0", 1, true) == nil)
 
 -- Title and id matches still work.
 local idRows = browse({ query = "92753" })
@@ -381,6 +385,16 @@ check("Gnomeregan area 721 keeps Gnomeregan", seenTitle["Gnomeregan"] == true)
 check("area 133 is distinguished from Gnomeregan",
   seenTitle["Gnomeregan (New Tinkertown Old)"] == true or seenTitle["New Tinkertown Old"] == true,
   "missing distinguished 133 title")
+local rawIdTitle, unknownCount = nil, 0
+for i = 1, #plain do
+  local r = plain[i]
+  if r.kind == "zone" and not r.sub then
+    if r.title == "Unknown zone" then unknownCount = unknownCount + 1 end
+    if type(r.title) == "string" and r.title:find("%(%d+%)") then rawIdTitle = r.title end
+  end
+end
+check("no raw area ids in group titles", rawIdTitle == nil, rawIdTitle)
+check("unknown zones merge into one Unknown zone group", unknownCount <= 1, unknownCount)
 
 -- Dungeon chip: dungeon-typed quests stay in the dungeon group, not the giver zone.
 local dung = browse({ chip = "Dungeon" })
@@ -400,6 +414,91 @@ local wfOpenIds = listedUnder(dungOpen, "Westfall")
 check("Dungeon chip Westfall open has no Deadmines giver quests",
   not hasId(wfOpenIds, 166) and not hasId(wfOpenIds, 214) and not hasId(wfOpenIds, 92753),
   table.concat(wfOpenIds, ","))
+
+-- Review fixes
+local short5 = browse({ query = "5" })
+check("short search 5 keeps unique matchCount", (short5.matchCount or 0) > 100, short5.matchCount)
+local short92 = browse({ query = "92" })
+check("short search 92 keeps unique matchCount", (short92.matchCount or 0) > 50, short92.matchCount)
+
+local trail = browse({ query = "deadmines " })
+local trailIds = listedUnder(trail, "The Deadmines")
+check("trailing space still searches deadmines", #trailIds == 6, #trailIds)
+local blank = browse({ query = "   " })
+check("whitespace-only query is not a search", blank.matchCount == ns.Quest_Count() or blank.listedCount == 0,
+  tostring(blank.matchCount) .. "/" .. tostring(blank.listedCount))
+
+local paren = browse({ query = "(" })
+check("search ( does not match title decoration", (paren.matchCount or 0) < 20, paren.matchCount)
+check("search ( is not treated as a blank browse", (paren.matchCount or 0) < ns.Quest_Count(), paren.matchCount)
+
+local ahn = browse({ query = "ahnqiraj" })
+check("ahnqiraj matches Ahn'Qiraj", (ahn.matchCount or 0) > 0, ahn.matchCount)
+
+local dmn = browse({ query = "dire maul north" })
+check("dire maul north matches Dire Maul North wing", (dmn.matchCount or 0) > 0, dmn.matchCount)
+
+local pvpRow = { name = "Shortsword of the Yawning", slot = "One-Hand", kind = "blue", side = "B" }
+local pvpT = { tierRare = true, gearSearch = " sword", gearSlot = "all", gearSource = "all" }
+check("PvP search trims leading space", ns.PvP.GearPasses(pvpRow, pvpT, "B", nil) == true)
+
+stubLoad("CORRUPT")
+_G.ForeverPriceNotes_RewardDB = nil
+-- Reward db may already be unloaded; Load retries when not loaded.
+ns.RW.Load()
+check("Reward CORRUPT is not folder missing",
+  type(ns.RW.LoadError()) == "string"
+    and ns.RW.LoadError():find("folder is missing", 1, true) == nil
+    and ns.RW.LoadError():find("damaged", 1, true) ~= nil,
+  ns.RW.LoadError())
+stubLoad("INTERFACE_VERSION")
+ns.RW.Load()
+check("Reward INTERFACE_VERSION is not folder missing",
+  type(ns.RW.LoadError()) == "string"
+    and ns.RW.LoadError():find("folder is missing", 1, true) == nil
+    and ns.RW.LoadError():find("game version", 1, true) ~= nil,
+  ns.RW.LoadError())
+stubLoad("DEP_DISABLED")
+ns.RW.Load()
+check("Reward DEP_DISABLED is not folder missing",
+  type(ns.RW.LoadError()) == "string"
+    and ns.RW.LoadError():find("folder is missing", 1, true) == nil,
+  ns.RW.LoadError())
+
+check("disabled message asks to log out and back in",
+  DISABLED.Reward:find("log out and back in", 1, true) ~= nil
+    and DISABLED.Reward:find("/reload", 1, true) == nil)
+
+check("Quests.lua assigns Missing rewards detail",
+  readFile("ForeverPriceNotes/Quests.lua"):find("local _, detail", 1, true) == nil)
+
+-- Dire Maul wing closed during search: parent header count equals listed rows.
+local dmSearch = browse({ query = "dire maul" })
+local wingKey
+for i = 1, #dmSearch do
+  local r = dmSearch[i]
+  if r.kind == "zone" and r.sub and type(r.key) == "string" and r.key:find("^2557:") then
+    wingKey = r.key
+    break
+  end
+end
+check("dire maul search has a wing", wingKey ~= nil, wingKey)
+if wingKey then
+  local closed = browse({ query = "dire maul", searchZones = { [wingKey] = false } })
+  local parentCount, listedUnderParent, inDm = nil, 0, false
+  for i = 1, #closed do
+    local r = closed[i]
+    if r.kind == "zone" and not r.sub then
+      inDm = r.title == "Dire Maul" or (type(r.title) == "string" and r.title:find("Dire Maul", 1, true) == 1)
+      if inDm then parentCount = r.count end
+    elseif inDm and r.kind == "quest" then
+      listedUnderParent = listedUnderParent + 1
+    end
+  end
+  check("closed wing keeps Dire Maul header count equal to listed rows",
+    parentCount == listedUnderParent,
+    tostring(parentCount) .. "/" .. tostring(listedUnderParent))
+end
 
 check("version 0.20.8", ns.VERSION == "0.20.8", ns.VERSION)
 check("toc version 0.20.8", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.8", 1, true) ~= nil)

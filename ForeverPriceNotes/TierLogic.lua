@@ -98,14 +98,8 @@ function T.Load()
       or ("Tier data could not load (" .. tostring(pcallErr) .. ").")
     return false
   end
-  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(T.DB_ADDON, loaded, reason) or reason
-  if why == "DISABLED" then
-    loadErr = ns.AddOnDisabledMessage(T.DB_ADDON)
-  elseif why == "MISSING" then
-    loadErr = "Tier data is not installed. The ForeverPriceNotes_TierDB folder is missing."
-  else
-    loadErr = "Tier data could not load" .. (why and (" (" .. tostring(why) .. ")") or "") .. "."
-  end
+  loadErr = ns.DataAddonFailMessage(T.DB_ADDON, loaded, reason,
+    "Tier data is not installed. The ForeverPriceNotes_TierDB folder is missing.", "Tier data")
   return false
 end
 

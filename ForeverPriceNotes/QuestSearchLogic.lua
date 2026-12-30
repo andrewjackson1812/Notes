@@ -26,6 +26,7 @@ QS.SHADE_MIN = 2.0
 QS.SHADE_MAX = 25.0
 
 local function fold(s)
+  if ns.SearchNorm then return ns.SearchNorm(s) end
   if type(s) ~= "string" then return "" end
   return (s:lower():gsub("^%s+", ""):gsub("%s+$", ""))
 end

@@ -140,12 +140,8 @@ function W.EnsureSpawns()
     spawnErr = "Spawn data did not load (" .. tostring(pcallErr or "error") .. ")."
     return false
   end
-  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(ns.QW_SPAWN_ADDON, loaded, reason) or reason
-  if why == "DISABLED" then
-    spawnErr = ns.AddOnDisabledMessage(ns.QW_SPAWN_ADDON)
-    return false
-  end
-  spawnErr = "Spawn data is not installed. The ForeverPriceNotes_SpawnDB folder is missing."
+  spawnErr = ns.DataAddonFailMessage(ns.QW_SPAWN_ADDON, loaded, reason,
+    "Spawn data is not installed. The ForeverPriceNotes_SpawnDB folder is missing.", "Spawn data")
   return false
 end
 
@@ -815,12 +811,13 @@ end
 function W.Search(text, limit)
   limit = tonumber(limit) or 10
   local res = { quests = {}, npcs = {}, objects = {}, items = {} }
-  local q = fold(text):gsub("^%s+", ""):gsub("%s+$", "")
+  local q = (ns.SearchNorm and ns.SearchNorm(text)) or fold(text):gsub("^%s+", ""):gsub("%s+$", "")
   if #q < 2 then return res end
   local qd = ns.Quest_Data and ns.Quest_Data()
   if type(qd) == "table" and type(qd.q) == "table" then
     for id, row in pairs(qd.q) do
-      if #res.quests < limit and fold(row.n):find(q, 1, true) then res.quests[#res.quests + 1] = id end
+      local hit = ns.SearchFind and ns.SearchFind(row.n, q) or fold(row.n):find(q, 1, true)
+      if #res.quests < limit and hit then res.quests[#res.quests + 1] = id end
     end
   end
   local function points(sp)
@@ -830,13 +827,16 @@ function W.Search(text, limit)
   end
   if D then
     for id, row in pairs(D.n) do
-      if #res.npcs < limit and fold(row[1]):find(q, 1, true) then res.npcs[#res.npcs + 1] = { id = id, spawns = points(row[4]) } end
+      local npcHit = ns.SearchFind and ns.SearchFind(row[1], q) or fold(row[1]):find(q, 1, true)
+      if #res.npcs < limit and npcHit then res.npcs[#res.npcs + 1] = { id = id, spawns = points(row[4]) } end
     end
     for id, row in pairs(D.o) do
-      if #res.objects < limit and fold(row[1]):find(q, 1, true) then res.objects[#res.objects + 1] = { id = id, spawns = points(row[2]) } end
+      local objHit = ns.SearchFind and ns.SearchFind(row[1], q) or fold(row[1]):find(q, 1, true)
+      if #res.objects < limit and objHit then res.objects[#res.objects + 1] = { id = id, spawns = points(row[2]) } end
     end
     for id, row in pairs(D.i or {}) do
-      if #res.items < limit and fold(row[1]):find(q, 1, true) then
+      local itemHit = ns.SearchFind and ns.SearchFind(row[1], q) or fold(row[1]):find(q, 1, true)
+      if #res.items < limit and itemHit then
         res.items[#res.items + 1] = { id = id, droppers = type(row[2]) == "table" and #row[2] or 0 }
       end
     end

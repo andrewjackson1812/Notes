@@ -38,7 +38,27 @@ ns.DATA_ADDON_TITLE = {
 
 function ns.AddOnDisabledMessage(addonName)
   local title = (ns.DATA_ADDON_TITLE and ns.DATA_ADDON_TITLE[addonName]) or tostring(addonName or "Notes")
-  return title .. " is turned off for this character. Turn it on in the AddOns list at character select, then /reload."
+  return title .. " is turned off for this character. Enable it in the AddOns list at character select, then log out and back in."
+end
+
+-- Shared search normalization: trim, lower case, drop apostrophes, turn
+-- punctuation and dashes into spaces, collapse spaces, and ignore a leading
+-- "The ". Matching always uses plain find, so %, (, [, -, . never error.
+function ns.SearchNorm(s)
+  if type(s) ~= "string" then return "" end
+  s = string.lower(s)
+  s = s:gsub("'", ""):gsub("\226\128\152", ""):gsub("\226\128\153", "")
+  s = s:gsub("[%p]", " ")
+  s = s:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  if s:sub(1, 4) == "the " and #s > 4 then s = s:sub(5) end
+  return s
+end
+
+function ns.SearchFind(hay, needle)
+  local n = ns.SearchNorm(needle)
+  if n == "" then return nil end
+  local h = ns.SearchNorm(hay)
+  return h:find(n, 1, true)
 end
 
 function ns.AddOnEnableState(name)
@@ -101,10 +121,50 @@ function ns.DataAddonFailReason(addonName, loaded, reason)
   if reason == "DISABLED" or ns.AddOnIsDisabled(addonName) then
     return "DISABLED"
   end
-  if reason == "MISSING" or not loaded then
+  if reason == "MISSING" then
     return "MISSING"
   end
+  if type(reason) == "string" and reason ~= "" then
+    return reason
+  end
+  if not loaded then
+    return "FAILED"
+  end
   return reason
+end
+
+-- Plain-English load failure. Only MISSING says the folder is missing.
+function ns.DataAddonFailMessage(addonName, loaded, reason, missingMsg, noun)
+  local why = ns.DataAddonFailReason(addonName, loaded, reason)
+  noun = noun or "Data"
+  if why == "DISABLED" then
+    return ns.AddOnDisabledMessage(addonName)
+  end
+  if why == "MISSING" then
+    return missingMsg
+  end
+  if why == "CORRUPT" then
+    return noun .. " is damaged. Reinstall the " .. tostring(addonName) .. " folder."
+  end
+  if why == "INTERFACE_VERSION" then
+    return noun .. " is for a different game version."
+  end
+  if why == "DEP_DISABLED" then
+    return noun .. " needs another addon that is turned off for this character. Enable it in the AddOns list at character select, then log out and back in."
+  end
+  if why == "DEP_MISSING" then
+    return noun .. " needs another addon that is missing."
+  end
+  if why == "DEP_INTERFACE_VERSION" then
+    return noun .. " needs another addon that is for a different game version."
+  end
+  if why == "BANNED" then
+    return noun .. " is banned on this client."
+  end
+  if why == "FAILED" or why == nil then
+    return noun .. " could not be loaded."
+  end
+  return noun .. " could not be loaded (" .. tostring(why) .. ")."
 end
 
 -- ---------------------------------------------------------------- menus (0.3.50, Tim t6902u / dropdown.mov)

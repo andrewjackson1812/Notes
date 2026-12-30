@@ -319,7 +319,7 @@ function ns.mobSearch(list, query, max)
   local out = {}
   if type(list) ~= "table" or type(query) ~= "string" then return out, 0 end
   if #query > ns.KILL_MAX_NAME then query = query:sub(1, ns.KILL_MAX_NAME) end
-  local q = ns.killKey(query)
+  local q = ns.SearchNorm and ns.SearchNorm(query) or ns.killKey(query)
   if not q or #q < ns.MOB_SUGGEST_MIN_CHARS then return out, 0 end
   max = math.floor(tonumber(max) or ns.MOB_SUGGEST_MAX)
   if max < 1 then return out, 0 end
@@ -327,7 +327,7 @@ function ns.mobSearch(list, query, max)
   local starts, words, contains, total = {}, {}, {}, 0
   local spaced = " " .. q
   for i = 1, #low do
-    local s = low[i]
+    local s = ns.SearchNorm and ns.SearchNorm(list[i]) or low[i]
     local p = s:find(q, 1, true)
     if p then
       if total < ns.MOB_SUGGEST_MAX_TOTAL then total = total + 1 end

@@ -87,12 +87,8 @@ function M.Load()
       or "Crafting mats could not be loaded."
     return false
   end
-  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(M.DB_ADDON, didLoad, reason) or reason
-  if why == "DISABLED" then
-    loadErr = ns.AddOnDisabledMessage(M.DB_ADDON)
-    return false
-  end
-  loadErr = "Crafting mats are not installed. The ForeverPriceNotes_ProfDBReagents folder is missing."
+  loadErr = ns.DataAddonFailMessage(M.DB_ADDON, didLoad, reason,
+    "Crafting mats are not installed. The ForeverPriceNotes_ProfDBReagents folder is missing.", "Crafting mats")
   return false
 end
 

@@ -181,12 +181,8 @@ function P.Load()
     end
     return false
   end
-  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(P.DB_ADDON, loaded, reason) or reason
-  if why == "DISABLED" then
-    loadErr = ns.AddOnDisabledMessage(P.DB_ADDON)
-    return false
-  end
-  loadErr = "PvP data is not installed. The ForeverPriceNotes_PvPDB folder is missing."
+  loadErr = ns.DataAddonFailMessage(P.DB_ADDON, loaded, reason,
+    "PvP data is not installed. The ForeverPriceNotes_PvPDB folder is missing.", "PvP data")
   return false
 end
 
@@ -646,8 +642,15 @@ function P.GearPasses(row, t, faction, playerCls)
   end
   local q = t.gearSearch
   if type(q) == "string" and q ~= "" then
-    local hay = ((row.name or "") .. " " .. (row.slot or "") .. " " .. (row.note or "")):lower()
-    if not hay:find(q:lower(), 1, true) then return false end
+    local hay = (row.name or "") .. " " .. (row.slot or "") .. " " .. (row.note or "")
+    if ns.SearchNorm and ns.SearchNorm(q) == "" then
+      -- whitespace-only search matches everything
+    elseif ns.SearchFind then
+      if not ns.SearchFind(hay, q) then return false end
+    else
+      local nq = q:lower():gsub("^%s+", ""):gsub("%s+$", "")
+      if nq ~= "" and not hay:lower():find(nq, 1, true) then return false end
+    end
   end
   return true
 end

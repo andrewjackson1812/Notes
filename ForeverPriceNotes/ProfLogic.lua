@@ -175,12 +175,8 @@ function ns.Prof_Load()
       or "Profession data could not be loaded."
     return false
   end
-  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(ns.PROF_DB_ADDON, loaded, reason) or reason
-  if why == "DISABLED" then
-    loadErr = ns.AddOnDisabledMessage(ns.PROF_DB_ADDON)
-    return false
-  end
-  loadErr = "Profession data is not installed. The ForeverPriceNotes_ProfDB folder is missing."
+  loadErr = ns.DataAddonFailMessage(ns.PROF_DB_ADDON, loaded, reason,
+    "Profession data is not installed. The ForeverPriceNotes_ProfDB folder is missing.", "Profession data")
   return false
 end
 
@@ -379,8 +375,9 @@ local function matchesSearch(hay, q)
   if not q or q == "" then
     return true
   end
-  hay = string.lower(tostring(hay or ""))
-  q = string.lower(q)
+  hay = ns.SearchNorm and ns.SearchNorm(tostring(hay or "")) or string.lower(tostring(hay or ""))
+  q = ns.SearchNorm and ns.SearchNorm(q) or string.lower(q)
+  if q == "" then return true end
   for word in string.gmatch(q, "%S+") do
     if not string.find(hay, word, 1, true) then
       return false

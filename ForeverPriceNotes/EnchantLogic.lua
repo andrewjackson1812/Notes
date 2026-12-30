@@ -39,12 +39,8 @@ function EL.Load()
       or "Enchant data could not be loaded."
     return false
   end
-  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(EL.DB_ADDON, loaded, reason) or reason
-  if why == "DISABLED" then
-    loadErr = ns.AddOnDisabledMessage(EL.DB_ADDON)
-    return false
-  end
-  loadErr = "Enchant data is not installed. The ForeverPriceNotes_EnchantDB folder is missing."
+  loadErr = ns.DataAddonFailMessage(EL.DB_ADDON, loaded, reason,
+    "Enchant data is not installed. The ForeverPriceNotes_EnchantDB folder is missing.", "Enchant data")
   return false
 end
 

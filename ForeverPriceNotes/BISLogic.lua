@@ -99,12 +99,8 @@ function ns.BIS_Load()
     end
     return false
   end
-  local why = ns.DataAddonFailReason and ns.DataAddonFailReason(ns.BIS_DB_ADDON, loaded, reason) or reason
-  if why == "DISABLED" then
-    loadErr = ns.AddOnDisabledMessage(ns.BIS_DB_ADDON)
-    return false
-  end
-  loadErr = "BIS data is not installed. The ForeverPriceNotes_BISDB folder is missing."
+  loadErr = ns.DataAddonFailMessage(ns.BIS_DB_ADDON, loaded, reason,
+    "BIS data is not installed. The ForeverPriceNotes_BISDB folder is missing.", "BIS data")
   return false
 end
 

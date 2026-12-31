@@ -12,7 +12,7 @@ Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide no
 - Search trims spaces and ignores apostrophes and punctuation. A leading `The ` is stripped from the query only. A query that is only spaces or punctuation is no search. Data-addon load errors distinguish turned off, missing, corrupt, wrong version, and combat. The Missing rewards row uses that real error.
 - The Explorer waypoint arrow's `<` and `>` buttons stay clickable in combat. The arrow body, close, and Stop stay click-through in combat.
 - Search matches `ahn qiraj` and `van cleef`. A missing data folder is reported as missing even when the enable state is 0.
-- Quest World caches spawn names when they load, and prefix hits such as `The Black Anvil` rank before the result cap. Auction House exact search keeps spaces. `!item` shows the real Reward DB load error.
+- Quest World folds spawn names on first use, and prefix hits such as `The Black Anvil` rank before the result cap. Auction House exact search keeps spaces. `!item` shows the real Reward DB load error.
 
 ## 0.20.7
 

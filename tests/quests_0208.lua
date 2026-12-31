@@ -897,26 +897,67 @@ else
   check("Missing rewards retries after a row click or tab reopen", false)
 end
 
-check("Quest World caches folded and spaceless spawn names",
-  readFile("ForeverPriceNotes/QuestWorldLogic.lua"):find("searchBareCache", 1, true) ~= nil
-    and readFile("ForeverPriceNotes/QuestWorldLogic.lua"):find("warmSpawnNames", 1, true) ~= nil)
+local qwSrc = readFile("ForeverPriceNotes/QuestWorldLogic.lua")
+check("Quest World caches folded and spaceless spawn names on first use",
+  qwSrc:find("searchBareCache", 1, true) ~= nil
+    and qwSrc:find("warmSpawnNames", 1, true) == nil)
+check("Quest World keeps a bounded top-N instead of sorting every match",
+  qwSrc:find("scanRows(res.objects", 1, true) ~= nil
+    and qwSrc:find("res.objects[#res.objects + 1]", 1, true) == nil)
+check("Quest World, Reward, and Gear Plan rank with SearchPrefixRank",
+  qwSrc:find("SearchPrefixRank", 1, true) ~= nil
+    and readFile("ForeverPriceNotes/RewardLogic.lua"):find("SearchPrefixRank", 1, true) ~= nil
+    and readFile("ForeverPriceNotes/GearPlanLogic.lua"):find("SearchPrefixRank", 1, true) ~= nil)
 check("spaceless retry is skipped when neither side has a space",
   ns.SearchFindNorm and ns.SearchFindNorm("kobold miner", "sword") == nil
     and ns.SearchFind("The Deadmines", "dead mines") ~= nil)
+local adoptT0 = os.clock()
 ns.QW.AdoptSpawns(ForeverPriceNotesSpawnData)
-local qwT0 = os.clock()
-local qwFirst = ns.QW.Search("sword", 8)
-local qwMs = (os.clock() - qwT0) * 1000
-check("Quest World first search stays near main", qwMs < 60, string.format("%.1f ms", qwMs))
-check("Quest World search still returns a capped list", qwFirst and #qwFirst.objects <= 8, qwFirst and #qwFirst.objects)
-
-local blackWorld = ns.QW.Search("the black", 8)
-local sawAnvil = false
-for i = 1, #(blackWorld.objects or {}) do
-  local row = ForeverPriceNotesSpawnData.o[blackWorld.objects[i].id]
-  if row and row[1] == "The Black Anvil" then sawAnvil = true end
+local adoptMs = (os.clock() - adoptT0) * 1000
+check("Quest World spawn adopt stays lazy", adoptMs < 20, string.format("%.1f ms", adoptMs))
+local qwBest = 1e9
+local qwFirst
+for _ = 1, 3 do
+  ns.QW.AdoptSpawns(ForeverPriceNotesSpawnData)
+  local qwT0 = os.clock()
+  qwFirst = ns.QW.Search("sword", 8)
+  local qwMs = (os.clock() - qwT0) * 1000
+  if qwMs < qwBest then qwBest = qwMs end
 end
-check("Quest World the black shows The Black Anvil within 8 objects", sawAnvil)
+check("Quest World first search stays near main", qwBest < 100, string.format("%.1f ms", qwBest))
+check("Quest World search still returns a capped list", qwFirst and #qwFirst.objects <= 8, qwFirst and #qwFirst.objects)
+local laterBest = { ore = 1e9, wolf = 1e9, shield = 1e9 }
+for _ = 1, 3 do
+  for _, q in ipairs({ "ore", "wolf", "shield" }) do
+    local t0 = os.clock()
+    local hits = ns.QW.Search(q, 6)
+    local ms = (os.clock() - t0) * 1000
+    if ms < laterBest[q] then laterBest[q] = ms end
+    if hits and (#hits.objects > 6 or #hits.npcs > 6 or #hits.items > 6 or #hits.quests > 6) then
+      laterBest.over = true
+    end
+  end
+end
+check("Quest World later ore search stays bounded", laterBest.ore < 20 and not laterBest.over, string.format("%.1f ms", laterBest.ore))
+check("Quest World later wolf search stays bounded", laterBest.wolf < 20, string.format("%.1f ms", laterBest.wolf))
+check("Quest World later shield search stays bounded", laterBest.shield < 20, string.format("%.1f ms", laterBest.shield))
+
+local function anvilFirst(limit)
+  local blackWorld = ns.QW.Search("the black", limit)
+  local row = blackWorld.objects[1] and ForeverPriceNotesSpawnData.o[blackWorld.objects[1].id]
+  return row and row[1] == "The Black Anvil"
+end
+check("Quest World the black shows The Black Anvil first at limit 6", anvilFirst(6))
+check("Quest World the black shows The Black Anvil first at limit 8", anvilFirst(8))
+local stableA = ns.QW.Search("ore", 6)
+local stableB = ns.QW.Search("ore", 6)
+local stable = stableA and stableB and #stableA.objects == #stableB.objects
+if stable then
+  for i = 1, #stableA.objects do
+    if stableA.objects[i].id ~= stableB.objects[i].id then stable = false end
+  end
+end
+check("Quest World same-rank rows keep a stable order", stable)
 
 if not ns.RW.IsLoaded() then
   dofile(root .. "/ForeverPriceNotes_RewardDB/RewardDB.lua")

@@ -105,7 +105,12 @@ function ns.SearchFindNorm(hay, needle, hayBare, needleBare, hayHasSpace)
   if type(hay) ~= "string" or type(needle) ~= "string" or needle == "" then return nil end
   local at = hay:find(needle, 1, true)
   if at then return at end
-  local needleSpace = needleBare and needleBare ~= needle or needle:find(" ", 1, true)
+  local needleSpace
+  if needleBare ~= nil then
+    needleSpace = needleBare ~= needle
+  else
+    needleSpace = needle:find(" ", 1, true) ~= nil
+  end
   if hayHasSpace == nil then hayHasSpace = hay:find(" ", 1, true) ~= nil end
   if not needleSpace and not hayHasSpace then return nil end
   local hs = hayBare or hay:gsub(" ", "")
@@ -133,8 +138,8 @@ end
 -- Rank a normalized name for a capped list. rawQuery keeps a leading "the ".
 -- Returns nil when the name does not match, otherwise prefix rank:
 -- 2 when the name starts with the typed text, 1 for any other prefix hit, 0 otherwise.
-function ns.SearchPrefixRank(hay, queryNorm, rawQuery)
-  local at = ns.SearchFindNorm(hay, queryNorm)
+function ns.SearchPrefixRank(hay, queryNorm, rawQuery, hayBare, needleBare, hayHasSpace)
+  local at = ns.SearchFindNorm(hay, queryNorm, hayBare, needleBare, hayHasSpace)
   if not at then return nil end
   if type(rawQuery) == "string" and rawQuery ~= "" and hay:sub(1, #rawQuery) == rawQuery then
     return 2

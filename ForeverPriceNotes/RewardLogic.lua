@@ -394,12 +394,12 @@ function RW.Search(query, filters, keep)
     local at = 1
     local rank = 1
     if hasText then
-      at = (ns.SearchFindNorm and ns.SearchFindNorm(r.fold, q)) or r.fold:find(q, 1, true)
-      rank = 0
-      if at then
-        if raw ~= "" and r.fold:sub(1, #raw) == raw then rank = 2
-        elseif (ns.SearchIsPrefix and ns.SearchIsPrefix(r.fold, at)) or at == 1 then rank = 1
-        end
+      if ns.SearchPrefixRank then
+        rank = ns.SearchPrefixRank(r.fold, q, raw)
+        at = rank ~= nil
+      else
+        at = r.fold:find(q, 1, true)
+        rank = at and 1 or 0
       end
     end
     if at and RW.Matches(r, filters) and (not keep or keep(r.qid)) then
@@ -582,12 +582,12 @@ function RW.DropSearch(query, filters)
     local at = 1
     local rank = 1
     if hasText then
-      at = (ns.SearchFindNorm and ns.SearchFindNorm(r.fold, q)) or r.fold:find(q, 1, true)
-      rank = 0
-      if at then
-        if raw ~= "" and r.fold:sub(1, #raw) == raw then rank = 2
-        elseif (ns.SearchIsPrefix and ns.SearchIsPrefix(r.fold, at)) or at == 1 then rank = 1
-        end
+      if ns.SearchPrefixRank then
+        rank = ns.SearchPrefixRank(r.fold, q, raw)
+        at = rank ~= nil
+      else
+        at = r.fold:find(q, 1, true)
+        rank = at and 1 or 0
       end
     end
     if at and RW.Matches(r, filters) then

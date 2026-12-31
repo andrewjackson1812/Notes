@@ -545,10 +545,8 @@ function GP.Search(index, query, max)
         if not ((ns.SearchFindNorm and ns.SearchFindNorm(n, w)) or n:find(w, 1, true)) then ok = false break end
       end
       if ok then
-        local at = (ns.SearchFindNorm and ns.SearchFindNorm(n, query)) or n:find(query, 1, true)
-        local starts = (ns.SearchIsPrefix and ns.SearchIsPrefix(n, at)) or n:sub(1, #query) == query
-        local typed = raw ~= "" and n:sub(1, #raw) == raw
-        hits[#hits + 1] = { id = it.id, name = it.name, starts = starts, typed = typed }
+        local rank = ns.SearchPrefixRank and ns.SearchPrefixRank(n, query, raw) or 0
+        hits[#hits + 1] = { id = it.id, name = it.name, starts = rank > 0, typed = rank == 2 }
       end
     end
   end

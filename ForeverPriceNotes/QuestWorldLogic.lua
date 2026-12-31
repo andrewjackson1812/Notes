@@ -111,11 +111,10 @@ local decoded = setmetatable({}, { __mode = "k" })
 local searchNormCache = {}
 local searchBareCache = {}
 local searchSpaceCache = {}
+local questSrc, questRows, npcRows, objectRows, itemRows
 
 function W.SpawnData() return D end
 function W.SpawnError() return spawnErr end
-
-local warmSpawnNames
 
 local function adopt(tbl)
   if type(tbl) ~= "table" or type(tbl.n) ~= "table" or type(tbl.o) ~= "table" then return false end
@@ -123,9 +122,9 @@ local function adopt(tbl)
   searchNormCache = {}
   searchBareCache = {}
   searchSpaceCache = {}
+  questSrc, questRows, npcRows, objectRows, itemRows = nil, nil, nil, nil, nil
   giverIndex, enderIndex, zonesByMap, dropIndex = nil, nil, nil, nil
   spawnErr = nil
-  warmSpawnNames(tbl)
   return true
 end
 
@@ -394,30 +393,11 @@ local function searchFold(s)
   if not f then
     f = ns.SearchNorm and ns.SearchNorm(s) or fold(s)
     searchNormCache[s] = f
+    local bare = f:gsub(" ", "")
+    searchBareCache[s] = bare
+    searchSpaceCache[s] = bare ~= f
   end
   return f
-end
-
-local function searchBare(s, folded)
-  local b = searchBareCache[s]
-  if not b then
-    folded = folded or searchFold(s)
-    b = folded:gsub(" ", "")
-    searchBareCache[s] = b
-    searchSpaceCache[s] = b ~= folded
-  end
-  return b
-end
-
-warmSpawnNames = function(tbl)
-  local function warm(name)
-    if type(name) ~= "string" then return end
-    local folded = searchFold(name)
-    searchBare(name, folded)
-  end
-  for _, row in pairs(tbl.n) do warm(row[1]) end
-  for _, row in pairs(tbl.o) do warm(row[1]) end
-  for _, row in pairs(tbl.i or {}) do warm(row[1]) end
 end
 
 -- Static objective targets that are still unfinished. Matches live objective
@@ -860,53 +840,117 @@ function W.Search(text, limit)
   if #q < 2 then return res end
   local raw = (ns.SearchNorm and ns.SearchNorm(text)) or q
   local qBare = q:gsub(" ", "")
+  local qHasSpace = qBare ~= q
   local function rankOf(name)
     local folded = searchFold(name)
-    local bare = searchBare(name, folded)
-    local at = ns.SearchFindNorm and ns.SearchFindNorm(folded, q, bare, qBare, searchSpaceCache[name]) or folded:find(q, 1, true)
+    -- Common miss: neither side has a space, so a plain find is enough.
+    if not qHasSpace and searchSpaceCache[name] ~= true then
+      local at = folded:find(q, 1, true)
+      if not at then return nil end
+      if raw ~= "" and folded:sub(1, #raw) == raw then return 2 end
+      if at == 1 or (at == 5 and folded:sub(1, 4) == "the ") then return 1 end
+      return 0
+    end
+    if ns.SearchPrefixRank then
+      return ns.SearchPrefixRank(folded, q, raw, searchBareCache[name], qBare, searchSpaceCache[name])
+    end
+    local at = folded:find(q, 1, true)
     if not at then return nil end
-    if raw ~= "" and folded:sub(1, #raw) == raw then return 2 end
-    if (ns.SearchIsPrefix and ns.SearchIsPrefix(folded, at)) or at == 1 then return 1 end
+    if at == 1 then return 1 end
     return 0
   end
-  local function take(list, limitN, idOf)
-    table.sort(list, function(a, b)
-      if a.rank ~= b.rank then return a.rank > b.rank end
-      return idOf(a) < idOf(b)
-    end)
-    while #list > limitN do list[#list] = nil end
-  end
-  local qd = ns.Quest_Data and ns.Quest_Data()
-  if type(qd) == "table" and type(qd.q) == "table" then
-    for id, row in pairs(qd.q) do
-      local rank = rankOf(row.n)
-      if rank then res.quests[#res.quests + 1] = { id = id, rank = rank } end
+  -- Keep only the best `limit` rows. Same rank keeps the lower id.
+  local function offer(list, row, limitN)
+    if #list < limitN then
+      list[#list + 1] = row
+      return
+    end
+    local worst = 1
+    for i = 2, limitN do
+      local a, b = list[i], list[worst]
+      if a.rank < b.rank or (a.rank == b.rank and a.id > b.id) then worst = i end
+    end
+    local w = list[worst]
+    if row.rank > w.rank or (row.rank == w.rank and row.id < w.id) then
+      list[worst] = row
     end
   end
+  local function finish(list)
+    table.sort(list, function(a, b)
+      if a.rank ~= b.rank then return a.rank > b.rank end
+      return a.id < b.id
+    end)
+  end
+  local function scanRows(list, rows, extraKey)
+    for i = 1, #rows do
+      local src = rows[i]
+      local name = src[2]
+      local folded = searchNormCache[name]
+      if not folded then folded = searchFold(name) end
+      local at = folded:find(q, 1, true)
+      local rank
+      if not at and (qHasSpace or searchSpaceCache[name]) then
+        local bare = searchBareCache[name]
+        if bare and bare:find(qBare, 1, true) then rank = rankOf(name) end
+      elseif at then
+        if raw ~= "" and folded:sub(1, #raw) == raw then rank = 2
+        elseif at == 1 or (at == 5 and folded:sub(1, 4) == "the ") then rank = 1
+        else rank = 0 end
+      end
+      if rank then
+        local hit = { id = src[1], rank = rank }
+        if extraKey then hit[extraKey] = src[3] end
+        offer(list, hit, limit)
+      end
+    end
+  end
+  local function rowsOf(src, nameAt, extraAt)
+    local rows = {}
+    if type(src) == "table" then
+      for id, row in pairs(src) do
+        rows[#rows + 1] = { id, row[nameAt], extraAt and row[extraAt] or nil }
+      end
+    end
+    return rows
+  end
+  local qd = ns.Quest_Data and ns.Quest_Data()
+  if type(qd) == "table" and qd.q ~= questSrc then
+    questSrc = qd.q
+    questRows = rowsOf(qd.q, "n")
+  end
+  if questRows then scanRows(res.quests, questRows) end
   local function points(sp)
     local n = 0
     if type(sp) == "table" then for _, s in pairs(sp) do n = n + math.floor(#s / 8) end end
     return n
   end
   if D then
-    for id, row in pairs(D.n) do
-      local rank = rankOf(row[1])
-      if rank then res.npcs[#res.npcs + 1] = { id = id, spawns = points(row[4]), rank = rank } end
+    if not npcRows then
+      npcRows = rowsOf(D.n, 1, 4)
+      objectRows = rowsOf(D.o, 1, 2)
+      itemRows = rowsOf(D.i, 1, 2)
     end
-    for id, row in pairs(D.o) do
-      local rank = rankOf(row[1])
-      if rank then res.objects[#res.objects + 1] = { id = id, spawns = points(row[2]), rank = rank } end
-    end
-    for id, row in pairs(D.i or {}) do
-      local rank = rankOf(row[1])
-      if rank then res.items[#res.items + 1] = { id = id, droppers = type(row[2]) == "table" and #row[2] or 0, rank = rank } end
-    end
+    scanRows(res.npcs, npcRows, "sp")
+    scanRows(res.objects, objectRows, "sp")
+    scanRows(res.items, itemRows, "drop")
   end
-  take(res.quests, limit, function(row) return row.id end)
-  take(res.npcs, limit, function(row) return row.id end)
-  take(res.objects, limit, function(row) return row.id end)
-  take(res.items, limit, function(row) return row.id end)
+  finish(res.quests)
+  finish(res.npcs)
+  finish(res.objects)
+  finish(res.items)
   for i = 1, #res.quests do res.quests[i] = res.quests[i].id end
+  for i = 1, #res.npcs do
+    local row = res.npcs[i]
+    res.npcs[i] = { id = row.id, spawns = points(row.sp) }
+  end
+  for i = 1, #res.objects do
+    local row = res.objects[i]
+    res.objects[i] = { id = row.id, spawns = points(row.sp) }
+  end
+  for i = 1, #res.items do
+    local row = res.items[i]
+    res.items[i] = { id = row.id, droppers = type(row.drop) == "table" and #row.drop or 0 }
+  end
   return res
 end
 

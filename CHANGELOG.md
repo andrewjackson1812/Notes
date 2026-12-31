@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.20.10 (31 Dec 2026): Explorer Forever coordinates and texture fallback
+
+- Explorer arrow now points at the real Forever location of each unexplored area (Eastern Plaguelands was up to ~1,200 yards off); explored detection fallback now matches Forever's redrawn map art.
+- Version 0.20.10 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/explorer_coords_02010.lua`. Checksums: `ForeverPriceNotes_v0.20.10.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.20.9 (31 Dec 2026): Travel Arrow button tooltips stay off the arrow
 
 - Hovering the Travel Arrow `<`, `>`, Stop, or close button no longer covers the arrow, its label, or the yards line. Each of those tooltips uses `ANCHOR_NONE` and sits outside the arrow frame: below, then above, then left, then right. The room checks use all four frame edges times the effective scale, so `/wayp size` is included.

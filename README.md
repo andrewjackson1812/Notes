@@ -1,6 +1,10 @@
-# Notes 0.20.9 (ForeverPriceNotes)
+# Notes 0.20.10 (ForeverPriceNotes)
 
 Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), a waypoint arrow, and an Explorer guide for remaining unexplored subzones. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+
+## 0.20.10
+
+- Explorer arrow now points at the real Forever location of each unexplored area (Eastern Plaguelands was up to ~1,200 yards off); explored detection fallback now matches Forever's redrawn map art.
 
 ## 0.20.9
 

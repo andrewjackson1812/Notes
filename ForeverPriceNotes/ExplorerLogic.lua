@@ -55,6 +55,13 @@ local function rectExplored(exploredByRect, area)
     if type(exploredByRect) ~= "table" or type(area) ~= "table" then
         return false
     end
+    local hasCurrent = isNum(area[9]) and isNum(area[10]) and isNum(area[11]) and isNum(area[12])
+    if hasCurrent then
+        local currentKey = ns.Explorer_RectKey(area[9], area[10], area[11], area[12])
+        if currentKey and (exploredByRect[currentKey] == true or exploredByRect[currentKey] == 1) then
+            return true
+        end
+    end
     local key = ns.Explorer_RectKey(area[5], area[6], area[7], area[8])
     if key and (exploredByRect[key] == true or exploredByRect[key] == 1) then
         return true
@@ -66,6 +73,9 @@ local function rectExplored(exploredByRect, area)
             local oy = rec.oy or rec.offsetY or rec[2]
             local tw = rec.tw or rec.textureWidth or rec[3]
             local th = rec.th or rec.textureHeight or rec[4]
+            if hasCurrent and ox == area[9] and oy == area[10] and tw == area[11] and th == area[12] then
+                return true
+            end
             if ox == area[5] and oy == area[6] and tw == area[7] and th == area[8] then
                 return true
             end

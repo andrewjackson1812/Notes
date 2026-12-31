@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.20.9: handoff notes
+# Notes (ForeverPriceNotes) 0.20.10: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.9** (Interface 16001). This branch is 0.20.9 (Travel Arrow button tooltips stay off the arrow and the yards line), based on `main` at 0.20.8.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6, 0.20.7, 0.20.8, and 0.20.9 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), #24 (0.20.4), #25 (0.20.5), #26 (0.20.6), #27 (0.20.7), and #28 (0.20.8) are merged into `main`.
+- Version **0.20.10** (Interface 16001). This branch is 0.20.10 (Explorer Forever coordinates and texture fallback), based on `main` at 0.20.9.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6, 0.20.7, 0.20.8, 0.20.9, and 0.20.10 are not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), #24 (0.20.4), #25 (0.20.5), #26 (0.20.6), #27 (0.20.7), #28 (0.20.8), and #29 (0.20.9) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,16 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.20.10
+
+Explorer Forever coordinates and texture fallback. Branch `cursor/fpn-0210-explorer-coords-ea92`, based on `main` at 0.20.9. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **Data.** `ExplorerData.lua` now uses Forever 1.60.1 `_c60` map art centers: 43 zones, 549 areas, SHA-256 `d7ce16b1eaf863a854ef3f799f5f63e08044587eccfa4a3c498164fb4a12e600`. Each area is `{ overlayID, name, x, y, ox, oy, tw, th, cox, coy, ctw, cth }` on 1002x668 map art. Fields 5-8 stay the legacy overlay rectangle. Fields 9-12 are the current-art rectangle. Undercity and Timbermaw Hold use current-art overlays 5007 and 5354 at the same offsets.
+- **Fallback.** `rectExplored` still matches exactly. If fields 9-12 are numbers, it checks the current-art key first, then the legacy key. The same order is used in the table scan. `Explorer_FilterRemaining` is unchanged, so achievement criteria stay primary. An 8-field area still matches the legacy rectangle.
+- Targeted tests: `tests/explorer_coords_02010.lua`. Checksums: `ForeverPriceNotes_v0.20.10.FILES.SHA256SUMS`. Rebuild notes: `tools/explorer_data/`.
+
+Files: `ForeverPriceNotes/ExplorerData.lua`, `ExplorerLogic.lua`, `Logic.lua`, TOC, docs, `tools/explorer_data/`, `tests/explorer_coords_02010.lua`.
 
 ## 0.20.9
 
@@ -113,7 +123,7 @@ Files: `ForeverPriceNotes/Explorer.lua`, `ExplorerLogic.lua`, `Logic.lua`, TOC, 
 
 Explorer Legacy Point way-arrow guide. Branch `cursor/fpn-0205-explorer-ef12`, based on `main` at 0.20.4. `db.version` is unchanged. Not installed or checked in game yet.
 
-- **Data.** `ExplorerData.lua` is the verified Forever 1.60.1.71619 DB2 extraction: 43 zones, 549 areas, SHA-256 `0920d62eb607840e132ffdabcb0f610241944b618e59ca196808971bd5d7a301`. Each area is `{ overlayID, name, x, y, ox, oy, tw, th }` on 1002x668 map art.
+- **Data.** `ExplorerData.lua` is the Forever 1.60.1.71619 extraction rebuilt in 0.20.10 against the `_c60` map art Forever draws: 43 zones, 549 areas, SHA-256 `d7ce16b1eaf863a854ef3f799f5f63e08044587eccfa4a3c498164fb4a12e600`. Each area is `{ overlayID, name, x, y, ox, oy, tw, th, cox, coy, ctw, cth }` on 1002x668 map art. The 0.20.5 file SHA-256 was `0920d62eb607840e132ffdabcb0f610241944b618e59ca196808971bd5d7a301` and used legacy Classic overlay centers.
 - **Guide.** Explorer reads completion from `GetAchievementCriteriaInfo` (`assetID` = overlay ID), with `GetExploredMapTextures` as fallback. Remaining stops are ordered nearest-first from the player. Discovery auto-advances; a finished zone prints `Notes Explorer: <Zone> fully explored (<total>/<total>)!` and stops.
 - **Arrow.** `TravelArrow_SetExplorer` points the existing Travel Arrow, shows Prev / Next / Stop, and skips the 10-yard auto-clear. Manual `TravelArrow_Set` leaves Explorer mode.
 - **UI.** Map tab coord bar Explorer button (layout planner), taint-safe World Map overlay button on `UIParent`, `/pnotes explore` and `/pnotes explore stop`.

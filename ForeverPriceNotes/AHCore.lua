@@ -1437,7 +1437,7 @@ local function buildItemReply(link, itemId, asker)
     if why == "combat" then say("!item from " .. tostring(asker) .. " not answered: item data loads only out of combat (the asker is told to try again)") end
     if why == "notloaded" then
       local err = PN.RW and PN.RW.LoadError and PN.RW.LoadError()
-      if type(err) == "string" and err:find("turned off", 1, true) then
+      if type(err) == "string" and err ~= "" then
         say("!item from " .. tostring(asker) .. " not answered: " .. err)
       else
         say("!item from " .. tostring(asker) .. " not answered: item data is not loaded yet (it loads after login, out of combat; the asker is told to try again)")

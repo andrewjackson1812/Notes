@@ -381,6 +381,7 @@ end
 -- Returns hits { {item=, qid=, choice=, n=, prefix=} } and the total count.
 function RW.Search(query, filters, keep)
   local q = ns.SearchQuery and ns.SearchQuery(query) or fold(query)
+  local raw = ns.SearchNorm and ns.SearchNorm(query) or q
   local hasText = not (ns.SearchIsEmpty and ns.SearchIsEmpty(query)) and #q >= RW.MIN_LETTERS and not tonumber(q)
   local active = RW.FilterActive(filters)
   if not hasText and not active then return {}, 0, 0 end
@@ -391,15 +392,26 @@ function RW.Search(query, filters, keep)
   for i = 1, #idx do
     local r = idx[i]
     local at = 1
-    if hasText then at = (ns.SearchFindNorm and ns.SearchFindNorm(r.fold, q)) or r.fold:find(q, 1, true) end
+    local rank = 1
+    if hasText then
+      at = (ns.SearchFindNorm and ns.SearchFindNorm(r.fold, q)) or r.fold:find(q, 1, true)
+      rank = 0
+      if at then
+        if raw ~= "" and r.fold:sub(1, #raw) == raw then rank = 2
+        elseif (ns.SearchIsPrefix and ns.SearchIsPrefix(r.fold, at)) or at == 1 then rank = 1
+        end
+      end
+    end
     if at and RW.Matches(r, filters) and (not keep or keep(r.qid)) then
       total = total + 1
-      if (ns.SearchIsPrefix and ns.SearchIsPrefix(r.fold, at)) or at == 1 then pre[#pre + 1] = r else sub[#sub + 1] = r end
+      r.rank = rank
+      if rank > 0 then pre[#pre + 1] = r else sub[#sub + 1] = r end
     end
   end
   local qlv = ns.Quest_Get and function(id) local qq = ns.Quest_Get(id); return qq and tonumber(qq.lv) or 0 end
     or function() return 0 end
   local function order(a, b)
+    if (a.rank or 0) ~= (b.rank or 0) then return (a.rank or 0) > (b.rank or 0) end
     local la, lb = qlv(a.qid), qlv(b.qid)
     if la ~= lb then return la < lb end
     if a.fold ~= b.fold then return a.fold < b.fold end
@@ -557,6 +569,7 @@ end
 -- faction-bound). Returns hits { {item=, inst=, boss=, prefix=} }, total, cap.
 function RW.DropSearch(query, filters)
   local q = ns.SearchQuery and ns.SearchQuery(query) or fold(query)
+  local raw = ns.SearchNorm and ns.SearchNorm(query) or q
   local hasText = not (ns.SearchIsEmpty and ns.SearchIsEmpty(query)) and #q >= RW.MIN_LETTERS and not tonumber(q)
   local active = RW.FilterActive(filters)
   if not hasText and not active then return {}, 0, 0 end
@@ -567,13 +580,24 @@ function RW.DropSearch(query, filters)
   for i = 1, #idx do
     local r = idx[i]
     local at = 1
-    if hasText then at = (ns.SearchFindNorm and ns.SearchFindNorm(r.fold, q)) or r.fold:find(q, 1, true) end
+    local rank = 1
+    if hasText then
+      at = (ns.SearchFindNorm and ns.SearchFindNorm(r.fold, q)) or r.fold:find(q, 1, true)
+      rank = 0
+      if at then
+        if raw ~= "" and r.fold:sub(1, #raw) == raw then rank = 2
+        elseif (ns.SearchIsPrefix and ns.SearchIsPrefix(r.fold, at)) or at == 1 then rank = 1
+        end
+      end
+    end
     if at and RW.Matches(r, filters) then
       total = total + 1
-      if (ns.SearchIsPrefix and ns.SearchIsPrefix(r.fold, at)) or at == 1 then pre[#pre + 1] = r else sub[#sub + 1] = r end
+      r.rank = rank
+      if rank > 0 then pre[#pre + 1] = r else sub[#sub + 1] = r end
     end
   end
   local function order(a, b)
+    if (a.rank or 0) ~= (b.rank or 0) then return (a.rank or 0) > (b.rank or 0) end
     if a.fold ~= b.fold then return a.fold < b.fold end
     if a.inst ~= b.inst then return tostring(a.inst) < tostring(b.inst) end
     return a.boss < b.boss

@@ -72,7 +72,12 @@ end
 function ns.SearchNorm(s)
   if type(s) ~= "string" then return "" end
   s = string.lower(s)
-  s = foldAccents(s)
+  -- Most shipped names are plain letters and single spaces. Skip the
+  -- slower folds unless this string can change.
+  if not s:find("[^%w ]") and not s:find("  ", 1, true) and s:sub(1, 1) ~= " " and s:sub(-1) ~= " " then
+    return s
+  end
+  if s:find("[\128-\255]") then s = foldAccents(s) end
   s = s:gsub("'", ""):gsub("\226\128\152", ""):gsub("\226\128\153", "")
   s = s:gsub("[%p]", " ")
   s = s:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
@@ -93,15 +98,19 @@ function ns.SearchIsEmpty(s)
 end
 
 -- Plain find, then the same find with spaces removed so "ahn qiraj",
--- "ahn'qiraj" and "ahnqiraj" all match. A space-stripped hit at the start
--- counts as a prefix.
-function ns.SearchFindNorm(hay, needle)
+-- "ahn'qiraj" and "ahnqiraj" all match. The spaceless retry runs only when
+-- the query or the target contains a space. A space-stripped hit at the
+-- start counts as a prefix. hayBare and needleBare are optional cached forms.
+function ns.SearchFindNorm(hay, needle, hayBare, needleBare, hayHasSpace)
   if type(hay) ~= "string" or type(needle) ~= "string" or needle == "" then return nil end
   local at = hay:find(needle, 1, true)
   if at then return at end
-  local hs = hay:gsub(" ", "")
-  local ns_ = needle:gsub(" ", "")
-  if ns_ == "" or (hs == hay and ns_ == needle) then return nil end
+  local needleSpace = needleBare and needleBare ~= needle or needle:find(" ", 1, true)
+  if hayHasSpace == nil then hayHasSpace = hay:find(" ", 1, true) ~= nil end
+  if not needleSpace and not hayHasSpace then return nil end
+  local hs = hayBare or hay:gsub(" ", "")
+  local ns_ = needleBare or needle:gsub(" ", "")
+  if ns_ == "" then return nil end
   local at2 = hs:find(ns_, 1, true)
   if not at2 then return nil end
   if at2 == 1 then return 1 end
@@ -119,6 +128,19 @@ end
 function ns.SearchIsPrefix(hay, at)
   if at == 1 then return true end
   return at == 5 and type(hay) == "string" and hay:sub(1, 4) == "the "
+end
+
+-- Rank a normalized name for a capped list. rawQuery keeps a leading "the ".
+-- Returns nil when the name does not match, otherwise prefix rank:
+-- 2 when the name starts with the typed text, 1 for any other prefix hit, 0 otherwise.
+function ns.SearchPrefixRank(hay, queryNorm, rawQuery)
+  local at = ns.SearchFindNorm(hay, queryNorm)
+  if not at then return nil end
+  if type(rawQuery) == "string" and rawQuery ~= "" and hay:sub(1, #rawQuery) == rawQuery then
+    return 2
+  end
+  if ns.SearchIsPrefix(hay, at) then return 1 end
+  return 0
 end
 
 function ns.AddOnEnableState(name)

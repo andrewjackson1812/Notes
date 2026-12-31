@@ -897,12 +897,65 @@ else
   check("Missing rewards retries after a row click or tab reopen", false)
 end
 
-check("Quest World search stops looking up after the cap",
-  readFile("ForeverPriceNotes/QuestWorldLogic.lua"):find("if #res.npcs < limit then", 1, true) ~= nil)
+check("Quest World caches folded and spaceless spawn names",
+  readFile("ForeverPriceNotes/QuestWorldLogic.lua"):find("searchBareCache", 1, true) ~= nil
+    and readFile("ForeverPriceNotes/QuestWorldLogic.lua"):find("warmSpawnNames", 1, true) ~= nil)
+check("spaceless retry is skipped when neither side has a space",
+  ns.SearchFindNorm and ns.SearchFindNorm("kobold miner", "sword") == nil
+    and ns.SearchFind("The Deadmines", "dead mines") ~= nil)
+ns.QW.AdoptSpawns(ForeverPriceNotesSpawnData)
+local qwT0 = os.clock()
+local qwFirst = ns.QW.Search("sword", 8)
+local qwMs = (os.clock() - qwT0) * 1000
+check("Quest World first search stays near main", qwMs < 60, string.format("%.1f ms", qwMs))
+check("Quest World search still returns a capped list", qwFirst and #qwFirst.objects <= 8, qwFirst and #qwFirst.objects)
+
+local blackWorld = ns.QW.Search("the black", 8)
+local sawAnvil = false
+for i = 1, #(blackWorld.objects or {}) do
+  local row = ForeverPriceNotesSpawnData.o[blackWorld.objects[i].id]
+  if row and row[1] == "The Black Anvil" then sawAnvil = true end
+end
+check("Quest World the black shows The Black Anvil within 8 objects", sawAnvil)
+
+if not ns.RW.IsLoaded() then
+  dofile(root .. "/ForeverPriceNotes_RewardDB/RewardDB.lua")
+  ns.RW.AdoptData(ForeverPriceNotes_RewardDB)
+end
+local dropHits = ns.RW.DropSearch("the black", {})
+local sawBlackReward = false
+for i = 1, #dropHits do
+  local it = ForeverPriceNotes_RewardDB.items[dropHits[i].item]
+  local name = it and it[1] or ""
+  if name:find("^The Black") then sawBlackReward = true end
+end
+check("Reward search the black shows a The Black name before the cap", sawBlackReward, dropHits[1] and ForeverPriceNotes_RewardDB.items[dropHits[1].item][1])
+
+local gpHits = ns.GP.Search({
+  { id = 1, name = "Black Guard Skullcap" },
+  { id = 2, name = "Black Horn Necklace" },
+  { id = 3, name = "Black Malice" },
+  { id = 4, name = "Black Steel Bindings" },
+  { id = 5, name = "The Black Helm" },
+}, "the black", 3)
+check("Gear Plan the black ranks The Black Helm before the cap",
+  gpHits[1] and gpHits[1].name == "The Black Helm", gpHits[1] and gpHits[1].name)
+
+local ahSrc = readFile("ForeverPriceNotes/AHCore.lua")
+check("!item passes through the real Reward DB load error",
+  ahSrc:find('err ~= ""', 1, true) ~= nil
+    and ahSrc:find('err:find("turned off"', 1, true) == nil
+    and ahSrc:find("item data loads only out of combat", 1, true) ~= nil)
+
+local linenExact = ns.AH_B.ParseQuery('"LinenCloth"')
+check("AH exact search keeps spaces", ns.AH_B.NameMatches(linenExact, "linen cloth") == false)
+local linenName = ns.AH_B.ParseQuery('"Linen Cloth"')
+check("AH exact Linen Cloth does not match heavy linen cloth", ns.AH_B.NameMatches(linenName, "heavy linen cloth") == false)
+check("AH exact Linen Cloth does not match the plural", ns.AH_B.NameMatches(linenName, "linen cloths") == false)
+local coldExact = ns.AH_B.ParseQuery('"The Hungering Cold"')
+check("AH exact search still matches The Hungering Cold", ns.AH_B.NameMatches(coldExact, "the hungering cold") == true)
 check("Gear Plan does not cache an empty index before BIS data loads",
   readFile("ForeverPriceNotes/GearPlan.lua"):find("if not db then return {} end", 1, true) ~= nil)
-check("!item uses the Reward DB load error when it is turned off",
-  readFile("ForeverPriceNotes/AHCore.lua"):find('err:find("turned off"', 1, true) ~= nil)
 
 if ns.KillLogic or ns.mobSearch then
   local mobs = { "The Black Anvil", "Black Iron Ore" }

@@ -527,6 +527,7 @@ end
 function GP.Search(index, query, max)
   max = max or 30
   if ns.SearchIsEmpty and ns.SearchIsEmpty(query) then return {} end
+  local raw = ns.SearchNorm and ns.SearchNorm(trim(query)) or trim(query):lower()
   query = ns.SearchQuery and ns.SearchQuery(trim(query)) or trim(query):lower()
   if #query < 2 then return {} end
   local words = {}
@@ -546,11 +547,13 @@ function GP.Search(index, query, max)
       if ok then
         local at = (ns.SearchFindNorm and ns.SearchFindNorm(n, query)) or n:find(query, 1, true)
         local starts = (ns.SearchIsPrefix and ns.SearchIsPrefix(n, at)) or n:sub(1, #query) == query
-        hits[#hits + 1] = { id = it.id, name = it.name, starts = starts }
+        local typed = raw ~= "" and n:sub(1, #raw) == raw
+        hits[#hits + 1] = { id = it.id, name = it.name, starts = starts, typed = typed }
       end
     end
   end
   table.sort(hits, function(a, b)
+    if a.typed ~= b.typed then return a.typed end
     if a.starts ~= b.starts then return a.starts end
     if #a.name ~= #b.name then return #a.name < #b.name end
     return a.name < b.name

@@ -296,8 +296,7 @@ function B.NameMatches(pq, low)
     -- Exact: both sides get the same normalization, so "The ..." names still match.
     local exact = browseFold(pq.exact)
     local name = browseFold(low)
-    if name == exact then return true end
-    return name:gsub(" ", "") == exact:gsub(" ", "")
+    return name == exact
   end
   local name = browseFold(low)
   for _, w in ipairs(pq.words) do

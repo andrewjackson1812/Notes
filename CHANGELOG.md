@@ -2,7 +2,7 @@
 
 ## 0.20.9 (31 Dec 2026): Travel Arrow button tooltips stay off the arrow
 
-- Hovering the Travel Arrow `<`, `>`, Stop, or close button no longer covers the arrow, its label, or the yards line. Each of those tooltips uses `ANCHOR_NONE` and sits below the arrow frame. When the frame is too close to the bottom of the screen for the tooltip, the tooltip sits above the frame instead. The room check uses the frame's `GetBottom` times its effective scale, so `/wayp size` is included.
+- Hovering the Travel Arrow `<`, `>`, Stop, or close button no longer covers the arrow, its label, or the yards line. Each of those tooltips uses `ANCHOR_NONE` and sits outside the arrow frame: below, then above, then left, then right. The room checks use all four frame edges times the effective scale, so `/wayp size` is included.
 - The `<` and `>` tips are `Previous unexplored area` and `Next unexplored area`. The in-combat note stays in the README.
 - Click behavior, combat click-through, and drag are unchanged. The tooltip is the non-secure `GameTooltip`.
 - Review fixes: the tooltip stays on screen sideways, flips above only when there is room above, and sits beside the arrow when neither vertical side fits. Placement is checked again on the next frame after `Show`, and that pass does nothing if the tooltip was hidden or taken by another owner.

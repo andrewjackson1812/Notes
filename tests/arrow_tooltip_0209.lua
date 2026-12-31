@@ -555,9 +555,11 @@ db.travelArrow.x = 1920 - 184
 ns.TravelArrow_SetScale(100)
 frame = ns.TravelArrow_Frame()
 hover(nextBtn)
-local _, _, rightTip, rightArrow = tipOutside(frame, "next at right edge")
+local rightBelow, _, rightTip, rightArrow, rightLeft = tipOutside(frame, "next at right edge")
 check("right-edge tooltip stays on screen", rightTip.right <= 1920.01, rightTip.right)
 check("right-edge tooltip does not overlap the arrow", not overlaps(rightTip, rightArrow))
+check("right-edge wide tip goes below, not left", rightBelow == true and rightLeft ~= true,
+  string.format("below=%s left=%s", tostring(rightBelow), tostring(rightLeft)))
 tipOnScreen("next at right edge")
 leave(nextBtn)
 _G.GameTooltip._w = 180
@@ -711,6 +713,16 @@ _G.GameTooltip.SetText = origSetText
 _G.GameTooltip._h = 50
 flushTimers()
 check("late recheck does nothing after hide", _G.GameTooltip._shown == false)
+
+-- Leaving a button hides only a tooltip that button still owns.
+hover(prevBtn)
+local otherOwner = widget("OtherLeaveOwner", "Frame", _G.UIParent)
+_G.GameTooltip:SetOwner(otherOwner, "ANCHOR_NONE")
+_G.GameTooltip:Show()
+leave(prevBtn)
+check("leave does not hide a tooltip owned by something else",
+  _G.GameTooltip._shown == true and _G.GameTooltip:GetOwner() == otherOwner)
+_G.GameTooltip:Hide()
 
 -- Another owner taking GameTooltip drops the late recheck.
 _G.GameTooltip._h = 10

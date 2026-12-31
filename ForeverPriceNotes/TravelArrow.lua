@@ -736,10 +736,14 @@ local function OverlapArea(aLeft, aBottom, aRight, aTop, bLeft, bBottom, bRight,
     return w * h
 end
 
+-- ClampStart returns hi - size, and (hi - size) + size can land a hair past
+-- hi in floating point. Allow half a pixel so a clamped fit still counts.
+local FIT_EPS = 0.5
+
 local function FullyOnScreen(left, bottom, w, h, pLeft, pBottom, pRight, pTop)
-    return w <= (pRight - pLeft) and h <= (pTop - pBottom)
-        and left >= pLeft and bottom >= pBottom
-        and (left + w) <= pRight and (bottom + h) <= pTop
+    return w <= (pRight - pLeft) + FIT_EPS and h <= (pTop - pBottom) + FIT_EPS
+        and left >= pLeft - FIT_EPS and bottom >= pBottom - FIT_EPS
+        and (left + w) <= pRight + FIT_EPS and (bottom + h) <= pTop + FIT_EPS
 end
 
 -- Natural placement, then the same on-screen clamp the client uses.
@@ -909,12 +913,21 @@ local function ShowArrowButtonTip(owner, text, wrap)
     end
 end
 
-local function HideArrowButtonTip()
+local function HideArrowButtonTip(owner)
     tipSerial = tipSerial + 1
     tipOwner = nil
-    if _G.GameTooltip then
-        _G.GameTooltip:Hide()
+    local tip = _G.GameTooltip
+    if not tip then
+        return
     end
+    -- Hide only our own tip, so another addon's tooltip is left alone.
+    if owner and type(tip.GetOwner) == "function" then
+        local ok, current = pcall(tip.GetOwner, tip)
+        if ok and current ~= owner then
+            return
+        end
+    end
+    tip:Hide()
 end
 
 local function Build()
@@ -1006,9 +1019,9 @@ local function Build()
         cx:SetTextColor(1, 1, 1)
         ShowArrowButtonTip(self, "Clear the waypoint arrow")
     end)
-    closeBtn:SetScript("OnLeave", function()
+    closeBtn:SetScript("OnLeave", function(self)
         cx:SetTextColor(DIM[1], DIM[2], DIM[3])
-        HideArrowButtonTip()
+        HideArrowButtonTip(self)
     end)
 
     local function explorerBtn(name, label, x, onClick, tip)
@@ -1026,8 +1039,8 @@ local function Build()
         b:SetScript("OnEnter", function(self)
             ShowArrowButtonTip(self, tip, true)
         end)
-        b:SetScript("OnLeave", function()
-            HideArrowButtonTip()
+        b:SetScript("OnLeave", function(self)
+            HideArrowButtonTip(self)
         end)
         b:Hide()
         return b

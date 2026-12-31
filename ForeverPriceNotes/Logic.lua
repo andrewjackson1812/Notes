@@ -99,8 +99,10 @@ end
 
 -- Plain find, then the same find with spaces removed so "ahn qiraj",
 -- "ahn'qiraj" and "ahnqiraj" all match. The spaceless retry runs only when
--- the query or the target contains a space. A space-stripped hit at the
--- start counts as a prefix. hayBare and needleBare are optional cached forms.
+-- the query or the target contains a space. A spaceless hit counts only when
+-- it starts at the start of a word, and the return value is that word's
+-- position in hay, so a hit after "the " still counts as a prefix.
+-- hayBare and needleBare are optional cached forms.
 function ns.SearchFindNorm(hay, needle, hayBare, needleBare, hayHasSpace)
   if type(hay) ~= "string" or type(needle) ~= "string" or needle == "" then return nil end
   local at = hay:find(needle, 1, true)
@@ -116,10 +118,13 @@ function ns.SearchFindNorm(hay, needle, hayBare, needleBare, hayHasSpace)
   local hs = hayBare or hay:gsub(" ", "")
   local ns_ = needleBare or needle:gsub(" ", "")
   if ns_ == "" then return nil end
-  local at2 = hs:find(ns_, 1, true)
-  if not at2 then return nil end
-  if at2 == 1 then return 1 end
-  return 2
+  if not hs:find(ns_, 1, true) then return nil end
+  local off = 1
+  for pos, word in hay:gmatch("()(%S+)") do
+    if hs:sub(off, off + #ns_ - 1) == ns_ then return pos end
+    off = off + #word
+  end
+  return nil
 end
 
 function ns.SearchFind(hay, needle)

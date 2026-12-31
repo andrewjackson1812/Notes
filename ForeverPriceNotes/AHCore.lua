@@ -1428,10 +1428,8 @@ end
 
 local function buildItemReply(link, itemId, asker)
   local ready, why = itemDataReady()
-  if not ready and why == "notloaded" and not inCombatNow() and PN and PN.RW and PN.RW.Load then
-    pcall(PN.RW.Load)
-    if PN.RW.IsLoaded and PN.RW.IsLoaded() then ready = true end
-  end
+  -- A whisper never loads data (lesson 74). The preload after login already
+  -- recorded any load error, so the line below can still name it.
   if not ready then
     -- 0.3.47 (Tim t6850u-t6853u): never silent. One local line for Tim; the caller also tells the asker.
     if why == "combat" then say("!item from " .. tostring(asker) .. " not answered: item data loads only out of combat (the asker is told to try again)") end

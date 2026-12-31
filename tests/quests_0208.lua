@@ -455,9 +455,9 @@ check("SearchNorm keeps leading the in text",
 check("SearchQuery strips leading the from the query",
   type(ns.SearchQuery) == "function" and ns.SearchQuery("the deadmines") == "deadmines")
 local qwSrc = readFile("ForeverPriceNotes/QuestWorldLogic.lua")
-local cacheDecl = qwSrc:find("local searchNormCache", 1, true)
-local cacheClear = qwSrc:find("searchNormCache = {}", 1, true)
-check("Quest World search cache is local before adopt clears it",
+local cacheDecl = qwSrc:find("local questSrc, questIdx", 1, true)
+local cacheClear = qwSrc:find("questSrc, questIdx, npcIdx, objectIdx, itemIdx = nil", 1, true)
+check("Quest World search index is local before adopt clears it",
   cacheDecl ~= nil and cacheClear ~= nil and cacheDecl < cacheClear,
   tostring(cacheDecl) .. "/" .. tostring(cacheClear))
 
@@ -870,6 +870,21 @@ end
 check("ash still matches the Ashenvale title at a word start", ashHeader ~= nil)
 
 check("ahn qiraj matches Ahn'Qiraj", (browse({ query = "ahn qiraj" }).matchCount or 0) > 0)
+check("dead mines matches Deadmines", (browse({ query = "dead mines" }).matchCount or 0) > 0)
+check("tharilzun still matches", (browse({ query = "tharilzun" }).matchCount or 0) == 1)
+check("heart browse count matches the pre-spaceless count", (browse({ query = "heart" }).matchCount or 0) == 35, browse({ query = "heart" }).matchCount)
+check("ebon browse count matches the pre-spaceless count", (browse({ query = "ebon" }).matchCount or 0) == 1, browse({ query = "ebon" }).matchCount)
+check("eye browse count matches the pre-spaceless count", (browse({ query = "eye" }).matchCount or 0) == 39, browse({ query = "eye" }).matchCount)
+check("ice browse count matches the pre-spaceless count", (browse({ query = "ice" }).matchCount or 0) == 51, browse({ query = "ice" }).matchCount)
+check("eb browse count matches the pre-spaceless count", (browse({ query = "eb" }).matchCount or 0) == 46, browse({ query = "eb" }).matchCount)
+check("heart does not match across The Art", ns.SearchFind and ns.SearchFind("The Art of the Armorsmith", "heart") == nil)
+check("ebon does not match across Roll the Bones", ns.SearchFind and ns.SearchFind("Roll the Bones", "ebon") == nil)
+check("ebon does not match across Bone Chips", ns.SearchFind and ns.SearchFind("I've Got A Fever For More Bone Chips", "ebon") == nil)
+check("eye does not match across Are We There, Yeti?", ns.SearchFind and ns.SearchFind("Are We There, Yeti?", "eye") == nil)
+check("eye does not match across Pristine Yeti Hide", ns.SearchFind and ns.SearchFind("Pristine Yeti Hide", "eye") == nil)
+check("spaceless hit after The counts as a prefix",
+  ns.SearchFindNorm and ns.SearchFindNorm("the black anvil", "blackanvil") == 5
+    and ns.SearchIsPrefix("the black anvil", 5) == true)
 check("van cleef matches VanCleef", ns.SearchFind and ns.SearchFind("VanCleef", "van cleef") ~= nil)
 check("vancleef matches Van Cleef", ns.SearchFind and ns.SearchFind("Van Cleef", "vancleef") ~= nil)
 check("accented e folds to e", ns.SearchNorm and ns.SearchNorm("Andr\195\169") == "andre", ns.SearchNorm and ns.SearchNorm("Andr\195\169"))
@@ -899,10 +914,12 @@ end
 
 local qwSrc = readFile("ForeverPriceNotes/QuestWorldLogic.lua")
 check("Quest World caches folded and spaceless spawn names on first use",
-  qwSrc:find("searchBareCache", 1, true) ~= nil
-    and qwSrc:find("warmSpawnNames", 1, true) == nil)
+  qwSrc:find("idx.folded", 1, true) ~= nil
+    and qwSrc:find("idx.bare", 1, true) ~= nil
+    and qwSrc:find("warmSpawnNames", 1, true) == nil
+    and qwSrc:find("searchNormCache", 1, true) == nil)
 check("Quest World keeps a bounded top-N instead of sorting every match",
-  qwSrc:find("scanRows(res.objects", 1, true) ~= nil
+  qwSrc:find("scanIndex(res.objects", 1, true) ~= nil
     and qwSrc:find("res.objects[#res.objects + 1]", 1, true) == nil)
 check("Quest World, Reward, and Gear Plan rank with SearchPrefixRank",
   qwSrc:find("SearchPrefixRank", 1, true) ~= nil
@@ -924,7 +941,7 @@ for _ = 1, 3 do
   local qwMs = (os.clock() - qwT0) * 1000
   if qwMs < qwBest then qwBest = qwMs end
 end
-check("Quest World first search stays near main", qwBest < 100, string.format("%.1f ms", qwBest))
+check("Quest World first search under 100 ms", qwBest < 100, string.format("%.1f ms", qwBest))
 check("Quest World search still returns a capped list", qwFirst and #qwFirst.objects <= 8, qwFirst and #qwFirst.objects)
 local laterBest = { ore = 1e9, wolf = 1e9, shield = 1e9 }
 for _ = 1, 3 do
@@ -947,6 +964,21 @@ local function anvilFirst(limit)
   local row = blackWorld.objects[1] and ForeverPriceNotesSpawnData.o[blackWorld.objects[1].id]
   return row and row[1] == "The Black Anvil"
 end
+local zero = ns.QW.Search("ore", 0)
+local neg = ns.QW.Search("ore", -1)
+local frac = ns.QW.Search("ore", 2.5)
+check("Quest World limit 0 returns no rows", zero and #zero.quests == 0 and #zero.objects == 0)
+check("Quest World limit -1 returns no rows", neg and #neg.quests == 0 and #neg.objects == 0)
+check("Quest World limit 2.5 keeps at most 2 rows", frac and #frac.quests <= 2 and #frac.objects <= 2 and #frac.npcs <= 2 and #frac.items <= 2,
+  frac and (#frac.quests .. "/" .. #frac.objects))
+local kan = ns.QW.Search("kan", 8)
+local kanBad = false
+for i = 1, #(kan.objects or {}) do
+  local row = ForeverPriceNotesSpawnData.o[kan.objects[i].id]
+  local name = row and row[1] or ""
+  if name == "Kodo Steak and Ribs" or name == "The Black Anvil" then kanBad = true end
+end
+check("Quest World kan does not match across word boundaries", kanBad == false)
 check("Quest World the black shows The Black Anvil first at limit 6", anvilFirst(6))
 check("Quest World the black shows The Black Anvil first at limit 8", anvilFirst(8))
 local stableA = ns.QW.Search("ore", 6)
@@ -983,6 +1015,10 @@ check("Gear Plan the black ranks The Black Helm before the cap",
   gpHits[1] and gpHits[1].name == "The Black Helm", gpHits[1] and gpHits[1].name)
 
 local ahSrc = readFile("ForeverPriceNotes/AHCore.lua")
+check("!item whisper never loads Reward data",
+  ahSrc:find("A whisper never loads data (lesson 74).", 1, true) ~= nil
+    and ahSrc:find("recorded any load error, so the line below can still name it.", 1, true) ~= nil
+    and ahSrc:find("pcall(PN.RW.Load)", 1, true) == nil)
 check("!item passes through the real Reward DB load error",
   ahSrc:find('err ~= ""', 1, true) ~= nil
     and ahSrc:find('err:find("turned off"', 1, true) == nil

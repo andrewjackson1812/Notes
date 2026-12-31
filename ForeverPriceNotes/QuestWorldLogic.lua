@@ -106,12 +106,9 @@ end
 local D, spawnErr
 local giverIndex, enderIndex, zonesByMap, dropIndex
 local decoded = setmetatable({}, { __mode = "k" })
--- Search text uses SearchNorm, cached per name string. Declared before adopt()
--- so a spawn reload clears this local cache instead of writing a global.
-local searchNormCache = {}
-local searchBareCache = {}
-local searchSpaceCache = {}
-local questSrc, questRows, npcRows, objectRows, itemRows
+-- Search indexes are parallel arrays, built on the first search and cleared
+-- when spawn data loads again. bare[i] is stored only when it differs from folded[i].
+local questSrc, questIdx, npcIdx, objectIdx, itemIdx
 
 function W.SpawnData() return D end
 function W.SpawnError() return spawnErr end
@@ -119,10 +116,7 @@ function W.SpawnError() return spawnErr end
 local function adopt(tbl)
   if type(tbl) ~= "table" or type(tbl.n) ~= "table" or type(tbl.o) ~= "table" then return false end
   D = tbl
-  searchNormCache = {}
-  searchBareCache = {}
-  searchSpaceCache = {}
-  questSrc, questRows, npcRows, objectRows, itemRows = nil, nil, nil, nil, nil
+  questSrc, questIdx, npcIdx, objectIdx, itemIdx = nil, nil, nil, nil, nil
   giverIndex, enderIndex, zonesByMap, dropIndex = nil, nil, nil, nil
   spawnErr = nil
   return true
@@ -386,19 +380,7 @@ end
 
 local function fold(s) return type(s) == "string" and s:lower() or "" end
 
--- The query uses SearchQuery. searchNormCache is declared above adopt().
-local function searchFold(s)
-  if type(s) ~= "string" then return "" end
-  local f = searchNormCache[s]
-  if not f then
-    f = ns.SearchNorm and ns.SearchNorm(s) or fold(s)
-    searchNormCache[s] = f
-    local bare = f:gsub(" ", "")
-    searchBareCache[s] = bare
-    searchSpaceCache[s] = bare ~= f
-  end
-  return f
-end
+-- The query uses SearchQuery. Indexes are built on the first search.
 
 -- Static objective targets that are still unfinished. Matches live objective
 -- text by name; if live objectives are unreadable, every static target counts.
@@ -833,26 +815,18 @@ end
 
 -- Case-insensitive partial search over quests, NPCs, objects, and quest items.
 function W.Search(text, limit)
-  limit = tonumber(limit) or 10
+  limit = math.floor(tonumber(limit) or 10)
   local res = { quests = {}, npcs = {}, objects = {}, items = {} }
+  if limit < 1 then return res end
   if ns.SearchIsEmpty and ns.SearchIsEmpty(text) then return res end
   local q = (ns.SearchQuery and ns.SearchQuery(text)) or fold(text):gsub("^%s+", ""):gsub("%s+$", "")
   if #q < 2 then return res end
   local raw = (ns.SearchNorm and ns.SearchNorm(text)) or q
   local qBare = q:gsub(" ", "")
   local qHasSpace = qBare ~= q
-  local function rankOf(name)
-    local folded = searchFold(name)
-    -- Common miss: neither side has a space, so a plain find is enough.
-    if not qHasSpace and searchSpaceCache[name] ~= true then
-      local at = folded:find(q, 1, true)
-      if not at then return nil end
-      if raw ~= "" and folded:sub(1, #raw) == raw then return 2 end
-      if at == 1 or (at == 5 and folded:sub(1, 4) == "the ") then return 1 end
-      return 0
-    end
+  local function rankOf(folded, bare)
     if ns.SearchPrefixRank then
-      return ns.SearchPrefixRank(folded, q, raw, searchBareCache[name], qBare, searchSpaceCache[name])
+      return ns.SearchPrefixRank(folded, q, raw, bare or folded, qBare, bare ~= nil)
     end
     local at = folded:find(q, 1, true)
     if not at then return nil end
@@ -881,58 +855,62 @@ function W.Search(text, limit)
       return a.id < b.id
     end)
   end
-  local function scanRows(list, rows, extraKey)
-    for i = 1, #rows do
-      local src = rows[i]
-      local name = src[2]
-      local folded = searchNormCache[name]
-      if not folded then folded = searchFold(name) end
+  local function buildIndex(src, nameAt)
+    local idx = { ids = {}, folded = {}, bare = {}, n = 0 }
+    if type(src) ~= "table" then return idx end
+    local n = 0
+    for id, row in pairs(src) do
+      n = n + 1
+      local name = row[nameAt]
+      local folded = type(name) == "string" and (ns.SearchNorm and ns.SearchNorm(name) or fold(name)) or ""
+      local bare = folded:gsub(" ", "")
+      idx.ids[n] = id
+      idx.folded[n] = folded
+      if bare ~= folded then idx.bare[n] = bare end
+    end
+    idx.n = n
+    return idx
+  end
+  local function scanIndex(list, idx)
+    for i = 1, idx.n do
+      local folded = idx.folded[i]
       local at = folded:find(q, 1, true)
       local rank
-      if not at and (qHasSpace or searchSpaceCache[name]) then
-        local bare = searchBareCache[name]
-        if bare and bare:find(qBare, 1, true) then rank = rankOf(name) end
-      elseif at then
+      if at then
         if raw ~= "" and folded:sub(1, #raw) == raw then rank = 2
         elseif at == 1 or (at == 5 and folded:sub(1, 4) == "the ") then rank = 1
         else rank = 0 end
+      else
+        local bare = idx.bare[i]
+        if bare then
+          if bare:find(qBare, 1, true) then rank = rankOf(folded, bare) end
+        elseif qHasSpace and folded:find(qBare, 1, true) then
+          rank = rankOf(folded, nil)
+        end
       end
-      if rank then
-        local hit = { id = src[1], rank = rank }
-        if extraKey then hit[extraKey] = src[3] end
-        offer(list, hit, limit)
-      end
+      if rank then offer(list, { id = idx.ids[i], rank = rank }, limit) end
     end
-  end
-  local function rowsOf(src, nameAt, extraAt)
-    local rows = {}
-    if type(src) == "table" then
-      for id, row in pairs(src) do
-        rows[#rows + 1] = { id, row[nameAt], extraAt and row[extraAt] or nil }
-      end
-    end
-    return rows
   end
   local qd = ns.Quest_Data and ns.Quest_Data()
   if type(qd) == "table" and qd.q ~= questSrc then
     questSrc = qd.q
-    questRows = rowsOf(qd.q, "n")
+    questIdx = buildIndex(qd.q, "n")
   end
-  if questRows then scanRows(res.quests, questRows) end
+  if questIdx then scanIndex(res.quests, questIdx) end
   local function points(sp)
     local n = 0
     if type(sp) == "table" then for _, s in pairs(sp) do n = n + math.floor(#s / 8) end end
     return n
   end
   if D then
-    if not npcRows then
-      npcRows = rowsOf(D.n, 1, 4)
-      objectRows = rowsOf(D.o, 1, 2)
-      itemRows = rowsOf(D.i, 1, 2)
+    if not npcIdx then
+      npcIdx = buildIndex(D.n, 1)
+      objectIdx = buildIndex(D.o, 1)
+      itemIdx = buildIndex(D.i, 1)
     end
-    scanRows(res.npcs, npcRows, "sp")
-    scanRows(res.objects, objectRows, "sp")
-    scanRows(res.items, itemRows, "drop")
+    scanIndex(res.npcs, npcIdx)
+    scanIndex(res.objects, objectIdx)
+    scanIndex(res.items, itemIdx)
   end
   finish(res.quests)
   finish(res.npcs)
@@ -940,16 +918,20 @@ function W.Search(text, limit)
   finish(res.items)
   for i = 1, #res.quests do res.quests[i] = res.quests[i].id end
   for i = 1, #res.npcs do
-    local row = res.npcs[i]
-    res.npcs[i] = { id = row.id, spawns = points(row.sp) }
+    local id = res.npcs[i].id
+    local row = D and D.n[id]
+    res.npcs[i] = { id = id, spawns = points(row and row[4]) }
   end
   for i = 1, #res.objects do
-    local row = res.objects[i]
-    res.objects[i] = { id = row.id, spawns = points(row.sp) }
+    local id = res.objects[i].id
+    local row = D and D.o[id]
+    res.objects[i] = { id = id, spawns = points(row and row[2]) }
   end
   for i = 1, #res.items do
-    local row = res.items[i]
-    res.items[i] = { id = row.id, droppers = type(row.drop) == "table" and #row.drop or 0 }
+    local id = res.items[i].id
+    local row = D and D.i and D.i[id]
+    local drop = row and row[2]
+    res.items[i] = { id = id, droppers = type(drop) == "table" and #drop or 0 }
   end
   return res
 end

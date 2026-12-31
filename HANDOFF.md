@@ -1,11 +1,11 @@
-# Notes (ForeverPriceNotes) 0.20.8: handoff notes
+# Notes (ForeverPriceNotes) 0.20.9: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.8** (Interface 16001). This branch is 0.20.8 (quest search by group title, search header counts, leading The sort, Dungeon chip grouping, duplicate group titles, data-addon load messages), based on `main` at 0.20.7.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6, 0.20.7, and 0.20.8 are not installed or checked in game yet.
+- Version **0.20.9** (Interface 16001). This branch is 0.20.9 (Travel Arrow button tooltips stay off the arrow and the yards line), based on `main` at 0.20.8.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6, 0.20.7, 0.20.8, and 0.20.9 are not installed or checked in game yet.
 - Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), #24 (0.20.4), and #25 (0.20.5) are merged into `main`.
 
 ## What the addon does
@@ -52,6 +52,17 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.20.9
+
+Travel Arrow button tooltips stay off the arrow. Branch `cursor/fpn-0209-arrow-tooltip-a3bd`, based on `main` at 0.20.8. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **Tooltips.** Hovering `<`, `>`, Stop, or close no longer draws `GameTooltip` over the arrow. `SetOwner(button, "ANCHOR_NONE")`, `ClearAllPoints`, then the tooltip `TOP` sits on the arrow `BOTTOM` with a 4 px gap. If `GetBottom` times the frame effective scale is less than the tooltip height plus that gap, the tooltip `BOTTOM` sits on the arrow `TOP` instead. `/wayp size` changes the effective scale, so the room check uses screen pixels.
+- **Tip text.** `<` is `Previous unexplored area`. `>` is `Next unexplored area`. Stop stays `Stop Explorer`. Close stays `Clear the waypoint arrow`. The in-combat note stays in the README.
+- **Unchanged.** Click behavior, combat click-through, and drag. The tooltip is the non-secure `GameTooltip`, so `SetOwner` and `SetPoint` on it are safe in combat.
+- Targeted tests: `tests/arrow_tooltip_0209.lua`. Checksums: `ForeverPriceNotes_v0.20.9.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/TravelArrow.lua`, `Logic.lua`, TOC, docs, `tests/arrow_tooltip_0209.lua`.
 
 ## 0.20.8
 

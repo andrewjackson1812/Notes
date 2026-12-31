@@ -51,6 +51,9 @@ local explorerProgress = nil
 local prevBtn, nextBtn, stopBtn
 local H_EXPLORER = 148
 local EXPLORER_GROW = 20
+-- 0.20.9: button tooltips sit outside the arrow so they never cover the
+-- chevron, the label, or the yards line. Gap is in GameTooltip units.
+local TIP_GAP = 4
 
 local function say(msg)
     if type(cfg.say) == "function" then
@@ -647,6 +650,86 @@ function ns.TravelArrow_Refresh()
     frame:Show()
 end
 
+-- Screen pixels from the bottom of the screen to the frame's bottom edge.
+-- GetBottom is in the frame's units; times GetEffectiveScale includes
+-- /wayp size. Nil when the frame has no layout yet.
+local function FrameBottomPx(f)
+    if not f or type(f.GetBottom) ~= "function" then
+        return nil
+    end
+    local ok, v = pcall(f.GetBottom, f)
+    local bottom = ok and PlainNum(v)
+    if not bottom then
+        return nil
+    end
+    local scale = 1
+    if type(f.GetEffectiveScale) == "function" then
+        local okScale, s = pcall(f.GetEffectiveScale, f)
+        s = okScale and PlainNum(s)
+        if s and s > 0 then
+            scale = s
+        end
+    end
+    return bottom * scale
+end
+
+local function TipHeightPx(tip)
+    local h, scale = 0, 1
+    if tip and type(tip.GetHeight) == "function" then
+        local ok, v = pcall(tip.GetHeight, tip)
+        v = ok and PlainNum(v)
+        if v and v > 0 then
+            h = v
+        end
+    end
+    if tip and type(tip.GetEffectiveScale) == "function" then
+        local ok, s = pcall(tip.GetEffectiveScale, tip)
+        s = ok and PlainNum(s)
+        if s and s > 0 then
+            scale = s
+        end
+    end
+    return (h + TIP_GAP) * scale
+end
+
+-- Anchor a non-secure GameTooltip outside the arrow frame. Default is
+-- below the frame. When the frame's bottom is too close to the bottom of
+-- the screen for the tooltip, put it above the frame instead. SetOwner,
+-- ClearAllPoints, and SetPoint on GameTooltip are not protected.
+local function ShowArrowButtonTip(owner, text, wrap)
+    local tip = _G.GameTooltip
+    if not tip or not owner then
+        return
+    end
+    tip:SetOwner(owner, "ANCHOR_NONE")
+    if wrap then
+        tip:SetText(text, nil, nil, nil, nil, true)
+    else
+        tip:SetText(text)
+    end
+    tip:Show()
+    if type(tip.ClearAllPoints) == "function" then
+        tip:ClearAllPoints()
+    end
+    if not frame or type(tip.SetPoint) ~= "function" then
+        return
+    end
+    local bottomPx = FrameBottomPx(frame)
+    local needPx = TipHeightPx(tip)
+    if bottomPx and bottomPx < needPx then
+        tip:SetPoint("BOTTOM", frame, "TOP", 0, TIP_GAP)
+    else
+        tip:SetPoint("TOP", frame, "BOTTOM", 0, -TIP_GAP)
+    end
+    tip:Show()
+end
+
+local function HideArrowButtonTip()
+    if _G.GameTooltip then
+        _G.GameTooltip:Hide()
+    end
+end
+
 local function Build()
     if frame or type(_G.CreateFrame) ~= "function" or not _G.UIParent then
         return frame
@@ -734,17 +817,11 @@ local function Build()
     end)
     closeBtn:SetScript("OnEnter", function(self)
         cx:SetTextColor(1, 1, 1)
-        if _G.GameTooltip then
-            _G.GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            _G.GameTooltip:SetText("Clear the waypoint arrow")
-            _G.GameTooltip:Show()
-        end
+        ShowArrowButtonTip(self, "Clear the waypoint arrow")
     end)
     closeBtn:SetScript("OnLeave", function()
         cx:SetTextColor(DIM[1], DIM[2], DIM[3])
-        if _G.GameTooltip then
-            _G.GameTooltip:Hide()
-        end
+        HideArrowButtonTip()
     end)
 
     local function explorerBtn(name, label, x, onClick, tip)
@@ -760,16 +837,10 @@ local function Build()
         fs:SetTextColor(TEXT[1], TEXT[2], TEXT[3])
         b:SetScript("OnClick", onClick)
         b:SetScript("OnEnter", function(self)
-            if _G.GameTooltip then
-                _G.GameTooltip:SetOwner(self, "ANCHOR_TOP")
-                _G.GameTooltip:SetText(tip, nil, nil, nil, nil, true)
-                _G.GameTooltip:Show()
-            end
+            ShowArrowButtonTip(self, tip, true)
         end)
         b:SetScript("OnLeave", function()
-            if _G.GameTooltip then
-                _G.GameTooltip:Hide()
-            end
+            HideArrowButtonTip()
         end)
         b:Hide()
         return b
@@ -779,13 +850,13 @@ local function Build()
         if type(explorerOnPrev) == "function" then
             explorerOnPrev()
         end
-    end, "Previous unexplored area. The < and > buttons still work in combat.")
+    end, "Previous unexplored area")
     nextBtn = explorerBtn("FPNTravelArrowNext", ">", 0, function()
         -- Cycle only. No protected API and no drag, including in combat.
         if type(explorerOnNext) == "function" then
             explorerOnNext()
         end
-    end, "Next unexplored area. The < and > buttons still work in combat.")
+    end, "Next unexplored area")
     stopBtn = explorerBtn("FPNTravelArrowStop", "X", 36, function()
         if type(explorerOnStop) == "function" then
             explorerOnStop()

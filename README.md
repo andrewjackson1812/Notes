@@ -4,7 +4,7 @@ Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide no
 
 ## 0.20.9
 
-- Travel Arrow button tooltips (`<`, `>`, Stop, and close) sit outside the arrow so the direction and yards stay visible. They go below the arrow, above it when the arrow is near the bottom of the screen and there is room above, or beside it when neither vertical side fits.
+- Travel Arrow button tooltips (`<`, `>`, Stop, and close) sit outside the arrow so the direction and yards stay visible. Placement tries below, then above, then a side, and uses the first fit that stays on screen without covering the arrow.
 - The `<` and `>` tips say `Previous unexplored area` and `Next unexplored area`.
 
 ## 0.20.8

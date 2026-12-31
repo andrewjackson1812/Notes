@@ -141,6 +141,51 @@ local function widget(name, typ, parent)
     end
     return screenBottom / myScale
   end
+  -- Client clamp: GameTooltip is clamped to the screen by default. Shift a
+  -- placed tip back inside UIParent without changing its size.
+  local function clampScreen(self, screenLeft, screenBottom)
+    if not self._clamped then
+      return screenLeft, screenBottom
+    end
+    local p = _G.UIParent
+    local ps = (p and p.GetEffectiveScale and p:GetEffectiveScale()) or 1
+    local pLeft = ((p and p.GetLeft and p:GetLeft()) or 0) * ps
+    local pBottom = ((p and p.GetBottom and p:GetBottom()) or 0) * ps
+    local pRight = pLeft + (((p and p.GetWidth and p:GetWidth()) or 0) * ps)
+    local pTop = pBottom + (((p and p.GetHeight and p:GetHeight()) or 0) * ps)
+    local myScale = self:GetEffectiveScale() or 1
+    local w = (self._w or 0) * myScale
+    local h = (self._h or 0) * myScale
+    if w >= (pRight - pLeft) then
+      screenLeft = pLeft
+    else
+      if screenLeft < pLeft then screenLeft = pLeft end
+      if screenLeft + w > pRight then screenLeft = pRight - w end
+    end
+    if h >= (pTop - pBottom) then
+      screenBottom = pBottom
+    else
+      if screenBottom < pBottom then screenBottom = pBottom end
+      if screenBottom + h > pTop then screenBottom = pTop - h end
+    end
+    return screenLeft, screenBottom
+  end
+  local rawGetLeft = t.GetLeft
+  local rawGetBottom = t.GetBottom
+  function t:GetLeft()
+    local myScale = self:GetEffectiveScale() or 1
+    local screenLeft = (rawGetLeft(self) or 0) * myScale
+    local screenBottom = (rawGetBottom(self) or 0) * myScale
+    screenLeft = clampScreen(self, screenLeft, screenBottom)
+    return screenLeft / myScale
+  end
+  function t:GetBottom()
+    local myScale = self:GetEffectiveScale() or 1
+    local screenLeft = (rawGetLeft(self) or 0) * myScale
+    local screenBottom = (rawGetBottom(self) or 0) * myScale
+    local _, clampedBottom = clampScreen(self, screenLeft, screenBottom)
+    return clampedBottom / myScale
+  end
   function t:GetRight() return (self:GetLeft() or 0) + (self._w or 0) end
   function t:GetTop() return (self:GetBottom() or 0) + (self._h or 0) end
   function t.SetAllPoints() end
@@ -517,6 +562,25 @@ tipOnScreen("next at right edge")
 leave(nextBtn)
 _G.GameTooltip._w = 180
 
+-- Narrow screen: below still fits after the x offset keeps the tip on screen.
+local savedParentW = _G.UIParent._w
+_G.UIParent._w = 220
+db.travelArrow.x = 18
+db.travelArrow.y = 300
+ns.TravelArrow_SetScale(100)
+frame = ns.TravelArrow_Frame()
+_G.GameTooltip._clamped = false
+hover(prevBtn)
+local narrowBelow, _, narrowTip, narrowArrow = tipOutside(frame, "prev on a narrow screen")
+check("narrow screen still puts the tooltip below", narrowBelow == true)
+check("narrow screen tooltip stays on screen without clamp", narrowTip.left >= -0.01 and narrowTip.right <= 220.01,
+  string.format("%.1f-%.1f", narrowTip.left, narrowTip.right))
+check("narrow screen tooltip does not overlap the arrow", not overlaps(narrowTip, narrowArrow))
+check("hover does not change GameTooltip clamp state", _G.GameTooltip._clamped == false)
+leave(prevBtn)
+_G.GameTooltip._clamped = true
+_G.UIParent._w = savedParentW
+
 -- Room above: a short screen with the arrow near the top leaves no room
 -- above. With no room below either, the tooltip goes to the side.
 local savedParentH = _G.UIParent._h
@@ -547,6 +611,67 @@ hover(nextBtn)
 local aboveBelow, aboveAbove = tipOutside(frame, "next with room above only")
 check("room above still flips the tooltip above", aboveAbove == true and aboveBelow ~= true)
 leave(nextBtn)
+_G.UIParent._h = savedParentH
+
+-- Short and narrow: none of the four sides fits fully. Use the clamped
+-- placement that overlaps the arrow the least, and stay on screen.
+local savedParentW2 = _G.UIParent._w
+_G.UIParent._w = 200
+_G.UIParent._h = 160
+db.travelArrow.x = 8
+db.travelArrow.y = 8
+ns.TravelArrow_SetScale(100)
+frame = ns.TravelArrow_Frame()
+hover(prevBtn)
+check("prev on a short narrow screen tooltip is shown", _G.GameTooltip._shown == true)
+check("prev on a short narrow screen uses ANCHOR_NONE", _G.GameTooltip._anchor == "ANCHOR_NONE")
+local tightTip = screenRect(_G.GameTooltip)
+local tightArrow = screenRect(frame)
+check("short narrow tooltip stays on screen",
+  tightTip.left >= -0.01 and tightTip.right <= 200.01
+    and tightTip.bottom >= -0.01 and tightTip.top <= 160.01,
+  string.format("tip %.1f-%.1f x %.1f-%.1f", tightTip.bottom, tightTip.top, tightTip.left, tightTip.right))
+local function overlapArea(a, b)
+  local w = math.min(a.right, b.right) - math.max(a.left, b.left)
+  local h = math.min(a.top, b.top) - math.max(a.bottom, b.bottom)
+  if w <= 0 or h <= 0 then return 0 end
+  return w * h
+end
+local function clampBox(left, bottom, w, h, pW, pH)
+  if w >= pW then left = 0
+  else
+    if left < 0 then left = 0 end
+    if left + w > pW then left = pW - w end
+  end
+  if h >= pH then bottom = 0
+  else
+    if bottom < 0 then bottom = 0 end
+    if bottom + h > pH then bottom = pH - h end
+  end
+  return { left = left, bottom = bottom, right = left + w, top = bottom + h }
+end
+local tipW, tipH, gap = 180, 28, 4
+local cx = (tightArrow.left + tightArrow.right) / 2
+local cy = (tightArrow.bottom + tightArrow.top) / 2
+local candidates = {
+  clampBox(cx - tipW / 2, tightArrow.bottom - gap - tipH, tipW, tipH, 200, 160),
+  clampBox(cx - tipW / 2, tightArrow.top + gap, tipW, tipH, 200, 160),
+  clampBox(tightArrow.left - gap - tipW, cy - tipH / 2, tipW, tipH, 200, 160),
+  clampBox(tightArrow.right + gap, cy - tipH / 2, tipW, tipH, 200, 160),
+}
+local best = overlapArea(candidates[1], tightArrow)
+for i = 2, #candidates do
+  local area = overlapArea(candidates[i], tightArrow)
+  if area < best then best = area end
+end
+local got = overlapArea(tightTip, tightArrow)
+check(
+  "short narrow uses the least-overlap placement",
+  math.abs(got - best) < 0.1,
+  tostring(got) .. " vs " .. tostring(best)
+)
+leave(prevBtn)
+_G.UIParent._w = savedParentW2
 _G.UIParent._h = savedParentH
 
 -- Late sizing: first Show reports a short tooltip, so it sits below. The
@@ -617,6 +742,10 @@ check(
   src:find("GameTooltip:HookScript", 1, true) == nil
     and src:find('HookScript("OnUpdate"', 1, true) == nil
 )
+check("source does not change GameTooltip clamp state",
+  src:find("EnsureTipClamped", 1, true) == nil
+    and src:find("tip.SetClampedToScreen", 1, true) == nil
+    and src:find("tip:SetClampedToScreen", 1, true) == nil)
 check("short prev tip", src:find('"Previous unexplored area"', 1, true) ~= nil)
 check("short next tip", src:find('"Next unexplored area"', 1, true) ~= nil)
 check("old combat sentence is gone from the tips",

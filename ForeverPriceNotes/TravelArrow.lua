@@ -712,73 +712,91 @@ local function ParentBoxPx()
     return left, bottom, right, top
 end
 
--- GameTooltip is not a secure frame. SetClampedToScreen on it is not a
--- protected call, including in combat. Only turn clamping on when it is
--- off, so other addons keep their own GameTooltip clamp state.
-local function EnsureTipClamped(tip)
-    if not tip or type(tip.SetClampedToScreen) ~= "function" then
+-- Keep one edge of a span inside [lo, hi]. If the span is wider than the
+-- screen, pin it to lo.
+local function ClampStart(start, size, lo, hi)
+    if size >= (hi - lo) then
+        return lo
+    end
+    if start < lo then
+        return lo
+    end
+    if start + size > hi then
+        return hi - size
+    end
+    return start
+end
+
+local function OverlapArea(aLeft, aBottom, aRight, aTop, bLeft, bBottom, bRight, bTop)
+    local w = math.min(aRight, bRight) - math.max(aLeft, bLeft)
+    local h = math.min(aTop, bTop) - math.max(aBottom, bBottom)
+    if w <= 0 or h <= 0 then
+        return 0
+    end
+    return w * h
+end
+
+local function FullyOnScreen(left, bottom, w, h, pLeft, pBottom, pRight, pTop)
+    return w <= (pRight - pLeft) and h <= (pTop - pBottom)
+        and left >= pLeft and bottom >= pBottom
+        and (left + w) <= pRight and (bottom + h) <= pTop
+end
+
+-- Natural placement, then the same on-screen clamp the client uses.
+local function Candidate(side, tipLeft, tipBottom, tipW, tipH, box, arrow)
+    local left = ClampStart(tipLeft, tipW, box.left, box.right)
+    local bottom = ClampStart(tipBottom, tipH, box.bottom, box.top)
+    local right = left + tipW
+    local top = bottom + tipH
+    local overlap = OverlapArea(
+        left, bottom, right, top,
+        arrow.left, arrow.bottom, arrow.right, arrow.top
+    )
+    local fits = FullyOnScreen(left, bottom, tipW, tipH, box.left, box.bottom, box.right, box.top)
+        and overlap == 0
+    return {
+        side = side,
+        left = left,
+        bottom = bottom,
+        overlap = overlap,
+        fits = fits,
+    }
+end
+
+local function ApplyCandidate(tip, choice, tipW, tipH, tipScale, frameLeft, frameRight, frameBottom, frameTop)
+    if not choice or not tipScale or tipScale <= 0 then
+        tip:SetPoint("TOP", frame, "BOTTOM", 0, -TIP_GAP)
         return
     end
-    if type(tip.IsClampedToScreen) == "function" then
-        local ok, clamped = pcall(tip.IsClampedToScreen, tip)
-        if ok and clamped then
-            return
-        end
-    end
-    pcall(tip.SetClampedToScreen, tip, true)
-end
-
--- Shift a centered tooltip so its left and right edges stay inside UIParent.
--- Offset is in GameTooltip units.
-local function CenteredTipX(frameLeft, frameRight, tipW, tipScale, parentLeft, parentRight)
-    if not (frameLeft and frameRight and tipW and tipScale and tipScale > 0) then
-        return 0
-    end
-    local frameCenter = (frameLeft + frameRight) / 2
-    local tipLeft = frameCenter - tipW / 2
-    local screenW = parentRight - parentLeft
-    if tipW >= screenW then
-        tipLeft = parentLeft
+    local frameCX = (frameLeft + frameRight) / 2
+    local frameCY = (frameBottom + frameTop) / 2
+    local tipCX = choice.left + tipW / 2
+    local tipCY = choice.bottom + tipH / 2
+    if choice.side == "below" then
+        local xOff = (tipCX - frameCX) / tipScale
+        local yOff = ((choice.bottom + tipH) - frameBottom) / tipScale
+        tip:SetPoint("TOP", frame, "BOTTOM", xOff, yOff)
+    elseif choice.side == "above" then
+        local xOff = (tipCX - frameCX) / tipScale
+        local yOff = (choice.bottom - frameTop) / tipScale
+        tip:SetPoint("BOTTOM", frame, "TOP", xOff, yOff)
+    elseif choice.side == "left" then
+        local xOff = ((choice.left + tipW) - frameLeft) / tipScale
+        local yOff = (tipCY - frameCY) / tipScale
+        tip:SetPoint("RIGHT", frame, "LEFT", xOff, yOff)
     else
-        if tipLeft < parentLeft then
-            tipLeft = parentLeft
-        end
-        if tipLeft + tipW > parentRight then
-            tipLeft = parentRight - tipW
-        end
+        local xOff = (choice.left - frameRight) / tipScale
+        local yOff = (tipCY - frameCY) / tipScale
+        tip:SetPoint("LEFT", frame, "RIGHT", xOff, yOff)
     end
-    local tipCenter = tipLeft + tipW / 2
-    return (tipCenter - frameCenter) / tipScale
 end
 
--- Keep a side tooltip on screen vertically without sliding it over the arrow.
-local function SideTipY(frameBottom, frameTop, tipH, tipScale, parentBottom, parentTop)
-    if not (frameBottom and frameTop and tipH and tipScale and tipScale > 0) then
-        return 0
-    end
-    local frameCenter = (frameBottom + frameTop) / 2
-    local tipBottom = frameCenter - tipH / 2
-    local screenH = parentTop - parentBottom
-    if tipH >= screenH then
-        tipBottom = parentBottom
-    else
-        if tipBottom < parentBottom then
-            tipBottom = parentBottom
-        end
-        if tipBottom + tipH > parentTop then
-            tipBottom = parentTop - tipH
-        end
-    end
-    local tipCenter = tipBottom + tipH / 2
-    return (tipCenter - frameCenter) / tipScale
-end
-
--- Anchor a non-secure GameTooltip outside the arrow frame. Default is
--- below the frame. When there is not enough room below, put it above if
--- that side has room. When neither vertical side fits, put it on the left
--- or right, whichever has more room. Then keep the left and right edges
--- on screen. SetOwner, ClearAllPoints, SetPoint, and SetClampedToScreen
--- on GameTooltip are not protected.
+-- Anchor a non-secure GameTooltip outside the arrow frame. Try below,
+-- then above, then left, then right. Use the first placement that fits
+-- fully on screen without overlapping the arrow. If none fits, use the
+-- clamped placement that overlaps the arrow the least. Offsets keep the
+-- tip on screen. GameTooltip clamp state is left unchanged.
+-- SetOwner, ClearAllPoints, and SetPoint on GameTooltip are not protected.
 local function PlaceArrowButtonTip()
     local tip = _G.GameTooltip
     if not tip or not frame or type(tip.SetPoint) ~= "function" then
@@ -787,7 +805,6 @@ local function PlaceArrowButtonTip()
     if type(tip.ClearAllPoints) == "function" then
         tip:ClearAllPoints()
     end
-    EnsureTipClamped(tip)
     local parentLeft, parentBottom, parentRight, parentTop = ParentBoxPx()
     local frameLeft = EdgePx(frame, "GetLeft")
     local frameRight = EdgePx(frame, "GetRight")
@@ -795,25 +812,37 @@ local function PlaceArrowButtonTip()
     local frameTop = EdgePx(frame, "GetTop")
     local tipW, tipScale = SizePx(tip, "GetWidth")
     local tipH = SizePx(tip, "GetHeight")
+    if not (frameLeft and frameRight and frameBottom and frameTop) then
+        tip:SetPoint("TOP", frame, "BOTTOM", 0, -TIP_GAP)
+        return
+    end
     local gapPx = TIP_GAP * tipScale
-    local needH = tipH + gapPx
-    local roomBelow = frameBottom and (frameBottom - parentBottom) or nil
-    local roomAbove = (frameTop and parentTop) and (parentTop - frameTop) or nil
-    local roomLeft = (frameLeft and parentLeft) and (frameLeft - parentLeft) or 0
-    local roomRight = (frameRight and parentRight) and (parentRight - frameRight) or 0
-    local xOff = CenteredTipX(frameLeft, frameRight, tipW, tipScale, parentLeft, parentRight)
-    if roomBelow and roomBelow >= needH then
-        tip:SetPoint("TOP", frame, "BOTTOM", xOff, -TIP_GAP)
-    elseif roomAbove and roomAbove >= needH then
-        tip:SetPoint("BOTTOM", frame, "TOP", xOff, TIP_GAP)
-    else
-        local yOff = SideTipY(frameBottom, frameTop, tipH, tipScale, parentBottom, parentTop)
-        if roomRight >= roomLeft then
-            tip:SetPoint("LEFT", frame, "RIGHT", TIP_GAP, yOff)
-        else
-            tip:SetPoint("RIGHT", frame, "LEFT", -TIP_GAP, yOff)
+    local box = { left = parentLeft, bottom = parentBottom, right = parentRight, top = parentTop }
+    local arrow = { left = frameLeft, bottom = frameBottom, right = frameRight, top = frameTop }
+    local frameCX = (frameLeft + frameRight) / 2
+    local frameCY = (frameBottom + frameTop) / 2
+    local choices = {
+        Candidate("below", frameCX - tipW / 2, frameBottom - gapPx - tipH, tipW, tipH, box, arrow),
+        Candidate("above", frameCX - tipW / 2, frameTop + gapPx, tipW, tipH, box, arrow),
+        Candidate("left", frameLeft - gapPx - tipW, frameCY - tipH / 2, tipW, tipH, box, arrow),
+        Candidate("right", frameRight + gapPx, frameCY - tipH / 2, tipW, tipH, box, arrow),
+    }
+    local chosen = nil
+    for i = 1, #choices do
+        if choices[i].fits then
+            chosen = choices[i]
+            break
         end
     end
+    if not chosen then
+        chosen = choices[1]
+        for i = 2, #choices do
+            if choices[i].overlap < chosen.overlap then
+                chosen = choices[i]
+            end
+        end
+    end
+    ApplyCandidate(tip, chosen, tipW, tipH, tipScale, frameLeft, frameRight, frameBottom, frameTop)
 end
 
 local tipSerial = 0

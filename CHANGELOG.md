@@ -6,6 +6,7 @@
 - The `<` and `>` tips are `Previous unexplored area` and `Next unexplored area`. The in-combat note stays in the README.
 - Click behavior, combat click-through, and drag are unchanged. The tooltip is the non-secure `GameTooltip`.
 - Review fixes: the tooltip stays on screen sideways, flips above only when there is room above, and sits beside the arrow when neither vertical side fits. Placement is checked again on the next frame after `Show`, and that pass does nothing if the tooltip was hidden or taken by another owner.
+- Re-review: GameTooltip clamp state is left unchanged. Placement tries below, above, left, then right, and uses the first fit that stays fully on screen without overlapping the arrow. If none fits, it uses the clamped placement that overlaps the arrow the least.
 - Version 0.20.9 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/arrow_tooltip_0209.lua`. Checksums: `ForeverPriceNotes_v0.20.9.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.8 (30 Dec 2026): Quest search, group titles, Dungeon chip, data-addon load messages

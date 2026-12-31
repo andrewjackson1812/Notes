@@ -202,11 +202,11 @@ end
 _G.UIParent = widget("UIParent", "Frame")
 _G.UIParent._w, _G.UIParent._h = 1920, 1080
 _G.UIParent._scale = 1
-function _G.UIParent:GetLeft() return 0 end
-function _G.UIParent:GetBottom() return 0 end
-function _G.UIParent:GetRight() return self._w end
-function _G.UIParent:GetTop() return self._h end
-function _G.UIParent:GetEffectiveScale() return 1 end
+function _G.UIParent.GetLeft() return 0 end
+function _G.UIParent.GetBottom() return 0 end
+function _G.UIParent.GetRight() return _G.UIParent._w end
+function _G.UIParent.GetTop() return _G.UIParent._h end
+function _G.UIParent.GetEffectiveScale() return 1 end
 
 _G.CreateFrame = function(typ, fname, parent)
   local f = widget(fname or typ or "Frame", typ, parent or _G.UIParent)
@@ -223,19 +223,52 @@ _G.GameTooltip._w, _G.GameTooltip._h = 180, 28
 _G.GameTooltip._parent = _G.UIParent
 _G.GameTooltip._owner = nil
 _G.GameTooltip._anchor = nil
+_G.GameTooltip._clamped = true
+-- Real GameTooltip:SetOwner(..., "ANCHOR_TOP") does SetPoint("BOTTOM", owner, "TOP").
+-- The Explorer < and > buttons sit on the bottom of the arrow, so that
+-- placement draws the tooltip up over the arrow. ANCHOR_NONE leaves points
+-- for the caller, matching the client.
 function _G.GameTooltip:SetOwner(owner, anchor)
   self._owner = owner
   self._anchor = anchor
   self._points = {}
+  if anchor == "ANCHOR_TOP" and owner then
+    self:SetPoint("BOTTOM", owner, "TOP", 0, 0)
+  elseif anchor == "ANCHOR_BOTTOM" and owner then
+    self:SetPoint("TOP", owner, "BOTTOM", 0, 0)
+  end
 end
+function _G.GameTooltip:GetOwner() return self._owner end
+function _G.GameTooltip:IsOwned(owner) return self._owner == owner end
 function _G.GameTooltip:SetText(s)
   self._text = s or ""
   -- One short line. Height stays fixed so the room check is stable.
   self._h = 28
 end
-function _G.GameTooltip:AddLine() end
+function _G.GameTooltip.AddLine() end
 function _G.GameTooltip:Show() self._shown = true end
-function _G.GameTooltip:Hide() self._shown = false end
+function _G.GameTooltip:Hide()
+  self._shown = false
+  self._owner = nil
+end
+function _G.GameTooltip:IsClampedToScreen() return self._clamped == true end
+function _G.GameTooltip:SetClampedToScreen(v) self._clamped = v and true or false end
+
+local timers = {}
+_G.C_Timer = {
+  After = function(_, fn)
+    if type(fn) == "function" then
+      timers[#timers + 1] = fn
+    end
+  end,
+}
+local function flushTimers()
+  local pending = timers
+  timers = {}
+  for i = 1, #pending do
+    pending[i]()
+  end
+end
 
 _G.InCombatLockdown = function() return false end
 _G.issecretvalue = function() return false end
@@ -265,7 +298,10 @@ loadAddon("ForeverPriceNotes/TravelArrowLogic.lua", ns)
 loadAddon("ForeverPriceNotes/TravelArrow.lua", ns)
 
 check("version 0.20.9", ns.VERSION == "0.20.9", ns.VERSION)
-check("toc version 0.20.9", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.9", 1, true) ~= nil)
+check(
+  "toc version 0.20.9",
+  readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.9", 1, true) ~= nil
+)
 
 local db = { travelArrow = { x = 400, y = 300, scale = 100, alpha = 100 } }
 ns.TravelArrow_Init({ getDB = function() return db end, say = function() end })
@@ -323,13 +359,26 @@ local function tipOutside(frame, label)
   local yards = yardsRect(frame)
   local below = tip.top <= arrow.bottom
   local above = tip.bottom >= arrow.top
+  local leftSide = tip.right <= arrow.left
+  local rightSide = tip.left >= arrow.right
   check(label .. " tooltip is shown", _G.GameTooltip._shown == true)
   check(label .. " uses ANCHOR_NONE", _G.GameTooltip._anchor == "ANCHOR_NONE", _G.GameTooltip._anchor)
-  check(label .. " tooltip is outside the arrow", below or above,
-    string.format("tip %.1f-%.1f frame %.1f-%.1f", tip.bottom, tip.top, arrow.bottom, arrow.top))
+  check(label .. " tooltip is outside the arrow", below or above or leftSide or rightSide,
+    string.format("tip %.1f-%.1f x %.1f-%.1f frame %.1f-%.1f x %.1f-%.1f",
+      tip.bottom, tip.top, tip.left, tip.right, arrow.bottom, arrow.top, arrow.left, arrow.right))
   check(label .. " tooltip does not overlap the arrow", not overlaps(tip, arrow))
   check(label .. " tooltip does not overlap the yards text", not overlaps(tip, yards))
-  return below, above, tip, arrow
+  return below, above, tip, arrow, leftSide, rightSide
+end
+
+local function tipOnScreen(label)
+  local tip = screenRect(_G.GameTooltip)
+  local parentRight = (_G.UIParent:GetRight() or 0) * (_G.UIParent:GetEffectiveScale() or 1)
+  local parentTop = (_G.UIParent:GetTop() or 0) * (_G.UIParent:GetEffectiveScale() or 1)
+  check(label .. " tooltip left stays on screen", tip.left >= -0.01, tip.left)
+  check(label .. " tooltip right stays on screen", tip.right <= parentRight + 0.01, tip.right)
+  check(label .. " tooltip bottom stays on screen", tip.bottom >= -0.01, tip.bottom)
+  check(label .. " tooltip top stays on screen", tip.top <= parentTop + 0.01, tip.top)
 end
 
 -- Waypoint mode: close button tooltip.
@@ -358,10 +407,23 @@ frame = ns.TravelArrow_Frame()
 local prevBtn, nextBtn, stopBtn = ns.TravelArrow_ExplorerButtons()
 check("explorer buttons exist", prevBtn ~= nil and nextBtn ~= nil and stopBtn ~= nil)
 
+-- Mock ANCHOR_TOP matches the client: tooltip BOTTOM on the owner TOP.
+-- Prev sits on the bottom of the arrow, so that placement covers the arrow.
+_G.GameTooltip:SetOwner(prevBtn, "ANCHOR_TOP")
+_G.GameTooltip:SetText("Previous unexplored area")
+_G.GameTooltip:Show()
+local mockTip = screenRect(_G.GameTooltip)
+local mockArrow = screenRect(frame)
+check("mock ANCHOR_TOP sits above the prev button", mockTip.bottom >= (screenRect(prevBtn).top - 0.01),
+  string.format("tipBottom %.1f btnTop %.1f", mockTip.bottom, screenRect(prevBtn).top))
+check("mock ANCHOR_TOP overlaps the arrow", overlaps(mockTip, mockArrow))
+_G.GameTooltip:Hide()
+
 hover(prevBtn)
 check("prev tooltip text", _G.GameTooltip._text == "Previous unexplored area", _G.GameTooltip._text)
 local prevBelow = tipOutside(frame, "prev")
 check("prev tooltip sits below the arrow by default", prevBelow == true)
+tipOnScreen("prev")
 leave(prevBtn)
 
 hover(nextBtn)
@@ -400,7 +462,11 @@ leave(stopBtn)
 db.travelArrow.y = 300
 ns.TravelArrow_SetScale(200)
 frame = ns.TravelArrow_Frame()
-check("scale 200 sets effective scale 2", math.abs((frame:GetEffectiveScale() or 0) - 2) < 0.001, frame:GetEffectiveScale())
+check(
+  "scale 200 sets effective scale 2",
+  math.abs((frame:GetEffectiveScale() or 0) - 2) < 0.001,
+  frame:GetEffectiveScale()
+)
 hover(nextBtn)
 local scaledBelow = tipOutside(frame, "next at 200% with room below")
 check("scaled arrow still puts the tooltip below when there is room", scaledBelow == true)
@@ -426,9 +492,131 @@ check("prev click still cycles", prevHits == 1, prevHits)
 check("next click still cycles", nextHits == 1, nextHits)
 check("stop was not clicked", stopHits == 0, stopHits)
 
+-- Horizontal screen edge: a wide tooltip centered on an arrow at the left
+-- edge would hang off the screen. Shift x so both sides stay inside UIParent.
+db.travelArrow.x = 0
+db.travelArrow.y = 300
+ns.TravelArrow_SetScale(100)
+frame = ns.TravelArrow_Frame()
+_G.GameTooltip._w = 400
+hover(prevBtn)
+local _, _, edgeTip, edgeArrow = tipOutside(frame, "prev at left edge")
+check("left-edge tooltip stays on screen", edgeTip.left >= -0.01, edgeTip.left)
+check("left-edge tooltip does not overlap the arrow", not overlaps(edgeTip, edgeArrow))
+tipOnScreen("prev at left edge")
+leave(prevBtn)
+
+db.travelArrow.x = 1920 - 184
+ns.TravelArrow_SetScale(100)
+frame = ns.TravelArrow_Frame()
+hover(nextBtn)
+local _, _, rightTip, rightArrow = tipOutside(frame, "next at right edge")
+check("right-edge tooltip stays on screen", rightTip.right <= 1920.01, rightTip.right)
+check("right-edge tooltip does not overlap the arrow", not overlaps(rightTip, rightArrow))
+tipOnScreen("next at right edge")
+leave(nextBtn)
+_G.GameTooltip._w = 180
+
+-- Room above: a short screen with the arrow near the top leaves no room
+-- above. With no room below either, the tooltip goes to the side.
+local savedParentH = _G.UIParent._h
+_G.UIParent._h = 160
+db.travelArrow.x = 400
+db.travelArrow.y = 8
+ns.TravelArrow_SetScale(100)
+frame = ns.TravelArrow_Frame()
+local shortArrow = screenRect(frame)
+local roomBelowPx = shortArrow.bottom
+local roomAbovePx = 160 - shortArrow.top
+check("short screen has no room below", roomBelowPx < 32, roomBelowPx)
+check("short screen has no room above", roomAbovePx < 32, roomAbovePx)
+hover(prevBtn)
+local sideBelow, sideAbove, sideTip, sideArrow, sideLeft, sideRight = tipOutside(frame, "prev with no vertical room")
+check("no vertical room puts the tooltip beside the arrow", sideLeft or sideRight)
+check("side tooltip is not above or below", not sideBelow and not sideAbove)
+check("side tooltip does not overlap the arrow", not overlaps(sideTip, sideArrow))
+tipOnScreen("prev with no vertical room")
+leave(prevBtn)
+
+-- Room above exists, room below does not: still flip above, not to the side.
+_G.UIParent._h = 400
+db.travelArrow.y = 8
+ns.TravelArrow_SetScale(100)
+frame = ns.TravelArrow_Frame()
+hover(nextBtn)
+local aboveBelow, aboveAbove = tipOutside(frame, "next with room above only")
+check("room above still flips the tooltip above", aboveAbove == true and aboveBelow ~= true)
+leave(nextBtn)
+_G.UIParent._h = savedParentH
+
+-- Late sizing: first Show reports a short tooltip, so it sits below. The
+-- next-frame recheck sees the real height and flips above when needed.
+db.travelArrow.x = 400
+db.travelArrow.y = 60
+ns.TravelArrow_SetScale(100)
+frame = ns.TravelArrow_Frame()
+local lateBottom = (frame:GetBottom() or 0) * (frame:GetEffectiveScale() or 1)
+check("late-size frame has room for a short tooltip", lateBottom >= 20, lateBottom)
+check("late-size frame lacks room for a tall tooltip", lateBottom < 54, lateBottom)
+_G.GameTooltip._h = 10
+local origSetText = _G.GameTooltip.SetText
+function _G.GameTooltip:SetText(s)
+  self._text = s or ""
+  self._h = 10
+end
+hover(prevBtn)
+local lateBelow = tipOutside(frame, "prev before late size")
+check("short first size sits below", lateBelow == true)
+_G.GameTooltip.SetText = origSetText
+_G.GameTooltip._h = 50
+flushTimers()
+local _, lateAbove = tipOutside(frame, "prev after late size")
+check("late size recheck flips the tooltip above", lateAbove == true)
+leave(prevBtn)
+
+-- A hidden tooltip ignores the late recheck.
+_G.GameTooltip._h = 10
+function _G.GameTooltip:SetText(s)
+  self._text = s or ""
+  self._h = 10
+end
+hover(nextBtn)
+leave(nextBtn)
+_G.GameTooltip.SetText = origSetText
+_G.GameTooltip._h = 50
+flushTimers()
+check("late recheck does nothing after hide", _G.GameTooltip._shown == false)
+
+-- Another owner taking GameTooltip drops the late recheck.
+_G.GameTooltip._h = 10
+function _G.GameTooltip:SetText(s)
+  self._text = s or ""
+  self._h = 10
+end
+hover(stopBtn)
+local other = widget("OtherOwner", "Frame", _G.UIParent)
+_G.GameTooltip:SetOwner(other, "ANCHOR_NONE")
+_G.GameTooltip:SetPoint("TOP", frame, "BOTTOM", 0, -4)
+_G.GameTooltip._h = 50
+flushTimers()
+check("late recheck leaves another owner in place", _G.GameTooltip:GetOwner() == other)
+_G.GameTooltip:Hide()
+_G.GameTooltip.SetText = origSetText
+_G.GameTooltip._h = 28
+_G.GameTooltip._w = 180
+
 local src = readFile("ForeverPriceNotes/TravelArrow.lua")
 check("source uses ANCHOR_NONE", src:find('SetOwner(owner, "ANCHOR_NONE")', 1, true) ~= nil)
 check("source no longer anchors arrow tips at ANCHOR_TOP", src:find('SetOwner(self, "ANCHOR_TOP")', 1, true) == nil)
+check(
+  "source rechecks placement with C_Timer.After",
+  src:find("C_Timer", 1, true) ~= nil and src:find("timer.After, 0", 1, true) ~= nil
+)
+check(
+  "source does not HookScript GameTooltip",
+  src:find("GameTooltip:HookScript", 1, true) == nil
+    and src:find('HookScript("OnUpdate"', 1, true) == nil
+)
 check("short prev tip", src:find('"Previous unexplored area"', 1, true) ~= nil)
 check("short next tip", src:find('"Next unexplored area"', 1, true) ~= nil)
 check("old combat sentence is gone from the tips",

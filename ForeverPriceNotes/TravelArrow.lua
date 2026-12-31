@@ -650,57 +650,216 @@ function ns.TravelArrow_Refresh()
     frame:Show()
 end
 
--- Screen pixels from the bottom of the screen to the frame's bottom edge.
--- GetBottom is in the frame's units; times GetEffectiveScale includes
--- /wayp size. Nil when the frame has no layout yet.
-local function FrameBottomPx(f)
-    if not f or type(f.GetBottom) ~= "function" then
+-- Screen pixels for one edge. GetLeft/GetBottom/GetTop/GetRight are in the
+-- region's units; times GetEffectiveScale includes /wayp size. 0 is valid.
+local function EdgePx(obj, method)
+    if not obj or type(obj[method]) ~= "function" then
         return nil
     end
-    local ok, v = pcall(f.GetBottom, f)
-    local bottom = ok and PlainNum(v)
-    if not bottom then
+    local ok, v = pcall(obj[method], obj)
+    v = ok and PlainNum(v)
+    if v == nil then
         return nil
     end
     local scale = 1
-    if type(f.GetEffectiveScale) == "function" then
-        local okScale, s = pcall(f.GetEffectiveScale, f)
+    if type(obj.GetEffectiveScale) == "function" then
+        local okScale, s = pcall(obj.GetEffectiveScale, obj)
         s = okScale and PlainNum(s)
         if s and s > 0 then
             scale = s
         end
     end
-    return bottom * scale
+    return v * scale
 end
 
-local function TipHeightPx(tip)
-    local h, scale = 0, 1
-    if tip and type(tip.GetHeight) == "function" then
-        local ok, v = pcall(tip.GetHeight, tip)
-        v = ok and PlainNum(v)
-        if v and v > 0 then
-            h = v
-        end
+local function SizePx(obj, method)
+    if not obj or type(obj[method]) ~= "function" then
+        return 0, 1
     end
-    if tip and type(tip.GetEffectiveScale) == "function" then
-        local ok, s = pcall(tip.GetEffectiveScale, tip)
-        s = ok and PlainNum(s)
+    local ok, v = pcall(obj[method], obj)
+    v = ok and PlainNum(v)
+    if not v or v < 0 then
+        v = 0
+    end
+    local scale = 1
+    if type(obj.GetEffectiveScale) == "function" then
+        local okScale, s = pcall(obj.GetEffectiveScale, obj)
+        s = okScale and PlainNum(s)
         if s and s > 0 then
             scale = s
         end
     end
-    return (h + TIP_GAP) * scale
+    return v * scale, scale
+end
+
+local function ParentBoxPx()
+    local p = _G.UIParent
+    local left = EdgePx(p, "GetLeft") or 0
+    local bottom = EdgePx(p, "GetBottom") or 0
+    local right = EdgePx(p, "GetRight")
+    local top = EdgePx(p, "GetTop")
+    if not right then
+        local w, scale = SizePx(p, "GetWidth")
+        right = left + w
+        if scale <= 0 then
+            right = left
+        end
+    end
+    if not top then
+        local h = SizePx(p, "GetHeight")
+        top = bottom + h
+    end
+    return left, bottom, right, top
+end
+
+-- GameTooltip is not a secure frame. SetClampedToScreen on it is not a
+-- protected call, including in combat. Only turn clamping on when it is
+-- off, so other addons keep their own GameTooltip clamp state.
+local function EnsureTipClamped(tip)
+    if not tip or type(tip.SetClampedToScreen) ~= "function" then
+        return
+    end
+    if type(tip.IsClampedToScreen) == "function" then
+        local ok, clamped = pcall(tip.IsClampedToScreen, tip)
+        if ok and clamped then
+            return
+        end
+    end
+    pcall(tip.SetClampedToScreen, tip, true)
+end
+
+-- Shift a centered tooltip so its left and right edges stay inside UIParent.
+-- Offset is in GameTooltip units.
+local function CenteredTipX(frameLeft, frameRight, tipW, tipScale, parentLeft, parentRight)
+    if not (frameLeft and frameRight and tipW and tipScale and tipScale > 0) then
+        return 0
+    end
+    local frameCenter = (frameLeft + frameRight) / 2
+    local tipLeft = frameCenter - tipW / 2
+    local screenW = parentRight - parentLeft
+    if tipW >= screenW then
+        tipLeft = parentLeft
+    else
+        if tipLeft < parentLeft then
+            tipLeft = parentLeft
+        end
+        if tipLeft + tipW > parentRight then
+            tipLeft = parentRight - tipW
+        end
+    end
+    local tipCenter = tipLeft + tipW / 2
+    return (tipCenter - frameCenter) / tipScale
+end
+
+-- Keep a side tooltip on screen vertically without sliding it over the arrow.
+local function SideTipY(frameBottom, frameTop, tipH, tipScale, parentBottom, parentTop)
+    if not (frameBottom and frameTop and tipH and tipScale and tipScale > 0) then
+        return 0
+    end
+    local frameCenter = (frameBottom + frameTop) / 2
+    local tipBottom = frameCenter - tipH / 2
+    local screenH = parentTop - parentBottom
+    if tipH >= screenH then
+        tipBottom = parentBottom
+    else
+        if tipBottom < parentBottom then
+            tipBottom = parentBottom
+        end
+        if tipBottom + tipH > parentTop then
+            tipBottom = parentTop - tipH
+        end
+    end
+    local tipCenter = tipBottom + tipH / 2
+    return (tipCenter - frameCenter) / tipScale
 end
 
 -- Anchor a non-secure GameTooltip outside the arrow frame. Default is
--- below the frame. When the frame's bottom is too close to the bottom of
--- the screen for the tooltip, put it above the frame instead. SetOwner,
--- ClearAllPoints, and SetPoint on GameTooltip are not protected.
+-- below the frame. When there is not enough room below, put it above if
+-- that side has room. When neither vertical side fits, put it on the left
+-- or right, whichever has more room. Then keep the left and right edges
+-- on screen. SetOwner, ClearAllPoints, SetPoint, and SetClampedToScreen
+-- on GameTooltip are not protected.
+local function PlaceArrowButtonTip()
+    local tip = _G.GameTooltip
+    if not tip or not frame or type(tip.SetPoint) ~= "function" then
+        return
+    end
+    if type(tip.ClearAllPoints) == "function" then
+        tip:ClearAllPoints()
+    end
+    EnsureTipClamped(tip)
+    local parentLeft, parentBottom, parentRight, parentTop = ParentBoxPx()
+    local frameLeft = EdgePx(frame, "GetLeft")
+    local frameRight = EdgePx(frame, "GetRight")
+    local frameBottom = EdgePx(frame, "GetBottom")
+    local frameTop = EdgePx(frame, "GetTop")
+    local tipW, tipScale = SizePx(tip, "GetWidth")
+    local tipH = SizePx(tip, "GetHeight")
+    local gapPx = TIP_GAP * tipScale
+    local needH = tipH + gapPx
+    local roomBelow = frameBottom and (frameBottom - parentBottom) or nil
+    local roomAbove = (frameTop and parentTop) and (parentTop - frameTop) or nil
+    local roomLeft = (frameLeft and parentLeft) and (frameLeft - parentLeft) or 0
+    local roomRight = (frameRight and parentRight) and (parentRight - frameRight) or 0
+    local xOff = CenteredTipX(frameLeft, frameRight, tipW, tipScale, parentLeft, parentRight)
+    if roomBelow and roomBelow >= needH then
+        tip:SetPoint("TOP", frame, "BOTTOM", xOff, -TIP_GAP)
+    elseif roomAbove and roomAbove >= needH then
+        tip:SetPoint("BOTTOM", frame, "TOP", xOff, TIP_GAP)
+    else
+        local yOff = SideTipY(frameBottom, frameTop, tipH, tipScale, parentBottom, parentTop)
+        if roomRight >= roomLeft then
+            tip:SetPoint("LEFT", frame, "RIGHT", TIP_GAP, yOff)
+        else
+            tip:SetPoint("RIGHT", frame, "LEFT", -TIP_GAP, yOff)
+        end
+    end
+end
+
+local tipSerial = 0
+local tipOwner = nil
+
+local function TipStillOurs(tip, owner)
+    if not tip or not owner then
+        return false
+    end
+    if type(tip.IsShown) == "function" then
+        local ok, shown = pcall(tip.IsShown, tip)
+        if ok and not shown then
+            return false
+        end
+    end
+    if type(tip.GetOwner) == "function" then
+        local ok, current = pcall(tip.GetOwner, tip)
+        if ok and current ~= owner then
+            return false
+        end
+    end
+    return true
+end
+
+local function RecheckArrowButtonTip(serial, owner)
+    if serial ~= tipSerial or owner ~= tipOwner then
+        return
+    end
+    local tip = _G.GameTooltip
+    if not TipStillOurs(tip, owner) then
+        return
+    end
+    PlaceArrowButtonTip()
+    if tip.Show then
+        tip:Show()
+    end
+end
+
 local function ShowArrowButtonTip(owner, text, wrap)
     local tip = _G.GameTooltip
     if not tip or not owner then
         return
     end
+    tipSerial = tipSerial + 1
+    local serial = tipSerial
+    tipOwner = owner
     tip:SetOwner(owner, "ANCHOR_NONE")
     if wrap then
         tip:SetText(text, nil, nil, nil, nil, true)
@@ -708,23 +867,22 @@ local function ShowArrowButtonTip(owner, text, wrap)
         tip:SetText(text)
     end
     tip:Show()
-    if type(tip.ClearAllPoints) == "function" then
-        tip:ClearAllPoints()
-    end
-    if not frame or type(tip.SetPoint) ~= "function" then
-        return
-    end
-    local bottomPx = FrameBottomPx(frame)
-    local needPx = TipHeightPx(tip)
-    if bottomPx and bottomPx < needPx then
-        tip:SetPoint("BOTTOM", frame, "TOP", 0, TIP_GAP)
-    else
-        tip:SetPoint("TOP", frame, "BOTTOM", 0, -TIP_GAP)
-    end
+    PlaceArrowButtonTip()
     tip:Show()
+    -- Height and width can settle a frame after Show. Recheck once.
+    -- C_Timer.After does not hook GameTooltip, so other addons keep their
+    -- own tooltip scripts. The serial and owner guards drop a stale pass.
+    local timer = _G.C_Timer
+    if type(timer) == "table" and type(timer.After) == "function" then
+        pcall(timer.After, 0, function()
+            RecheckArrowButtonTip(serial, owner)
+        end)
+    end
 end
 
 local function HideArrowButtonTip()
+    tipSerial = tipSerial + 1
+    tipOwner = nil
     if _G.GameTooltip then
         _G.GameTooltip:Hide()
     end

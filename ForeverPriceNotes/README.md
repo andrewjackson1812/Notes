@@ -2,7 +2,7 @@
 
 ## 0.20.9 (31 Dec 2026): Travel Arrow button tooltips stay off the arrow
 
-- Hovering `<`, `>`, Stop, or the close button on the Travel Arrow shows a tooltip below the arrow, so the chevron, the label, and the yards line stay visible. If the arrow is too close to the bottom of the screen, the tooltip sits above the arrow instead. `/wayp size` is included in that check.
+- Hovering `<`, `>`, Stop, or the close button on the Travel Arrow shows a tooltip below the arrow, so the chevron, the label, and the yards line stay visible. If the arrow is too close to the bottom of the screen, the tooltip sits above the arrow when there is room above. If neither side fits, the tooltip sits beside the arrow. The tooltip stays on screen sideways. `/wayp size` is included in that check.
 - The `<` tip is `Previous unexplored area`. The `>` tip is `Next unexplored area`. The `<` and `>` buttons still work in combat.
 - Version 0.20.9 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/arrow_tooltip_0209.lua`. Checksums: `ForeverPriceNotes_v0.20.9.FILES.SHA256SUMS`. Not installed or checked in game yet.
 

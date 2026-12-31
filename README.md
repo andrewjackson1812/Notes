@@ -1,6 +1,11 @@
-# Notes 0.20.8 (ForeverPriceNotes)
+# Notes 0.20.9 (ForeverPriceNotes)
 
 Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), a waypoint arrow, and an Explorer guide for remaining unexplored subzones. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+
+## 0.20.9
+
+- Travel Arrow button tooltips (`<`, `>`, Stop, and close) sit outside the arrow so the direction and yards stay visible. Placement tries below, then above, then a side, and uses the first fit that stays on screen without covering the arrow.
+- The `<` and `>` tips say `Previous unexplored area` and `Next unexplored area`.
 
 ## 0.20.8
 

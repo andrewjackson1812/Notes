@@ -207,9 +207,9 @@ end
 do
   local ns = {}
   loadAddon("ForeverPriceNotes/Logic.lua", ns)
-  check("version 0.20.8", ns.VERSION == "0.20.8", ns.VERSION)
+  check("version 0.20.9", ns.VERSION == "0.20.9", ns.VERSION)
   local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
-  check("toc version 0.20.8", toc:find("## Version: 0.20.8", 1, true) ~= nil)
+  check("toc version 0.20.9", toc:find("## Version: 0.20.9", 1, true) ~= nil)
 end
 
 -- ---------------------------------------------------------------- logic: alpha, shorten, direction

@@ -51,6 +51,9 @@ local explorerProgress = nil
 local prevBtn, nextBtn, stopBtn
 local H_EXPLORER = 148
 local EXPLORER_GROW = 20
+-- 0.20.9: button tooltips sit outside the arrow so they never cover the
+-- chevron, the label, or the yards line. Gap is in GameTooltip units.
+local TIP_GAP = 4
 
 local function say(msg)
     if type(cfg.say) == "function" then
@@ -647,6 +650,286 @@ function ns.TravelArrow_Refresh()
     frame:Show()
 end
 
+-- Screen pixels for one edge. GetLeft/GetBottom/GetTop/GetRight are in the
+-- region's units; times GetEffectiveScale includes /wayp size. 0 is valid.
+local function EdgePx(obj, method)
+    if not obj or type(obj[method]) ~= "function" then
+        return nil
+    end
+    local ok, v = pcall(obj[method], obj)
+    v = ok and PlainNum(v)
+    if v == nil then
+        return nil
+    end
+    local scale = 1
+    if type(obj.GetEffectiveScale) == "function" then
+        local okScale, s = pcall(obj.GetEffectiveScale, obj)
+        s = okScale and PlainNum(s)
+        if s and s > 0 then
+            scale = s
+        end
+    end
+    return v * scale
+end
+
+local function SizePx(obj, method)
+    if not obj or type(obj[method]) ~= "function" then
+        return 0, 1
+    end
+    local ok, v = pcall(obj[method], obj)
+    v = ok and PlainNum(v)
+    if not v or v < 0 then
+        v = 0
+    end
+    local scale = 1
+    if type(obj.GetEffectiveScale) == "function" then
+        local okScale, s = pcall(obj.GetEffectiveScale, obj)
+        s = okScale and PlainNum(s)
+        if s and s > 0 then
+            scale = s
+        end
+    end
+    return v * scale, scale
+end
+
+local function ParentBoxPx()
+    local p = _G.UIParent
+    local left = EdgePx(p, "GetLeft") or 0
+    local bottom = EdgePx(p, "GetBottom") or 0
+    local right = EdgePx(p, "GetRight")
+    local top = EdgePx(p, "GetTop")
+    if not right then
+        local w, scale = SizePx(p, "GetWidth")
+        right = left + w
+        if scale <= 0 then
+            right = left
+        end
+    end
+    if not top then
+        local h = SizePx(p, "GetHeight")
+        top = bottom + h
+    end
+    return left, bottom, right, top
+end
+
+-- Keep one edge of a span inside [lo, hi]. If the span is wider than the
+-- screen, pin it to lo.
+local function ClampStart(start, size, lo, hi)
+    if size >= (hi - lo) then
+        return lo
+    end
+    if start < lo then
+        return lo
+    end
+    if start + size > hi then
+        return hi - size
+    end
+    return start
+end
+
+local function OverlapArea(aLeft, aBottom, aRight, aTop, bLeft, bBottom, bRight, bTop)
+    local w = math.min(aRight, bRight) - math.max(aLeft, bLeft)
+    local h = math.min(aTop, bTop) - math.max(aBottom, bBottom)
+    if w <= 0 or h <= 0 then
+        return 0
+    end
+    return w * h
+end
+
+-- ClampStart returns hi - size, and (hi - size) + size can land a hair past
+-- hi in floating point. Allow half a pixel so a clamped fit still counts.
+local FIT_EPS = 0.5
+
+local function FullyOnScreen(left, bottom, w, h, pLeft, pBottom, pRight, pTop)
+    return w <= (pRight - pLeft) + FIT_EPS and h <= (pTop - pBottom) + FIT_EPS
+        and left >= pLeft - FIT_EPS and bottom >= pBottom - FIT_EPS
+        and (left + w) <= pRight + FIT_EPS and (bottom + h) <= pTop + FIT_EPS
+end
+
+-- Natural placement, then the same on-screen clamp the client uses.
+local function Candidate(side, tipLeft, tipBottom, tipW, tipH, box, arrow)
+    local left = ClampStart(tipLeft, tipW, box.left, box.right)
+    local bottom = ClampStart(tipBottom, tipH, box.bottom, box.top)
+    local right = left + tipW
+    local top = bottom + tipH
+    local overlap = OverlapArea(
+        left, bottom, right, top,
+        arrow.left, arrow.bottom, arrow.right, arrow.top
+    )
+    local fits = FullyOnScreen(left, bottom, tipW, tipH, box.left, box.bottom, box.right, box.top)
+        and overlap == 0
+    return {
+        side = side,
+        left = left,
+        bottom = bottom,
+        overlap = overlap,
+        fits = fits,
+    }
+end
+
+local function ApplyCandidate(tip, choice, tipW, tipH, tipScale, frameLeft, frameRight, frameBottom, frameTop)
+    if not choice or not tipScale or tipScale <= 0 then
+        tip:SetPoint("TOP", frame, "BOTTOM", 0, -TIP_GAP)
+        return
+    end
+    local frameCX = (frameLeft + frameRight) / 2
+    local frameCY = (frameBottom + frameTop) / 2
+    local tipCX = choice.left + tipW / 2
+    local tipCY = choice.bottom + tipH / 2
+    if choice.side == "below" then
+        local xOff = (tipCX - frameCX) / tipScale
+        local yOff = ((choice.bottom + tipH) - frameBottom) / tipScale
+        tip:SetPoint("TOP", frame, "BOTTOM", xOff, yOff)
+    elseif choice.side == "above" then
+        local xOff = (tipCX - frameCX) / tipScale
+        local yOff = (choice.bottom - frameTop) / tipScale
+        tip:SetPoint("BOTTOM", frame, "TOP", xOff, yOff)
+    elseif choice.side == "left" then
+        local xOff = ((choice.left + tipW) - frameLeft) / tipScale
+        local yOff = (tipCY - frameCY) / tipScale
+        tip:SetPoint("RIGHT", frame, "LEFT", xOff, yOff)
+    else
+        local xOff = (choice.left - frameRight) / tipScale
+        local yOff = (tipCY - frameCY) / tipScale
+        tip:SetPoint("LEFT", frame, "RIGHT", xOff, yOff)
+    end
+end
+
+-- Anchor a non-secure GameTooltip outside the arrow frame. Try below,
+-- then above, then left, then right. Use the first placement that fits
+-- fully on screen without overlapping the arrow. If none fits, use the
+-- clamped placement that overlaps the arrow the least. Offsets keep the
+-- tip on screen. GameTooltip clamp state is left unchanged.
+-- SetOwner, ClearAllPoints, and SetPoint on GameTooltip are not protected.
+local function PlaceArrowButtonTip()
+    local tip = _G.GameTooltip
+    if not tip or not frame or type(tip.SetPoint) ~= "function" then
+        return
+    end
+    if type(tip.ClearAllPoints) == "function" then
+        tip:ClearAllPoints()
+    end
+    local parentLeft, parentBottom, parentRight, parentTop = ParentBoxPx()
+    local frameLeft = EdgePx(frame, "GetLeft")
+    local frameRight = EdgePx(frame, "GetRight")
+    local frameBottom = EdgePx(frame, "GetBottom")
+    local frameTop = EdgePx(frame, "GetTop")
+    local tipW, tipScale = SizePx(tip, "GetWidth")
+    local tipH = SizePx(tip, "GetHeight")
+    if not (frameLeft and frameRight and frameBottom and frameTop) then
+        tip:SetPoint("TOP", frame, "BOTTOM", 0, -TIP_GAP)
+        return
+    end
+    local gapPx = TIP_GAP * tipScale
+    local box = { left = parentLeft, bottom = parentBottom, right = parentRight, top = parentTop }
+    local arrow = { left = frameLeft, bottom = frameBottom, right = frameRight, top = frameTop }
+    local frameCX = (frameLeft + frameRight) / 2
+    local frameCY = (frameBottom + frameTop) / 2
+    local choices = {
+        Candidate("below", frameCX - tipW / 2, frameBottom - gapPx - tipH, tipW, tipH, box, arrow),
+        Candidate("above", frameCX - tipW / 2, frameTop + gapPx, tipW, tipH, box, arrow),
+        Candidate("left", frameLeft - gapPx - tipW, frameCY - tipH / 2, tipW, tipH, box, arrow),
+        Candidate("right", frameRight + gapPx, frameCY - tipH / 2, tipW, tipH, box, arrow),
+    }
+    local chosen = nil
+    for i = 1, #choices do
+        if choices[i].fits then
+            chosen = choices[i]
+            break
+        end
+    end
+    if not chosen then
+        chosen = choices[1]
+        for i = 2, #choices do
+            if choices[i].overlap < chosen.overlap then
+                chosen = choices[i]
+            end
+        end
+    end
+    ApplyCandidate(tip, chosen, tipW, tipH, tipScale, frameLeft, frameRight, frameBottom, frameTop)
+end
+
+local tipSerial = 0
+local tipOwner = nil
+
+local function TipStillOurs(tip, owner)
+    if not tip or not owner then
+        return false
+    end
+    if type(tip.IsShown) == "function" then
+        local ok, shown = pcall(tip.IsShown, tip)
+        if ok and not shown then
+            return false
+        end
+    end
+    if type(tip.GetOwner) == "function" then
+        local ok, current = pcall(tip.GetOwner, tip)
+        if ok and current ~= owner then
+            return false
+        end
+    end
+    return true
+end
+
+local function RecheckArrowButtonTip(serial, owner)
+    if serial ~= tipSerial or owner ~= tipOwner then
+        return
+    end
+    local tip = _G.GameTooltip
+    if not TipStillOurs(tip, owner) then
+        return
+    end
+    PlaceArrowButtonTip()
+    if tip.Show then
+        tip:Show()
+    end
+end
+
+local function ShowArrowButtonTip(owner, text, wrap)
+    local tip = _G.GameTooltip
+    if not tip or not owner then
+        return
+    end
+    tipSerial = tipSerial + 1
+    local serial = tipSerial
+    tipOwner = owner
+    tip:SetOwner(owner, "ANCHOR_NONE")
+    if wrap then
+        tip:SetText(text, nil, nil, nil, nil, true)
+    else
+        tip:SetText(text)
+    end
+    tip:Show()
+    PlaceArrowButtonTip()
+    tip:Show()
+    -- Height and width can settle a frame after Show. Recheck once.
+    -- C_Timer.After does not hook GameTooltip, so other addons keep their
+    -- own tooltip scripts. The serial and owner guards drop a stale pass.
+    local timer = _G.C_Timer
+    if type(timer) == "table" and type(timer.After) == "function" then
+        pcall(timer.After, 0, function()
+            RecheckArrowButtonTip(serial, owner)
+        end)
+    end
+end
+
+local function HideArrowButtonTip(owner)
+    tipSerial = tipSerial + 1
+    tipOwner = nil
+    local tip = _G.GameTooltip
+    if not tip then
+        return
+    end
+    -- Hide only our own tip, so another addon's tooltip is left alone.
+    if owner and type(tip.GetOwner) == "function" then
+        local ok, current = pcall(tip.GetOwner, tip)
+        if ok and current ~= owner then
+            return
+        end
+    end
+    tip:Hide()
+end
+
 local function Build()
     if frame or type(_G.CreateFrame) ~= "function" or not _G.UIParent then
         return frame
@@ -734,17 +1017,11 @@ local function Build()
     end)
     closeBtn:SetScript("OnEnter", function(self)
         cx:SetTextColor(1, 1, 1)
-        if _G.GameTooltip then
-            _G.GameTooltip:SetOwner(self, "ANCHOR_TOP")
-            _G.GameTooltip:SetText("Clear the waypoint arrow")
-            _G.GameTooltip:Show()
-        end
+        ShowArrowButtonTip(self, "Clear the waypoint arrow")
     end)
-    closeBtn:SetScript("OnLeave", function()
+    closeBtn:SetScript("OnLeave", function(self)
         cx:SetTextColor(DIM[1], DIM[2], DIM[3])
-        if _G.GameTooltip then
-            _G.GameTooltip:Hide()
-        end
+        HideArrowButtonTip(self)
     end)
 
     local function explorerBtn(name, label, x, onClick, tip)
@@ -760,16 +1037,10 @@ local function Build()
         fs:SetTextColor(TEXT[1], TEXT[2], TEXT[3])
         b:SetScript("OnClick", onClick)
         b:SetScript("OnEnter", function(self)
-            if _G.GameTooltip then
-                _G.GameTooltip:SetOwner(self, "ANCHOR_TOP")
-                _G.GameTooltip:SetText(tip, nil, nil, nil, nil, true)
-                _G.GameTooltip:Show()
-            end
+            ShowArrowButtonTip(self, tip, true)
         end)
-        b:SetScript("OnLeave", function()
-            if _G.GameTooltip then
-                _G.GameTooltip:Hide()
-            end
+        b:SetScript("OnLeave", function(self)
+            HideArrowButtonTip(self)
         end)
         b:Hide()
         return b
@@ -779,13 +1050,13 @@ local function Build()
         if type(explorerOnPrev) == "function" then
             explorerOnPrev()
         end
-    end, "Previous unexplored area. The < and > buttons still work in combat.")
+    end, "Previous unexplored area")
     nextBtn = explorerBtn("FPNTravelArrowNext", ">", 0, function()
         -- Cycle only. No protected API and no drag, including in combat.
         if type(explorerOnNext) == "function" then
             explorerOnNext()
         end
-    end, "Next unexplored area. The < and > buttons still work in combat.")
+    end, "Next unexplored area")
     stopBtn = explorerBtn("FPNTravelArrowStop", "X", 36, function()
         if type(explorerOnStop) == "function" then
             explorerOnStop()

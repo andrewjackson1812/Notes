@@ -1,4 +1,10 @@
-# Notes 0.20.8
+# Notes 0.20.9
+
+## 0.20.9 (31 Dec 2026): Travel Arrow button tooltips stay off the arrow
+
+- Hovering `<`, `>`, Stop, or the close button on the Travel Arrow shows a tooltip below the arrow, so the chevron, the label, and the yards line stay visible. Placement tries below, then above, then left, then right, and uses the first fit that stays on screen without covering the arrow. If none fits, it uses the on-screen placement that overlaps the arrow the least. `/wayp size` is included in that check.
+- The `<` tip is `Previous unexplored area`. The `>` tip is `Next unexplored area`. The `<` and `>` buttons still work in combat.
+- Version 0.20.9 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/arrow_tooltip_0209.lua`. Checksums: `ForeverPriceNotes_v0.20.9.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.8 (30 Dec 2026): Quest search, group titles, Dungeon chip, data-addon load messages
 

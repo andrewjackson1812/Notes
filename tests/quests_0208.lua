@@ -780,9 +780,11 @@ do
   check("stop click is not required for the cycle check", stopHits == 0)
   local src = readFile("ForeverPriceNotes/TravelArrow.lua")
   check("combat comment says < > still work", src:find("The Explorer < and > buttons still work in combat.", 1, true) ~= nil)
-  check("arrow tooltip uses the button glyphs and wraps",
-    src:find("The < and > buttons still work in combat.", 1, true) ~= nil
-      and src:find("SetText(tip, nil, nil, nil, nil, true)", 1, true) ~= nil)
+  check("arrow tooltip uses the short explorer tips and wraps",
+    src:find("Previous unexplored area", 1, true) ~= nil
+      and src:find("Next unexplored area", 1, true) ~= nil
+      and src:find("The < and > buttons still work in combat.", 1, true) == nil
+      and src:find("SetText(text, nil, nil, nil, nil, true)", 1, true) ~= nil)
   _G.CreateFrame = savedCreate
   _G.UIParent = savedParent
   _G.InCombatLockdown = savedCombat
@@ -1040,8 +1042,8 @@ if ns.KillLogic or ns.mobSearch then
   check("kill search ranks The Black Anvil first for the black", hits[1] == "The Black Anvil", hits[1])
 end
 
-check("version 0.20.8", ns.VERSION == "0.20.8", ns.VERSION)
-check("toc version 0.20.8", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.8", 1, true) ~= nil)
+check("version 0.20.9", ns.VERSION == "0.20.9", ns.VERSION)
+check("toc version 0.20.9", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.9", 1, true) ~= nil)
 
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

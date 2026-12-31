@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.20.8 (30 Dec 2026): Quest search, group titles, Dungeon chip, data-addon load messages
+
+- Quest search matches a group title and lists every quest in that group that still passes the other filters. Searching `deadmines` lists all 6 Deadmines quests plus 92819 under Westfall.
+- Search headers show the matching quest count, including a closed wing. `Quests (N)` stays the unique match count, including short searches whose groups stay closed. While searching, the footer says `N rows` for the quest rows listed. With no search, headers keep done/total and the footer says `N shown`.
+- Group titles match only at the start of a word, and only once the query is at least 3 letters. Quest names still use substring matching, so `ore` does not list every quest in Elwynn Forest.
+- Group titles sort ignoring a leading `The `. Display is unchanged.
+- The Dungeon chip lists dungeon-typed quests only under their dungeon group.
+- Duplicate displayed group titles never show a raw area id. Unnamed areas merge into one `Unknown zone` group. Area 133 shows `Gnomeregan (New Tinkertown Old)`.
+- Search ignores case, apostrophes, and punctuation, and trims spaces. A leading `The ` is stripped from the query only, so `the` and `th` still match titles that contain them, and `the deadmines` matches Deadmines. A query that is only spaces or punctuation is no search. `ahnqiraj`, `ahn qiraj`, `van cleef`, `vancleef`, `dire maul north`, and `deadmines ` match. A spaceless match counts only when it starts at the start of a word, so `heart` does not match `The Art of the Armorsmith`. Common accents fold to plain letters. A chain starter that does not match is not listed.
+- Quests tab browse for `deadmines` stayed under 15 ms in `tests/quests_0208.lua`. Quest World folds names into parallel arrays per group on the first search, and stores the spaceless form only when it differs. Spawn adopt no longer folds every name up front. The first search after spawn load takes about 46-64 ms. Later searches at limit 6 take about 3-5 ms. Best of 3: `shield` 4.6 ms, `deadmines` 4.3 ms, `wolf` 4.5 ms, `ore` 5.3 ms, `sword` 4.7 ms. Memory after the first search is +3,535 KB above `main`, and was +9,776 KB. A later Quest World search keeps only the best rows for the cap. The spaceless retry runs only when the query or the name has a space.
+- Quest World, Reward search, and Gear Plan rank prefix hits with `ns.SearchPrefixRank` before the result cap, including names that start with `The `. `the black` shows `The Black Anvil` first in Quest World objects at limits 6 and 8.
+- `!item` passes through the real Reward DB load error after the login preload, including a missing folder, corrupt data, and a wrong version. With item replies or auto replies off, nothing was tried, and the line still says the item data is not loaded yet. In combat it still says item data loads only out of combat. A whisper never loads Reward data.
+- Auction House exact search keeps spaces, so `LinenCloth` does not match `Linen Cloth`. A quoted name that starts with `The` still matches.
+- A missing dependency names the addon that is actually missing, or says a required addon is missing when that name is unknown.
+- Data-addon loads report turned off, missing folder, corrupt, wrong version, and combat as separate messages. LoadAddOn's reason wins over the enable state, so a missing folder is not reported as turned off. A turned-off addon asks you to enable it, then log out and back in. Crafting mats messages use plural agreement. Missing rewards uses that real Reward DB error, including a required addon that is turned off, and keeps a failed load until the row is clicked or the tab reopens. Quests tab lines say the real load error out of combat.
+- Auction House exact search matches a quoted name that starts with `The`.
+- The Explorer waypoint arrow's `<` and `>` buttons stay clickable in combat. The arrow body, close, and Stop stay click-through in combat.
+- Quest World clears its search index when spawn data loads again.
+- The outside check kit updated its Dungeon chip and search-count expectations for 0.20.8. That kit is not in this repository.
+- Version 0.20.8 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/quests_0208.lua`. Checksums: `ForeverPriceNotes_v0.20.8.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.20.7 (28 Dec 2026): Mining minimap hollow nodes, opacity, route direction, Prev
 
 - Mining minimap route nodes are hollow gold outlines (12 px, 2 px stroke) with a transparent center, so WoW's gold Find Minerals blip stays visible. Route lines stop at the outline edge. World map and Notes map markers are unchanged.

@@ -106,6 +106,9 @@ end
 local D, spawnErr
 local giverIndex, enderIndex, zonesByMap, dropIndex
 local decoded = setmetatable({}, { __mode = "k" })
+-- Search indexes are parallel arrays, built on the first search and cleared
+-- when spawn data loads again. bare[i] is stored only when it differs from folded[i].
+local questSrc, questIdx, npcIdx, objectIdx, itemIdx
 
 function W.SpawnData() return D end
 function W.SpawnError() return spawnErr end
@@ -113,6 +116,7 @@ function W.SpawnError() return spawnErr end
 local function adopt(tbl)
   if type(tbl) ~= "table" or type(tbl.n) ~= "table" or type(tbl.o) ~= "table" then return false end
   D = tbl
+  questSrc, questIdx, npcIdx, objectIdx, itemIdx = nil, nil, nil, nil, nil
   giverIndex, enderIndex, zonesByMap, dropIndex = nil, nil, nil, nil
   spawnErr = nil
   return true
@@ -128,11 +132,20 @@ function W.EnsureSpawns()
     spawnErr = "Spawn data loads out of combat."
     return false
   end
-  local load = C_AddOns and C_AddOns.LoadAddOn or LoadAddOn
-  if type(load) ~= "function" then spawnErr = "no LoadAddOn"; return false end
-  local ok, res = pcall(load, ns.QW_SPAWN_ADDON)
+  local loaded, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    loaded, reason, pcallOk, pcallErr = ns.CallLoadAddOn(ns.QW_SPAWN_ADDON)
+  else
+    spawnErr = "no LoadAddOn"
+    return false
+  end
   if type(ForeverPriceNotesSpawnData) == "table" then return adopt(ForeverPriceNotesSpawnData) end
-  spawnErr = "Spawn data did not load (" .. tostring(ok and res or "error") .. ")."
+  if not pcallOk then
+    spawnErr = "Spawn data did not load (" .. tostring(pcallErr or "error") .. ")."
+    return false
+  end
+  spawnErr = ns.DataAddonFailMessage(ns.QW_SPAWN_ADDON, loaded, reason,
+    "Spawn data is not installed. The ForeverPriceNotes_SpawnDB folder is missing.", "Spawn data")
   return false
 end
 
@@ -366,6 +379,8 @@ function W.LogEntries()
 end
 
 local function fold(s) return type(s) == "string" and s:lower() or "" end
+
+-- The query uses SearchQuery. Indexes are built on the first search.
 
 -- Static objective targets that are still unfinished. Matches live objective
 -- text by name; if live objectives are unreadable, every static target counts.
@@ -800,38 +815,124 @@ end
 
 -- Case-insensitive partial search over quests, NPCs, objects, and quest items.
 function W.Search(text, limit)
-  limit = tonumber(limit) or 10
+  limit = math.floor(tonumber(limit) or 10)
   local res = { quests = {}, npcs = {}, objects = {}, items = {} }
-  local q = fold(text):gsub("^%s+", ""):gsub("%s+$", "")
+  if limit < 1 then return res end
+  if ns.SearchIsEmpty and ns.SearchIsEmpty(text) then return res end
+  local q = (ns.SearchQuery and ns.SearchQuery(text)) or fold(text):gsub("^%s+", ""):gsub("%s+$", "")
   if #q < 2 then return res end
-  local qd = ns.Quest_Data and ns.Quest_Data()
-  if type(qd) == "table" and type(qd.q) == "table" then
-    for id, row in pairs(qd.q) do
-      if #res.quests < limit and fold(row.n):find(q, 1, true) then res.quests[#res.quests + 1] = id end
+  local raw = (ns.SearchNorm and ns.SearchNorm(text)) or q
+  local qBare = q:gsub(" ", "")
+  local qHasSpace = qBare ~= q
+  local function rankOf(folded, bare)
+    if ns.SearchPrefixRank then
+      return ns.SearchPrefixRank(folded, q, raw, bare or folded, qBare, bare ~= nil)
+    end
+    local at = folded:find(q, 1, true)
+    if not at then return nil end
+    if at == 1 then return 1 end
+    return 0
+  end
+  -- Keep only the best `limit` rows. Same rank keeps the lower id.
+  local function offer(list, row, limitN)
+    if #list < limitN then
+      list[#list + 1] = row
+      return
+    end
+    local worst = 1
+    for i = 2, limitN do
+      local a, b = list[i], list[worst]
+      if a.rank < b.rank or (a.rank == b.rank and a.id > b.id) then worst = i end
+    end
+    local w = list[worst]
+    if row.rank > w.rank or (row.rank == w.rank and row.id < w.id) then
+      list[worst] = row
     end
   end
+  local function finish(list)
+    table.sort(list, function(a, b)
+      if a.rank ~= b.rank then return a.rank > b.rank end
+      return a.id < b.id
+    end)
+  end
+  local function buildIndex(src, nameAt)
+    local idx = { ids = {}, folded = {}, bare = {}, n = 0 }
+    if type(src) ~= "table" then return idx end
+    local n = 0
+    for id, row in pairs(src) do
+      n = n + 1
+      local name = row[nameAt]
+      local folded = type(name) == "string" and (ns.SearchNorm and ns.SearchNorm(name) or fold(name)) or ""
+      local bare = folded:gsub(" ", "")
+      idx.ids[n] = id
+      idx.folded[n] = folded
+      if bare ~= folded then idx.bare[n] = bare end
+    end
+    idx.n = n
+    return idx
+  end
+  local function scanIndex(list, idx)
+    for i = 1, idx.n do
+      local folded = idx.folded[i]
+      local at = folded:find(q, 1, true)
+      local rank
+      if at then
+        if raw ~= "" and folded:sub(1, #raw) == raw then rank = 2
+        elseif at == 1 or (at == 5 and folded:sub(1, 4) == "the ") then rank = 1
+        else rank = 0 end
+      else
+        local bare = idx.bare[i]
+        if bare then
+          if bare:find(qBare, 1, true) then rank = rankOf(folded, bare) end
+        elseif qHasSpace and folded:find(qBare, 1, true) then
+          rank = rankOf(folded, nil)
+        end
+      end
+      if rank then offer(list, { id = idx.ids[i], rank = rank }, limit) end
+    end
+  end
+  local qd = ns.Quest_Data and ns.Quest_Data()
+  if type(qd) == "table" and qd.q ~= questSrc then
+    questSrc = qd.q
+    questIdx = buildIndex(qd.q, "n")
+  end
+  if questIdx then scanIndex(res.quests, questIdx) end
   local function points(sp)
     local n = 0
     if type(sp) == "table" then for _, s in pairs(sp) do n = n + math.floor(#s / 8) end end
     return n
   end
   if D then
-    for id, row in pairs(D.n) do
-      if #res.npcs < limit and fold(row[1]):find(q, 1, true) then res.npcs[#res.npcs + 1] = { id = id, spawns = points(row[4]) } end
+    if not npcIdx then
+      npcIdx = buildIndex(D.n, 1)
+      objectIdx = buildIndex(D.o, 1)
+      itemIdx = buildIndex(D.i, 1)
     end
-    for id, row in pairs(D.o) do
-      if #res.objects < limit and fold(row[1]):find(q, 1, true) then res.objects[#res.objects + 1] = { id = id, spawns = points(row[2]) } end
-    end
-    for id, row in pairs(D.i or {}) do
-      if #res.items < limit and fold(row[1]):find(q, 1, true) then
-        res.items[#res.items + 1] = { id = id, droppers = type(row[2]) == "table" and #row[2] or 0 }
-      end
-    end
+    scanIndex(res.npcs, npcIdx)
+    scanIndex(res.objects, objectIdx)
+    scanIndex(res.items, itemIdx)
   end
-  table.sort(res.quests)
-  table.sort(res.npcs, function(a, b) return a.id < b.id end)
-  table.sort(res.objects, function(a, b) return a.id < b.id end)
-  table.sort(res.items, function(a, b) return a.id < b.id end)
+  finish(res.quests)
+  finish(res.npcs)
+  finish(res.objects)
+  finish(res.items)
+  for i = 1, #res.quests do res.quests[i] = res.quests[i].id end
+  for i = 1, #res.npcs do
+    local id = res.npcs[i].id
+    local row = D and D.n[id]
+    res.npcs[i] = { id = id, spawns = points(row and row[4]) }
+  end
+  for i = 1, #res.objects do
+    local id = res.objects[i].id
+    local row = D and D.o[id]
+    res.objects[i] = { id = id, spawns = points(row and row[2]) }
+  end
+  for i = 1, #res.items do
+    local id = res.items[i].id
+    local row = D and D.i and D.i[id]
+    local drop = row and row[2]
+    res.items[i] = { id = id, droppers = type(drop) == "table" and #drop or 0 }
+  end
   return res
 end
 

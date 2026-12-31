@@ -281,9 +281,29 @@ function B.ParseQuery(q, words)
   return { words = words or {} }
 end
 
+local browseFoldCache = {}
+local function browseFold(low)
+  if type(low) ~= "string" then return "" end
+  local f = browseFoldCache[low]
+  if f then return f end
+  f = ns.SearchNorm and ns.SearchNorm(low) or low
+  browseFoldCache[low] = f
+  return f
+end
+
 function B.NameMatches(pq, low)
-  if pq.exact then return low == pq.exact end
-  for _, w in ipairs(pq.words) do if not low:find(w, 1, true) then return false end end
+  if pq.exact then
+    -- Exact: both sides get the same normalization, so "The ..." names still match.
+    local exact = browseFold(pq.exact)
+    local name = browseFold(low)
+    return name == exact
+  end
+  local name = browseFold(low)
+  for _, w in ipairs(pq.words) do
+    local word = ns.SearchQuery and ns.SearchQuery(w) or w
+    local hit = ns.SearchFindNorm and ns.SearchFindNorm(name, word) or name:find(word, 1, true)
+    if word ~= "" and not hit then return false end
+  end
   return true
 end
 

@@ -460,7 +460,7 @@ fire("ADDON_LOADED", name)
 fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD", true, false)
 
-check("addon version", ns.VERSION == "0.20.7", ns.VERSION)
+check("addon version", ns.VERSION == "0.20.8", ns.VERSION)
 
 local function rectsOverlap(a, b)
   if not a or not b then return false end
@@ -709,6 +709,34 @@ if cutBox then
   check("AH cut focused before hide", cutBox:HasFocus() == true)
   opts:Hide()
   check("AH cut focus cleared on Quest options Hide", cutBox:HasFocus() ~= true)
+end
+
+-- A stranger's !item whisper must not load the Reward DB.
+do
+  local loadCalls, addonLoads, sent = 0, 0, 0
+  local realLoad = ns.RW and ns.RW.Load
+  if ns.RW then
+    ns.RW.Load = function(...)
+      loadCalls = loadCalls + 1
+      return realLoad(...)
+    end
+  end
+  local prevLoad = _G.C_AddOns.LoadAddOn
+  _G.C_AddOns.LoadAddOn = function(...)
+    addonLoads = addonLoads + 1
+    return prevLoad(...)
+  end
+  _G.LoadAddOn = _G.C_AddOns.LoadAddOn
+  _G.C_ChatInfo = _G.C_ChatInfo or {}
+  _G.C_ChatInfo.SendChatMessage = function()
+    sent = sent + 1
+  end
+  check("Reward DB is not loaded before the whisper test", ns.RW and ns.RW.IsLoaded() ~= true)
+  fire("CHAT_MSG_WHISPER", "!item |cffffffff|Hitem:2589:0:0:0:0:0:0:0|h[Linen Cloth]|h|r", "Stranger", "", "", "", "", 0, 0, "", 0, 1, "Player-1-1")
+  check("!item whisper answers without loading", sent > 0, sent)
+  check("!item whisper does not call RW.Load", loadCalls == 0, loadCalls)
+  check("!item whisper does not call LoadAddOn", addonLoads == 0, addonLoads)
+  if ns.RW then ns.RW.Load = realLoad end
 end
 
 -- keep slash commands present

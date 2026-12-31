@@ -205,23 +205,26 @@ function ns.Quest_EnsureLoaded()
     loadErr = "Quest data loads out of combat."
     return false
   end
-  local ok, loadedOr
-  if C_AddOns and C_AddOns.LoadAddOn then
-    ok, loadedOr = pcall(C_AddOns.LoadAddOn, ns.QUEST_DB_ADDON)
-  elseif LoadAddOn then
-    ok, loadedOr = pcall(LoadAddOn, ns.QUEST_DB_ADDON)
+  local loaded, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    loaded, reason, pcallOk, pcallErr = ns.CallLoadAddOn(ns.QUEST_DB_ADDON)
   else
     loadErr = "Quest data could not be loaded (no LoadAddOn)."
-    return false
-  end
-  if not ok then
-    loadErr = "Quest data failed to load: " .. tostring(loadedOr)
     return false
   end
   if type(ForeverPriceNotesQuestData) == "table" then
     return adopt(ForeverPriceNotesQuestData)
   end
-  loadErr = "Quest data is not installed. The ForeverPriceNotes_QuestDB folder is missing."
+  if not pcallOk then
+    if pcallErr == "no LoadAddOn" then
+      loadErr = "Quest data could not be loaded (no LoadAddOn)."
+    else
+      loadErr = "Quest data failed to load: " .. tostring(pcallErr)
+    end
+    return false
+  end
+  loadErr = ns.DataAddonFailMessage(ns.QUEST_DB_ADDON, loaded, reason,
+    "Quest data is not installed. The ForeverPriceNotes_QuestDB folder is missing.", "Quest data")
   return false
 end
 
@@ -288,6 +291,10 @@ end
 local function zoneNamePlaceholder(name)
   if type(name) ~= "string" or name == "" then return true end
   if name:match("^Zone %d+$") or name:match("^Map %d+$") or name:match("^%d+$") then
+    return true
+  end
+  -- 0.20.8 review: a baked name with an area id on the end ("City Of Dalaran 16560").
+  if name:match("%s%d%d%d+$") then
     return true
   end
   return false
@@ -1510,6 +1517,7 @@ end
 
 local foldCache = setmetatable({}, { __mode = "k" })
 local function nameFold(s)
+  if ns.SearchNorm then return ns.SearchNorm(s) end
   if type(s) ~= "string" then return "" end
   return string.lower(s)
 end
@@ -1521,10 +1529,31 @@ local function questFold(q)
   return f
 end
 local zoneTitleCache = {}
+local wingFoldCache = {}
 function ns.Quest_ResetBrowseCache()
   foldCache = setmetatable({}, { __mode = "k" })
+  wingFoldCache = {}
   zoneTitleCache = {}
+  baseCache = {}
   if ns.Quest_ResetTypeCache then ns.Quest_ResetTypeCache() end
+end
+
+-- Sort key for a group title: ignore a leading "The " (display stays the same).
+function ns.Quest_BrowseSortKey(title)
+  if ns.SearchQuery then return ns.SearchQuery(title) end
+  local s = tostring(title or "")
+  local low = string.lower(s)
+  if low:sub(1, 4) == "the " then return low:sub(5) end
+  return low
+end
+
+local function wingFold(id)
+  local f = wingFoldCache[id]
+  if f ~= nil then return f end
+  local wt = ns.Quest_WingSearchText(id)
+  f = wt and nameFold(wt) or false
+  wingFoldCache[id] = f
+  return f
 end
 
 local function matchesQuery(id, q, query)
@@ -1536,11 +1565,12 @@ local function matchesQuery(id, q, query)
     if tostring(id):sub(1, #query) == query then return true end
     return false
   end
-  if questFold(q):find(query, 1, true) ~= nil then return true end
+  local qf = questFold(q)
+  if (ns.SearchFindNorm and ns.SearchFindNorm(qf, query)) or qf:find(query, 1, true) then return true end
   -- 0.3.47: a wing's name or short name finds its quests ("lbrs", "ubrs", "dm north", "library"); 3+ letters only.
   if #query >= 3 then
-    local wt = ns.Quest_WingSearchText(id)
-    if wt and nameFold(wt):find(query, 1, true) then return true end
+    local wt = wingFold(id)
+    if wt and ((ns.SearchFindNorm and ns.SearchFindNorm(wt, query)) or wt:find(query, 1, true)) then return true end
   end
   return false
 end
@@ -1741,8 +1771,9 @@ local function buildBase(popts, chip, A)
           -- 0.3.44 (Tim 1 Dec 2026, "Doctor Theolen Krastinov, the Butcher"): a dungeon or raid quest whose
           -- giver stands in an open-world zone (Eva Sarkhoff, Western Plaguelands) is ALSO listed under that
           -- zone. The quest is stored once (q.z); this is only a second index entry built at run time.
+          -- 0.20.8: while the Dungeon chip is on, dungeon-typed quests stay only in their dungeon group.
           local gz = ns.Quest_GiverZone(q)
-          if gz then
+          if gz and chip ~= "Dungeon" then
             local gk = tostring(gz)
             local gt = zoneTitleCache[gk]
             if not gt then gt = ns.Quest_ZoneName(gz, "area"); zoneTitleCache[gk] = gt end
@@ -1772,6 +1803,136 @@ local function buildBase(popts, chip, A)
     for rk in pairs(A.raids) do
       local G = groups[A.groupOf[rk]]
       if G then G.raidKey = rk end
+    end
+  end
+  -- 0.20.8: no two groups share a displayed title. Same baked place merges;
+  -- a different baked name (area 133 "New Tinkertown Old" vs 721 "Gnomeregan")
+  -- or an unnamed area gets a distinguisher.
+  ns.Quest_ResolveDuplicateTitles(groups)
+  return groups
+end
+
+local function bakedGroupName(key)
+  local id = tonumber(key)
+  if not id or not data or type(data.zones) ~= "table" then return nil end
+  return usableZoneName(data.zones[id])
+end
+
+local function mergeGroupInto(keep, G)
+  for i = 1, #G.ids do
+    local id = G.ids[i]
+    if not keep.set[id] then
+      keep.ids[#keep.ids + 1] = id
+      keep.set[id] = true
+    end
+    if G.kind then
+      keep.kind = keep.kind or {}
+      keep.why = keep.why or {}
+      keep.kind[id] = G.kind[id]
+      if G.why then keep.why[id] = G.why[id] end
+    end
+  end
+end
+
+local function parentZoneName(key)
+  local id = tonumber(key)
+  if not id or not data then return nil end
+  local ui = data.ui and data.ui[id]
+  if type(ui) == "number" and data._mapNames then
+    return usableZoneName(data._mapNames[ui])
+  end
+  return nil
+end
+
+local function readableDistinguisher(G, title)
+  local baked = bakedGroupName(G.key)
+  if baked and baked ~= title then return baked end
+  local parent = parentZoneName(G.key)
+  if parent and parent ~= title then return parent end
+  return nil
+end
+
+function ns.Quest_ResolveDuplicateTitles(groups)
+  if type(groups) ~= "table" then return groups end
+  -- Merge every unnamed area into one "Unknown zone" group. Never show a raw id.
+  local unknown = {}
+  for key, G in pairs(groups) do
+    if G and G.title == "Unknown zone" then unknown[#unknown + 1] = G end
+  end
+  if #unknown > 1 then
+    table.sort(unknown, function(a, b) return tostring(a.key) < tostring(b.key) end)
+    local keep = unknown[1]
+    keep.searchTitle = "Unknown zone"
+    keep.searchFold = nameFold("Unknown zone")
+    for i = 2, #unknown do
+      mergeGroupInto(keep, unknown[i])
+      groups[unknown[i].key] = nil
+    end
+  elseif #unknown == 1 then
+    unknown[1].searchTitle = "Unknown zone"
+    unknown[1].searchFold = nameFold("Unknown zone")
+  end
+
+  local byTitle = {}
+  for _, G in pairs(groups) do
+    local t = G and G.title
+    if type(t) == "string" then
+      G.searchTitle = G.searchTitle or t
+      G.searchFold = G.searchFold or nameFold(G.searchTitle)
+      byTitle[t] = byTitle[t] or {}
+      local list = byTitle[t]
+      list[#list + 1] = G
+    end
+  end
+  for title, list in pairs(byTitle) do
+    if #list > 1 then
+      table.sort(list, function(a, b) return tostring(a.key) < tostring(b.key) end)
+      local baked0 = bakedGroupName(list[1].key)
+      local same = baked0 ~= nil
+      if same then
+        for i = 2, #list do
+          if bakedGroupName(list[i].key) ~= baked0 then same = false; break end
+        end
+      end
+      if same or title == "Unknown zone" then
+        local keep = list[1]
+        keep.searchTitle = title
+        keep.searchFold = nameFold(title)
+        for i = 2, #list do
+          mergeGroupInto(keep, list[i])
+          groups[list[i].key] = nil
+        end
+      else
+        for i = 1, #list do
+          local G = list[i]
+          G.searchTitle = title
+          G.searchFold = nameFold(title)
+          local word = readableDistinguisher(G, title)
+          if word then
+            G.title = title .. " (" .. word .. ")"
+          end
+          G.sort = G.title
+        end
+        -- Still colliding and no readable word: merge rather than show a number.
+        local still = {}
+        for i = 1, #list do
+          if groups[list[i].key] then
+            local t = list[i].title
+            still[t] = still[t] or {}
+            still[t][#still[t] + 1] = list[i]
+          end
+        end
+        for _, clash in pairs(still) do
+          if #clash > 1 then
+            table.sort(clash, function(a, b) return tostring(a.key) < tostring(b.key) end)
+            local keep = clash[1]
+            for i = 2, #clash do
+              mergeGroupInto(keep, clash[i])
+              groups[clash[i].key] = nil
+            end
+          end
+        end
+      end
     end
   end
   return groups
@@ -1808,7 +1969,11 @@ function ns.Quest_Browse(opts)
   opts = opts or {}
   local rows = {}
   if not ns.Quest_IsLoaded() then return rows end
-  local query = nameFold(opts.query or "")
+  local rawQuery = type(opts.query) == "string" and opts.query or ""
+  local query = ""
+  if not (ns.SearchIsEmpty and ns.SearchIsEmpty(rawQuery)) then
+    query = ns.SearchQuery and ns.SearchQuery(rawQuery) or nameFold(rawQuery)
+  end
   -- 0.3.41 (Tim t6674u): no Horde default; an unknown faction filters nothing.
   local faction = opts.faction
   local showOther = opts.showOther == true
@@ -1850,12 +2015,37 @@ function ns.Quest_Browse(opts)
   end
   for key, G in pairs(base) do
     local z
+    -- 0.20.8: a query that matches the group's displayed title lists every
+    -- quest in that group that still passes status (and the other filters
+    -- already applied in buildBase), including Repeatable / Daily / Event /
+    -- Can't do. Title and id matches still work through matchesQuery.
+    local titleFold = G.searchFold or nameFold(G.searchTitle or G.title)
+    -- Group titles match only at the start of a word, and only from 3 letters.
+    -- Quest names still use substring matching.
+    local titleHit = false
+    if query ~= "" and #query >= 3 and type(titleFold) == "string" then
+      titleHit = (" " .. titleFold):find(" " .. query, 1, true) ~= nil
+      if not titleHit then
+        local q2 = query:gsub(" ", "")
+        if #q2 >= 3 then
+          local pos = 1
+          while true do
+            local s = titleFold:find("%S", pos)
+            if not s then break end
+            local rest = titleFold:sub(s):gsub(" ", "")
+            if rest:sub(1, #q2) == q2 then titleHit = true; break end
+            pos = (titleFold:find("%s", s) or #titleFold) + 1
+          end
+        end
+      end
+    end
     for i = 1, #G.ids do
       local id = G.ids[i]
       local q = data.q[id]
-      if matchesQuery(id, q, query) and matchesStatus(id, status) then
+      if (titleHit or matchesQuery(id, q, query)) and matchesStatus(id, status) then
         if not z then
           z = { title = G.title, sort = G.sort, quests = {}, G = G, baseG = G, attune = G.attune }
+          z.sortKey = ns.Quest_BrowseSortKey(G.sort or G.title)
           byZone[key] = z
         end
         z.quests[#z.quests + 1] = mkRec(id)
@@ -1870,6 +2060,7 @@ function ns.Quest_Browse(opts)
       if R.forever and not base[gk] and not byZone[gk] then
         local G = { key = gk, ids = {}, set = {}, root = {}, depth = {}, raidKey = rk }
         byZone[gk] = { title = R.name, sort = R.name, quests = {}, G = G, baseG = G, emptyRaid = true }
+        byZone[gk].sortKey = ns.Quest_BrowseSortKey(R.name)
       end
     end
   end
@@ -1878,7 +2069,9 @@ function ns.Quest_Browse(opts)
   for k in pairs(byZone) do keys[#keys + 1] = k end
   table.sort(keys, function(a, b)
     local za, zb = byZone[a], byZone[b]
-    if za.sort ~= zb.sort then return za.sort < zb.sort end
+    local sa = za.sortKey or ns.Quest_BrowseSortKey(za.sort or za.title)
+    local sb = zb.sortKey or ns.Quest_BrowseSortKey(zb.sort or zb.title)
+    if sa ~= sb then return sa < sb end
     return a < b
   end)
 
@@ -1887,6 +2080,9 @@ function ns.Quest_Browse(opts)
   if bothOny then
     byZone["__attune:ony_a"].title = "Onyxia, Alliance"
     byZone["__attune:ony_h"].title = "Onyxia, Horde"
+    local oa, oh = byZone["__attune:ony_a"], byZone["__attune:ony_h"]
+    oa.sortKey = ns.Quest_BrowseSortKey(oa.sort or oa.title)
+    oh.sortKey = ns.Quest_BrowseSortKey(oh.sort or oh.title)
   end
 
   -- 0.3.44 (Tim, "Doctor Theolen Krastinov, the Butcher" not found): while searching, EVERY group with a
@@ -2076,11 +2272,18 @@ function ns.Quest_Browse(opts)
       end)
       local rootHit = c.hits[1].id == c.root and c.hits[1] or nil
       if query ~= "" then
-        -- Search: the chain's starter leads, matching later steps under it.
-        c.rep = rootHit or mkRec(c.root)
-        c.rep.depth = 0
-        c.subs = {}
-        for j = 1, #c.hits do if c.hits[j].id ~= c.root then c.subs[#c.subs + 1] = c.hits[j] end end
+        -- Search: list matching steps only. A chain starter that does not
+        -- match the query is not added just because a later step matched.
+        if rootHit then
+          c.rep = rootHit
+          c.rep.depth = 0
+          c.subs = {}
+          for j = 1, #c.hits do if c.hits[j].id ~= c.root then c.subs[#c.subs + 1] = c.hits[j] end end
+        else
+          c.rep = c.hits[1]
+          c.subs = {}
+          for j = 2, #c.hits do c.subs[#c.subs + 1] = c.hits[j] end
+        end
       else
         -- The starter, or (status filter) the first step that is left.
         c.rep = c.hits[1]
@@ -2091,7 +2294,16 @@ function ns.Quest_Browse(opts)
     return out
   end
 
-  local function groupCount(zz) return starters and #chainsOf(zz) or #zz.quests end
+  local function listedQuestCount(zz)
+    local n = 0
+    local chains = chainsOf(zz)
+    for i = 1, #chains do n = n + 1 + #chains[i].subs end
+    return n
+  end
+  local function groupCount(zz)
+    if query ~= "" then return listedQuestCount(zz) end
+    return starters and #chainsOf(zz) or #zz.quests
+  end
   -- 0.4.1 (Tim pt7080u): done / total of EVERY quest in the group (not the search or status matches, not
   -- chains). Cached on the base group until the completed list or the character changes.
   local doneFn = opts.doneFn or ns.Quest_ViewDone
@@ -2203,23 +2415,33 @@ function ns.Quest_Browse(opts)
     if key == "__attune" then right = "by raid" end
     if z.attune then right = groupRight(z.attune); count = z.attune.total end
     if starters then count = #chainsOf(z) end
+    -- 0.20.8: while searching, the header counts every quest row listed under the group.
+    if query ~= "" then count = groupCount(z) end
     -- 0.3.47: wings of a multi-wing instance. The count is every quest of the instance (wings + those with no wing).
     local wingList = z.wingList
     if wingList then
       count = groupCount(z)
-      for w = 1, #wingList do count = count + groupCount(wingList[w].z) end
+      for w = 1, #wingList do
+        -- While searching, a closed wing still counts in the parent, like a closed group.
+        count = count + groupCount(wingList[w].z)
+      end
     end
     -- 0.8.0: add any other group that counts in the zone total (Can't do only when QG.COUNT_CANT_DO;
     -- "Needs a crafted item" counts like Main, Tim 18:58 EST).
+    -- 0.20.8: while searching, Can't do rows are listed too, so they count in the header.
     local buckets = z.buckets
     if buckets and QG then
       for _, k in ipairs(QG.ORDER) do
-        if k ~= "main" and buckets[k] and QG.Counts(k) then count = count + groupCount(buckets[k]) end
+        if k ~= "main" and buckets[k] and (query ~= "" or QG.Counts(k)) then
+          count = count + groupCount(buckets[k])
+        end
       end
     end
     local bG = z.baseG or z.G
     local pd, pt = progress(bG)
     local mG = z.mainG or bG
+    -- 0.20.8: while searching, the header shows the listed quest count, not done/total.
+    if query ~= "" then pd, pt = nil, nil end
     rows[#rows + 1] = { kind = "zone", key = key, title = z.title, open = isOpen, count = count, right = right,
       attune = z.attune and true or nil, unconfirmed = z.attune and z.attune.unconfirmed or nil,
       done = pd, total = pt, gids = mG and mG.ids, raid = raidInfo(bG), emptyRaid = z.emptyRaid or nil,
@@ -2250,6 +2472,7 @@ function ns.Quest_Browse(opts)
           if searchOpenAll then wOpen = searchZones[wkey] ~= false end
           if searchShort then wOpen = searchZones[wkey] == true or (searchZones[wkey] == nil and exactKeys[wkey] == true) end
           local wd, wt = progress(wz.G)
+          if query ~= "" then wd, wt = nil, nil end
           rows[#rows + 1] = { kind = "zone", key = wkey, title = wz.title, open = wOpen, count = groupCount(wz), right = wz.right, sub = true,
             done = wd, total = wt, gids = wz.G and wz.G.ids }
           if wOpen then emitGroup(wz, key, false) end
@@ -2272,6 +2495,7 @@ function ns.Quest_Browse(opts)
             local bc = groupCount(bz)
             -- 0.8.0 (Tim 11:50 EST): "Can't do (5)": its quest count only, no done / total, no tag.
             if k == "cant" then bd, bt, note, bc = nil, nil, nil, #bz.quests end
+            if query ~= "" then bd, bt = nil, nil end
             rows[#rows + 1] = { kind = "zone", key = bkey2, title = bz.title, open = bOpen, count = bc, right = note,
               sub = true, group = k, done = bd, total = bt, gids = bz.G.ids, cant = (k == "cant") or nil }
             if bOpen then emitGroup(bz, key, false) end
@@ -2281,7 +2505,12 @@ function ns.Quest_Browse(opts)
     end
   end
   rows.searchShort = searchShort or nil -- 0.3.45: groups shown closed (short query, many matches)
-  rows.matchCount = nMatch -- 0.3.44: unique matching quests (the search's "Quests" group count)
+  rows.matchCount = nMatch -- unique matching quests; Quests (N) never undercounts this
+  local listed = 0
+  for i = 1, #rows do
+    if rows[i].kind == "quest" and rows[i].id then listed = listed + 1 end
+  end
+  rows.listedCount = listed
   return rows
 end
 

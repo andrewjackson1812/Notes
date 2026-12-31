@@ -163,23 +163,26 @@ function P.Load()
     loadErr = "PvP data loads out of combat."
     return false
   end
-  local ok, res
-  if C_AddOns and C_AddOns.LoadAddOn then
-    ok, res = pcall(C_AddOns.LoadAddOn, P.DB_ADDON)
-  elseif LoadAddOn then
-    ok, res = pcall(LoadAddOn, P.DB_ADDON)
+  local loaded, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    loaded, reason, pcallOk, pcallErr = ns.CallLoadAddOn(P.DB_ADDON)
   else
     loadErr = "PvP data could not be loaded (no LoadAddOn)."
-    return false
-  end
-  if not ok then
-    loadErr = "PvP data failed to load: " .. tostring(res)
     return false
   end
   if type(ForeverPriceNotes_PvPDB) == "table" then
     return P.Adopt(ForeverPriceNotes_PvPDB)
   end
-  loadErr = "PvP data is not installed. The ForeverPriceNotes_PvPDB folder is missing."
+  if not pcallOk then
+    if pcallErr == "no LoadAddOn" then
+      loadErr = "PvP data could not be loaded (no LoadAddOn)."
+    else
+      loadErr = "PvP data failed to load: " .. tostring(pcallErr)
+    end
+    return false
+  end
+  loadErr = ns.DataAddonFailMessage(P.DB_ADDON, loaded, reason,
+    "PvP data is not installed. The ForeverPriceNotes_PvPDB folder is missing.", "PvP data")
   return false
 end
 
@@ -638,9 +641,15 @@ function P.GearPasses(row, t, faction, playerCls)
     if not classMatches(row.cls, playerCls) then return false end
   end
   local q = t.gearSearch
-  if type(q) == "string" and q ~= "" then
-    local hay = ((row.name or "") .. " " .. (row.slot or "") .. " " .. (row.note or "")):lower()
-    if not hay:find(q:lower(), 1, true) then return false end
+  if type(q) == "string" and not (ns.SearchIsEmpty and ns.SearchIsEmpty(q)) and q ~= "" then
+    local hay = (row.name or "") .. " " .. (row.slot or "") .. " " .. (row.note or "")
+    if ns.SearchFind then
+      if not ns.SearchFind(hay, q) then return false end
+    else
+      local nq = ns.SearchQuery and ns.SearchQuery(q) or q:lower():gsub("^%s+", ""):gsub("%s+$", "")
+      local nh = ns.SearchNorm and ns.SearchNorm(hay) or hay:lower()
+      if nq ~= "" and not nh:find(nq, 1, true) then return false end
+    end
   end
   return true
 end

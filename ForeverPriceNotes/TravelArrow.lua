@@ -362,15 +362,18 @@ local function ApplyMouse()
         dragging = false
     end
     -- Click-through in combat so it never blocks a click on the world.
+    -- The Explorer < and > buttons still work in combat.
     frame:EnableMouse(not combat)
     if closeBtn then
         closeBtn:EnableMouse(not combat)
     end
+    -- Non-secure cycle buttons stay mouse-enabled in and out of combat.
+    -- EnableMouse on these buttons is not a protected call.
     if prevBtn then
-        prevBtn:EnableMouse(not combat)
+        prevBtn:EnableMouse(true)
     end
     if nextBtn then
-        nextBtn:EnableMouse(not combat)
+        nextBtn:EnableMouse(true)
     end
     if stopBtn then
         stopBtn:EnableMouse(not combat)
@@ -759,7 +762,7 @@ local function Build()
         b:SetScript("OnEnter", function(self)
             if _G.GameTooltip then
                 _G.GameTooltip:SetOwner(self, "ANCHOR_TOP")
-                _G.GameTooltip:SetText(tip)
+                _G.GameTooltip:SetText(tip, nil, nil, nil, nil, true)
                 _G.GameTooltip:Show()
             end
         end)
@@ -772,15 +775,17 @@ local function Build()
         return b
     end
     prevBtn = explorerBtn("FPNTravelArrowPrev", "<", -36, function()
+        -- Cycle only. No protected API and no drag, including in combat.
         if type(explorerOnPrev) == "function" then
             explorerOnPrev()
         end
-    end, "Previous unexplored area")
+    end, "Previous unexplored area. The < and > buttons still work in combat.")
     nextBtn = explorerBtn("FPNTravelArrowNext", ">", 0, function()
+        -- Cycle only. No protected API and no drag, including in combat.
         if type(explorerOnNext) == "function" then
             explorerOnNext()
         end
-    end, "Next unexplored area")
+    end, "Next unexplored area. The < and > buttons still work in combat.")
     stopBtn = explorerBtn("FPNTravelArrowStop", "X", 36, function()
         if type(explorerOnStop) == "function" then
             explorerOnStop()
@@ -789,7 +794,8 @@ local function Build()
         end
     end, "Stop Explorer")
 
-    -- Right-click (out of combat; the arrow is click-through in combat)
+    -- Right-click (out of combat; the arrow body is click-through in combat,
+    -- and the < > buttons still work in combat)
     -- opens or closes the typing box. Drag stays on the left button.
     frame:SetScript("OnMouseUp", function(_, button)
         if button == "RightButton" then

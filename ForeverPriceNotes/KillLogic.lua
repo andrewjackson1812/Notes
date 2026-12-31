@@ -307,7 +307,7 @@ local function lowerList(list)
   low = {}
   for i = 1, #list do
     local v = list[i]
-    low[i] = type(v) == "string" and (ns.killKey(v) or "") or ""
+    low[i] = type(v) == "string" and ((ns.SearchNorm and ns.SearchNorm(v)) or ns.killKey(v) or "") or ""
   end
   lowerLists[list] = low
   return low
@@ -319,7 +319,8 @@ function ns.mobSearch(list, query, max)
   local out = {}
   if type(list) ~= "table" or type(query) ~= "string" then return out, 0 end
   if #query > ns.KILL_MAX_NAME then query = query:sub(1, ns.KILL_MAX_NAME) end
-  local q = ns.killKey(query)
+  if ns.SearchIsEmpty and ns.SearchIsEmpty(query) then return out, 0 end
+  local q = ns.SearchQuery and ns.SearchQuery(query) or ns.killKey(query)
   if not q or #q < ns.MOB_SUGGEST_MIN_CHARS then return out, 0 end
   max = math.floor(tonumber(max) or ns.MOB_SUGGEST_MAX)
   if max < 1 then return out, 0 end
@@ -328,10 +329,10 @@ function ns.mobSearch(list, query, max)
   local spaced = " " .. q
   for i = 1, #low do
     local s = low[i]
-    local p = s:find(q, 1, true)
+    local p = (ns.SearchFindNorm and ns.SearchFindNorm(s, q)) or s:find(q, 1, true)
     if p then
       if total < ns.MOB_SUGGEST_MAX_TOTAL then total = total + 1 end
-      if p == 1 then
+      if (ns.SearchIsPrefix and ns.SearchIsPrefix(s, p)) or p == 1 then
         if #starts < max then starts[#starts + 1] = i end
       elseif s:find(spaced, 1, true) then
         if #words < max then words[#words + 1] = i end

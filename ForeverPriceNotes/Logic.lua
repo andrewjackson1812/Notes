@@ -3,7 +3,7 @@
 
 local _, ns = ...
 
-ns.VERSION = "0.20.7"
+ns.VERSION = "0.20.8"
 
 -- True when a protected LoadAddOn must not run.
 -- A missing InCombatLockdown (unit tests, or a client without that API) is
@@ -19,6 +19,338 @@ function ns.IsInCombat()
     if not oks or s == true then return true end
   end
   return v == true
+end
+
+-- 0.20.8: LoadOnDemand child addons. Capture LoadAddOn's loaded flag and
+-- reason, and the enable state, so a turned-off folder is not reported as
+-- missing. Guarded: a client without these APIs is treated as unknown.
+ns.DATA_ADDON_TITLE = {
+  ForeverPriceNotes_RewardDB = "Notes - Reward DB",
+  ForeverPriceNotes_SpawnDB = "Notes - Spawn DB",
+  ForeverPriceNotes_QuestDB = "Notes - Quest DB",
+  ForeverPriceNotes_BISDB = "Notes - BIS DB",
+  ForeverPriceNotes_EnchantDB = "Notes - Enchant DB",
+  ForeverPriceNotes_PvPDB = "Notes - PvP DB",
+  ForeverPriceNotes_ProfDB = "Notes - Professions DB",
+  ForeverPriceNotes_ProfDBReagents = "Notes - Profession Reagents",
+  ForeverPriceNotes_TierDB = "Notes - Tier DB",
+}
+
+function ns.AddOnDisabledMessage(addonName)
+  local title = (ns.DATA_ADDON_TITLE and ns.DATA_ADDON_TITLE[addonName]) or tostring(addonName or "Notes")
+  return title .. " is turned off for this character. Enable it in the AddOns list"
+    .. " at character select, then log out and back in."
+end
+
+-- Shared search normalization for searched text: trim, lower case, drop
+-- apostrophes, fold common accents, turn punctuation and dashes into spaces,
+-- collapse spaces. A leading "The " stays in the text so "the" and "th"
+-- still match it. Matching always uses plain find, so %, (, [, -, . never error.
+local SEARCH_ACCENT = {
+  ["\195\128"] = "a", ["\195\129"] = "a", ["\195\130"] = "a", ["\195\131"] = "a",
+  ["\195\132"] = "a", ["\195\133"] = "a",
+  ["\195\160"] = "a", ["\195\161"] = "a", ["\195\162"] = "a", ["\195\163"] = "a",
+  ["\195\164"] = "a", ["\195\165"] = "a",
+  ["\195\135"] = "c", ["\195\167"] = "c",
+  ["\195\136"] = "e", ["\195\137"] = "e", ["\195\138"] = "e", ["\195\139"] = "e",
+  ["\195\168"] = "e", ["\195\169"] = "e", ["\195\170"] = "e", ["\195\171"] = "e",
+  ["\195\140"] = "i", ["\195\141"] = "i", ["\195\142"] = "i", ["\195\143"] = "i",
+  ["\195\172"] = "i", ["\195\173"] = "i", ["\195\174"] = "i", ["\195\175"] = "i",
+  ["\195\145"] = "n", ["\195\177"] = "n",
+  ["\195\146"] = "o", ["\195\147"] = "o", ["\195\148"] = "o", ["\195\149"] = "o", ["\195\150"] = "o",
+  ["\195\178"] = "o", ["\195\179"] = "o", ["\195\180"] = "o", ["\195\181"] = "o", ["\195\182"] = "o",
+  ["\195\153"] = "u", ["\195\154"] = "u", ["\195\155"] = "u", ["\195\156"] = "u",
+  ["\195\185"] = "u", ["\195\186"] = "u", ["\195\187"] = "u", ["\195\188"] = "u",
+  ["\195\157"] = "y", ["\195\189"] = "y", ["\195\191"] = "y",
+}
+local function foldAccents(s)
+  return (s:gsub("[\194-\244][\128-\191]+", function(ch)
+    return SEARCH_ACCENT[ch] or ch
+  end))
+end
+
+function ns.SearchNorm(s)
+  if type(s) ~= "string" then return "" end
+  s = string.lower(s)
+  -- Most shipped names are plain letters and single spaces. Skip the
+  -- slower folds unless this string can change.
+  if not s:find("[^%w ]") and not s:find("  ", 1, true) and s:sub(1, 1) ~= " " and s:sub(-1) ~= " " then
+    return s
+  end
+  if s:find("[\128-\255]") then s = foldAccents(s) end
+  s = s:gsub("'", ""):gsub("\226\128\152", ""):gsub("\226\128\153", "")
+  s = s:gsub("[%p]", " ")
+  s = s:gsub("%s+", " "):gsub("^%s+", ""):gsub("%s+$", "")
+  return s
+end
+
+-- Query normalization: same as SearchNorm, then drop a leading "The " so
+-- "the deadmines" and "deadmines" both match. "the" itself stays "the".
+function ns.SearchQuery(s)
+  local q = ns.SearchNorm(s)
+  if q:sub(1, 4) == "the " and #q > 4 then q = q:sub(5) end
+  return q
+end
+
+-- True when the query is only spaces or punctuation and should not search.
+function ns.SearchIsEmpty(s)
+  return ns.SearchQuery(s) == ""
+end
+
+-- Plain find, then the same find with spaces removed so "ahn qiraj",
+-- "ahn'qiraj" and "ahnqiraj" all match. The spaceless retry runs only when
+-- the query or the target contains a space. A spaceless hit counts only when
+-- it starts at the start of a word, and the return value is that word's
+-- position in hay, so a hit after "the " still counts as a prefix.
+-- hayBare and needleBare are optional cached forms.
+function ns.SearchFindNorm(hay, needle, hayBare, needleBare, hayHasSpace)
+  if type(hay) ~= "string" or type(needle) ~= "string" or needle == "" then return nil end
+  local at = hay:find(needle, 1, true)
+  if at then return at end
+  local needleSpace
+  if needleBare ~= nil then
+    needleSpace = needleBare ~= needle
+  else
+    needleSpace = needle:find(" ", 1, true) ~= nil
+  end
+  if hayHasSpace == nil then hayHasSpace = hay:find(" ", 1, true) ~= nil end
+  if not needleSpace and not hayHasSpace then return nil end
+  local hs = hayBare or hay:gsub(" ", "")
+  local ns_ = needleBare or needle:gsub(" ", "")
+  if ns_ == "" then return nil end
+  if not hs:find(ns_, 1, true) then return nil end
+  local off = 1
+  for pos, word in hay:gmatch("()(%S+)") do
+    if hs:sub(off, off + #ns_ - 1) == ns_ then return pos end
+    off = off + #word
+  end
+  return nil
+end
+
+function ns.SearchFind(hay, needle)
+  local n = ns.SearchQuery(needle)
+  if n == "" then return nil end
+  local h = ns.SearchNorm(hay)
+  return ns.SearchFindNorm(h, n)
+end
+
+-- True when a normalized hit is a prefix, including a name that starts with "The ".
+function ns.SearchIsPrefix(hay, at)
+  if at == 1 then return true end
+  return at == 5 and type(hay) == "string" and hay:sub(1, 4) == "the "
+end
+
+-- Rank a normalized name for a capped list. rawQuery keeps a leading "the ".
+-- Returns nil when the name does not match, otherwise prefix rank:
+-- 2 when the name starts with the typed text, 1 for any other prefix hit, 0 otherwise.
+function ns.SearchPrefixRank(hay, queryNorm, rawQuery, hayBare, needleBare, hayHasSpace)
+  local at = ns.SearchFindNorm(hay, queryNorm, hayBare, needleBare, hayHasSpace)
+  if not at then return nil end
+  if type(rawQuery) == "string" and rawQuery ~= "" and hay:sub(1, #rawQuery) == rawQuery then
+    return 2
+  end
+  if ns.SearchIsPrefix(hay, at) then return 1 end
+  return 0
+end
+
+function ns.AddOnEnableState(name)
+  if type(name) ~= "string" or name == "" then return nil end
+  local C = rawget(_G, "C_AddOns")
+  if type(C) == "table" and type(C.GetAddOnEnableState) == "function" then
+    -- Ask for this character first. With no character the client can report
+    -- the addon on when it is enabled for some other character.
+    local un = rawget(_G, "UnitName")
+    if type(un) == "function" then
+      local okn, player = pcall(un, "player")
+      if okn and player then
+        local ok, st = pcall(C.GetAddOnEnableState, name, player)
+        if ok and type(st) == "number" then return st end
+      end
+    end
+    local ok, st = pcall(C.GetAddOnEnableState, name)
+    if ok and type(st) == "number" then return st end
+  end
+  local fn = rawget(_G, "GetAddOnEnableState")
+  if type(fn) == "function" then
+    local un = rawget(_G, "UnitName")
+    if type(un) == "function" then
+      local okn, player = pcall(un, "player")
+      if okn and player then
+        local ok, st = pcall(fn, player, name)
+        if ok and type(st) == "number" then return st end
+      end
+    end
+    local ok, st = pcall(fn, name)
+    if ok and type(st) == "number" then return st end
+  end
+  return nil
+end
+
+function ns.AddOnIsDisabled(name)
+  return ns.AddOnEnableState(name) == 0
+end
+
+-- loaded, reason, pcallOk, pcallErr. reason is LoadAddOn's second return
+-- ("DISABLED", "MISSING", ...). Never calls LoadAddOn; the caller already
+-- refused combat.
+function ns.CallLoadAddOn(name)
+  local load
+  local C = rawget(_G, "C_AddOns")
+  if type(C) == "table" and type(C.LoadAddOn) == "function" then
+    load = C.LoadAddOn
+  else
+    load = rawget(_G, "LoadAddOn")
+  end
+  if type(load) ~= "function" then
+    return false, nil, false, "no LoadAddOn"
+  end
+  local pok, loaded, reason = pcall(load, name)
+  if not pok then
+    return false, nil, false, loaded
+  end
+  return loaded and true or false, reason, true, nil
+end
+
+function ns.DataAddonFailReason(addonName, loaded, reason)
+  -- LoadAddOn's own reason wins. The enable state is only a fallback: WoW
+  -- also returns 0 for an addon that is not installed.
+  if reason == "DISABLED" then
+    return "DISABLED"
+  end
+  if reason == "MISSING" then
+    return "MISSING"
+  end
+  if (reason == nil or reason == "") and ns.AddOnIsDisabled(addonName) then
+    return "DISABLED"
+  end
+  if type(reason) == "string" and reason ~= "" then
+    return reason
+  end
+  if not loaded then
+    return "FAILED"
+  end
+  return reason
+end
+
+-- Plain-English load failure. Only MISSING says the folder is missing.
+local function nounIsPlural(noun)
+  return noun == "Crafting mats"
+end
+
+local function addonDeps(addonName)
+  local C = rawget(_G, "C_AddOns")
+  if type(C) == "table" and type(C.GetAddOnDependencies) == "function" then
+    local ok, a, b, c, d = pcall(C.GetAddOnDependencies, addonName)
+    if ok then return { a, b, c, d } end
+  end
+  local fn = rawget(_G, "GetAddOnDependencies")
+  if type(fn) == "function" then
+    local ok, a, b, c, d = pcall(fn, addonName)
+    if ok then return { a, b, c, d } end
+  end
+  return nil
+end
+
+local function addonLoadReason(dep)
+  local function fromCall(fn)
+    local ok, a, b, c, d, e, f, g = pcall(fn, dep)
+    if not ok then return nil, nil end
+    local reason
+    for _, v in ipairs({ b, c, d, e, f, g }) do
+      if v == "MISSING" or v == "DISABLED" or v == "INTERFACE_VERSION" or v == "CORRUPT" then
+        reason = v
+      end
+    end
+    return a, reason
+  end
+  local C = rawget(_G, "C_AddOns")
+  if type(C) == "table" and type(C.GetAddOnInfo) == "function" then
+    return fromCall(C.GetAddOnInfo)
+  end
+  local fn = rawget(_G, "GetAddOnInfo")
+  if type(fn) == "function" then
+    return fromCall(fn)
+  end
+  return nil, nil
+end
+
+function ns.AddOnMissingDependency(addonName)
+  local deps = addonDeps(addonName)
+  if not deps then return nil end
+  for i = 1, #deps do
+    local dep = deps[i]
+    if type(dep) == "string" and dep ~= "" then
+      local name, reason = addonLoadReason(dep)
+      if reason == "MISSING" or name == nil then return dep end
+    end
+  end
+  return nil
+end
+
+function ns.AddOnDisabledDependency(addonName)
+  local deps
+  local C = rawget(_G, "C_AddOns")
+  if type(C) == "table" and type(C.GetAddOnDependencies) == "function" then
+    local ok, a, b, c, d = pcall(C.GetAddOnDependencies, addonName)
+    if ok then deps = { a, b, c, d } end
+  end
+  if not deps then
+    local fn = rawget(_G, "GetAddOnDependencies")
+    if type(fn) == "function" then
+      local ok, a, b, c, d = pcall(fn, addonName)
+      if ok then deps = { a, b, c, d } end
+    end
+  end
+  if not deps then return nil end
+  for i = 1, #deps do
+    local dep = deps[i]
+    if type(dep) == "string" and dep ~= "" and ns.AddOnIsDisabled(dep) then
+      return dep
+    end
+  end
+  return nil
+end
+
+function ns.DataAddonFailMessage(addonName, loaded, reason, missingMsg, noun)
+  local why = ns.DataAddonFailReason(addonName, loaded, reason)
+  noun = noun or "Data"
+  local plural = nounIsPlural(noun)
+  if why == "DISABLED" then
+    return ns.AddOnDisabledMessage(addonName)
+  end
+  if why == "MISSING" then
+    return missingMsg
+  end
+  if why == "CORRUPT" then
+    return noun .. (plural and " are" or " is") .. " damaged. Reinstall the " .. tostring(addonName) .. " folder."
+  end
+  if why == "INTERFACE_VERSION" then
+    return noun .. (plural and " are" or " is") .. " for a different game version."
+  end
+  if why == "DEP_DISABLED" then
+    local dep = ns.AddOnDisabledDependency(addonName)
+    local who = dep and (dep .. ", which is") or "another addon that is"
+    return noun .. (plural and " need " or " needs ") .. who
+      .. " turned off for this character. Enable it in the AddOns list"
+      .. " at character select, then log out and back in."
+  end
+  if why == "DEP_MISSING" then
+    local dep = ns.AddOnMissingDependency(addonName)
+    if dep then
+      return noun .. (plural and " need " or " needs ") .. dep .. ", which is missing."
+    end
+    return noun .. (plural and " need " or " needs ") .. "a required addon that is missing."
+  end
+  if why == "DEP_INTERFACE_VERSION" then
+    return noun .. (plural and " need " or " needs ") .. "another addon that is for a different game version."
+  end
+  if why == "BANNED" then
+    return noun .. (plural and " are" or " is") .. " banned on this client."
+  end
+  if why == "FAILED" or why == nil then
+    return noun .. " could not be loaded."
+  end
+  return noun .. " could not be loaded (" .. tostring(why) .. ")."
 end
 
 -- ---------------------------------------------------------------- menus (0.3.50, Tim t6902u / dropdown.mov)

@@ -84,21 +84,22 @@ function T.Load()
     loadErr = "Tier data loads out of combat. Open the Tier tab again after combat."
     return false
   end
-  local load = (C_AddOns and C_AddOns.LoadAddOn) or rawget(_G, "LoadAddOn")
-  if not load then
+  local loaded, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    loaded, reason, pcallOk, pcallErr = ns.CallLoadAddOn(T.DB_ADDON)
+  else
     loadErr = "Tier data could not load (no LoadAddOn on this client)."
     return false
   end
-  local ok, _, why = pcall(load, T.DB_ADDON)
   g = rawget(_G, "ForeverPriceNotes_TierDB")
-  if ok and type(g) == "table" then return T.Adopt(g) end
-  if ok and why == "MISSING" then
-    loadErr = "Tier data is not installed. The ForeverPriceNotes_TierDB folder is missing."
-  elseif ok and why == "DISABLED" then
-    loadErr = "Tier data is turned off. Turn on ForeverPriceNotes_TierDB in the AddOns list."
-  else
-    loadErr = "Tier data could not load" .. (why and (" (" .. tostring(why) .. ")") or "") .. "."
+  if pcallOk and type(g) == "table" then return T.Adopt(g) end
+  if not pcallOk then
+    loadErr = pcallErr == "no LoadAddOn" and "Tier data could not load (no LoadAddOn on this client)."
+      or ("Tier data could not load (" .. tostring(pcallErr) .. ").")
+    return false
   end
+  loadErr = ns.DataAddonFailMessage(T.DB_ADDON, loaded, reason,
+    "Tier data is not installed. The ForeverPriceNotes_TierDB folder is missing.", "Tier data")
   return false
 end
 

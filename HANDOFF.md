@@ -1,11 +1,11 @@
-# Notes (ForeverPriceNotes) 0.20.7: handoff notes
+# Notes (ForeverPriceNotes) 0.20.8: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.7** (Interface 16001). This branch is 0.20.7 (Mining minimap hollow nodes, opacity, route direction, Prev, Hyjal road count), based on `main` at 0.20.6.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6 and 0.20.7 are not installed or checked in game yet.
+- Version **0.20.8** (Interface 16001). This branch is 0.20.8 (quest search by group title, search header counts, leading The sort, Dungeon chip grouping, duplicate group titles, data-addon load messages), based on `main` at 0.20.7.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6, 0.20.7, and 0.20.8 are not installed or checked in game yet.
 - Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), #24 (0.20.4), and #25 (0.20.5) are merged into `main`.
 
 ## What the addon does
@@ -52,6 +52,25 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.20.8
+
+Quest search, group titles, Dungeon chip, and data-addon load messages. Branch `cursor/fpn-0208-quest-search-load-d235`, based on `main` at 0.20.7. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **Search.** A folded query that matches a group's displayed title lists every quest in that group that still passes status and the other filters, including Repeatable / Daily / Event / Can't do. Title and id matches still work. Searching `deadmines` lists all 6 Deadmines quests plus 92819 under Westfall.
+- **Search counts.** While searching, each group header shows the matching quest count (`The Deadmines (6)`), including a closed wing. With no search, headers keep done/total. `Quests (N)` is the unique match count, including short searches whose groups stay closed. The search footer says `N rows` for the quest rows listed.
+- **Title match.** A group title matches only at the start of a word, and only from 3 letters. Quest names still use substring matching.
+- **Sort.** Group titles sort ignoring a leading `The `. Display is unchanged.
+- **Dungeon chip.** While Dungeon is on, dungeon-typed quests list only under their dungeon group, not again under the giver's open-world zone. Chip All still lists a dungeon quest under its giver zone.
+- **Duplicate titles.** Same baked place merges. Different baked names get a readable distinguisher, never a raw id. Area 133 shows `Gnomeregan (New Tinkertown Old)`. Unnamed areas merge into one `Unknown zone` group.
+- **Search folding.** `ns.SearchNorm` normalizes searched text and keeps a leading `The `. It drops apostrophes and folds common accents. `ns.SearchQuery` strips that leading `The ` from the query only. `ns.SearchFindNorm` also tries the match with spaces removed, so `ahn qiraj` and `van cleef` match, but only when that spaceless hit starts at the start of a word. The returned position is that word's place in the spaced name, so a hit after `The ` still counts as a prefix. `ns.SearchIsEmpty` treats a query that is only spaces or punctuation as no search. Quest, reward, spawn, gear, profession, PvP, mining, AH, kill, and gold search use these helpers with plain find. Quest World folds names into parallel arrays per group on the first search. The spaceless form is stored only when it differs from the folded name. The spaceless retry runs only when the query or the name has a space. Quest World keeps a bounded top-N per group by rank, and the same rank keeps the lower id. The first search after spawn load takes about 46-64 ms. Later searches at limit 6 take about 3-5 ms. Best of 3: `shield` 4.6 ms, `deadmines` 4.3 ms, `wolf` 4.5 ms, `ore` 5.3 ms, `sword` 4.7 ms. Memory after the first search is +3,535 KB above `main`, and was +9,776 KB. Quest World, Reward search, and Gear Plan rank prefix hits with `ns.SearchPrefixRank` before the cap, including a leading `The `. The Quest World search index is declared before `adopt()`, so a spawn reload clears that local index. `tests/quests_0208.lua` measured Quests tab `deadmines` browse under 15 ms.
+- **Load messages.** Reward, Spawn, Quest, BIS, Enchant, PvP, Prof, ProfMats, and Tier capture `LoadAddOn`'s reason and the guarded enable-state APIs. The LoadAddOn reason wins, so MISSING is not reported as turned off when the enable state is 0. Enable state is asked for this character first. DISABLED asks you to enable the addon, then log out and back in. Only MISSING says the folder is missing. CORRUPT, INTERFACE_VERSION, and dependency reasons have their own messages, with plural agreement for Crafting mats. A disabled dependency that cannot be named says another addon that is turned off. Missing rewards uses the real Reward DB error and keeps a failed load until the row is clicked or the tab reopens. Quests tab lines use that real error out of combat. DEP_MISSING names the dependency that is actually missing. `!item` passes through the real Reward DB load error for a missing folder, corrupt data, and a wrong version. In combat it still says item data loads only out of combat. A whisper never loads Reward data.
+- **AH exact search.** Exact match compares folded names with spaces kept, so `LinenCloth` does not match `Linen Cloth`. A quoted name that starts with `The` still matches.
+- **Explorer arrow.** In combat the arrow body, close, and Stop stay click-through. The `<` and `>` buttons stay mouse-enabled in and out of combat. Their clicks cycle the Explorer stop and do not drag or call a protected API.
+- **Check kit.** The outside kit updated its Dungeon chip and search-count expectations for 0.20.8. The kit files are not in this repository.
+- Targeted tests: `tests/quests_0208.lua`. Checksums: `ForeverPriceNotes_v0.20.8.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/QuestLogic.lua`, `Quests.lua`, `Logic.lua`, `RewardLogic.lua`, `QuestWorldLogic.lua`, `QuestSearchLogic.lua`, `BISLogic.lua`, `EnchantLogic.lua`, `PvPLogic.lua`, `ProfLogic.lua`, `ProfMatsLogic.lua`, `TierLogic.lua`, `GearPlanLogic.lua`, `MiningLogic.lua`, `AHBrowse.lua`, `AHCore.lua`, `KillLogic.lua`, `GoldLogic.lua`, `TravelArrow.lua`, TOC, docs, `tests/quests_0208.lua`.
 
 ## 0.20.7
 

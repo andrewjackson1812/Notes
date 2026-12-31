@@ -564,11 +564,16 @@ end
 function ns.goldSessionMatches(e, word)
   if not word or word == "" then return true end
   if type(e) ~= "table" then return false end
-  local want = tostring(word):lower()
+  if ns.SearchIsEmpty and ns.SearchIsEmpty(tostring(word)) then return true end
+  local want = ns.SearchQuery and ns.SearchQuery(tostring(word)) or tostring(word):lower()
+  if want == "" then return true end
   if type(e.activity) == "string" and e.activity ~= "" then
-    return e.activity:lower() == want
+    local act = ns.SearchNorm and ns.SearchNorm(e.activity) or e.activity:lower()
+    return act == want
   end
-  return type(e.name) == "string" and e.name:lower():find(want, 1, true) ~= nil
+  if type(e.name) ~= "string" then return false end
+  if ns.SearchFind then return ns.SearchFind(e.name, want) ~= nil end
+  return e.name:lower():find(want, 1, true) ~= nil
 end
 
 -- Sorted view. sortKey: "newest" (default), "rate", "gold".

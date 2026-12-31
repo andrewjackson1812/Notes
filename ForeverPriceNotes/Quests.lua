@@ -744,6 +744,16 @@ local function inCombat()
   return ns.IsInCombat and ns.IsInCombat() or false
 end
 
+-- 0.20.8 review: say "loads out of combat" only in combat; otherwise the real load error.
+local function notReadyText(combatText, errFn, fallback)
+  if inCombat() then return combatText end
+  local err = type(errFn) == "function" and errFn() or nil
+  return (type(err) == "string" and err ~= "") and err or fallback
+end
+local function bisErr() return ns.BIS_LoadError and ns.BIS_LoadError() end
+local function rwErr() return ns.RW and ns.RW.LoadError and ns.RW.LoadError() end
+local function spawnErr() return ns.QW and ns.QW.SpawnError and ns.QW.SpawnError() end
+
 local function rewardsReady()
   local RW = ns.RW
   if not RW then return false end
@@ -795,7 +805,7 @@ local function rwResetToPlayer(allowLoad)
     return
   end
   if not loaded and not bisReady() then
-    rwSpecWhy = "BiS lists load out of combat"
+    rwSpecWhy = notReadyText("BiS lists load out of combat", bisErr, "BiS lists did not load")
     return
   end
   local mcls, key, how, detail = ns.BIS_MySpec()
@@ -988,10 +998,15 @@ function ns.Quests_RewardRows(sq)
   local active = RW.FilterActive(f)
   if not hasText and not active then return {} end
   if not rewardsReady() then
-    return { { kind = "band", title = "Reward search loads out of combat." } }
+    local band = notReadyText("Reward search loads out of combat.", rwErr, "Reward data did not load.")
+    return { { kind = "band", title = band } }
   end
   if f.bis and not (rwCls and rwSpec) then
-    return { { kind = "band", title = "BiS filter: pick a class and spec (BiS lists load out of combat)." } }
+    if not bisReady() then
+      local why = notReadyText("BiS lists load out of combat", bisErr, "BiS lists did not load")
+      return { { kind = "band", title = "BiS filter: pick a class and spec (" .. why .. ")." } }
+    end
+    return { { kind = "band", title = "BiS filter: pick a class and spec." } }
   end
   local key = table.concat({ sq, tostring(f.cat), tostring(f.sub), tostring(f.slot), tostring(f.bis),
     tostring(rwCls), tostring(rwSpec), tostring(myFaction), tostring(showOtherFaction), tostring(statusFilter), tostring(ns.Quest_ViewKey and ns.Quest_ViewKey()) }, "|")
@@ -1097,14 +1112,14 @@ function Q.repRefresh(po, skills)
   local doneFn = ns.Quest_ViewDone
   local p = RL.Progress(V, doneFn)
   Q.repView, Q.repProgress = V, p
-  local fold = ns.QS and ns.QS.Fold(searchText) or (searchText or ""):lower()
+  local fold = ns.SearchQuery and ns.SearchQuery(searchText) or (ns.QS and ns.QS.Fold(searchText) or (searchText or ""):lower())
   local qnum = tonumber(fold)
   local function match(id, q)
     if fold ~= "" then
       if qnum then
         if tostring(id):sub(1, #fold) ~= fold then return false end
       else
-        local n = ns.QS and ns.QS.Fold(q.n or "") or tostring(q.n or ""):lower()
+        local n = ns.SearchNorm and ns.SearchNorm(q.n or "") or (ns.QS and ns.QS.Fold(q.n or "") or tostring(q.n or ""):lower())
         if not n:find(fold, 1, true) then return false end
       end
     end
@@ -1188,7 +1203,7 @@ local function refreshList()
     if shown and ns.Quests_Layout then ns.Quests_Layout() end
   end
   -- 0.3.44: groups closed during a search are forgotten when the search text changes.
-  local qf = ns.QS and ns.QS.Fold(searchText) or searchText
+  local qf = ns.SearchQuery and ns.SearchQuery(searchText) or (ns.QS and ns.QS.Fold(searchText) or searchText)
   if qf ~= Q.lastQuestFold then searchZones = {}; Q.lastQuestFold = qf end
   listRows = ns.Quest_Browse({
     query = searchText,
@@ -1207,7 +1222,7 @@ local function refreshList()
   -- quest items and places. Their groups lead the list; quests follow in
   -- their zones. Each hit is two rows: the name with a Pin button, then
   -- where it is (zone + coordinates).
-  local sq = ns.QS and ns.QS.Fold(searchText) or ""
+  local sq = ns.SearchQuery and ns.SearchQuery(searchText) or (ns.QS and ns.QS.Fold(searchText) or "")
   -- 0.4.1: the Missing rewards view follows the list (same group, the shown character's quests).
   if Q.missingView then
     for i = 1, #listRows do
@@ -1256,7 +1271,9 @@ local function refreshList()
     end
     local pre = rwRows
     if not groups then
-      pre[#pre + 1] = { kind = "band", title = "NPC, object and item search loads out of combat." }
+      local band = notReadyText(
+        "NPC, object and item search loads out of combat.", spawnErr, "Spawn data did not load.")
+      pre[#pre + 1] = { kind = "band", title = band }
     else
       for gi = 1, #groups do
         local g = groups[gi]
@@ -1359,12 +1376,16 @@ local function paintMissing()
     string.format("%s: %s done  ·  %d left", who, short, total - done), string.format("%s done  ·  %d left", short, total - done),
     short .. " done" })
   if not res then
-    add("The reward data loads out of combat. Click the Missing rewards row again after the fight.")
+    local detail
+    if ns.RW and ns.RW.MissingRewardsCopy then
+      detail = select(2, ns.RW.MissingRewardsCopy())
+    end
+    add(detail or "The reward data loads out of combat. Click the Missing rewards row again after the fight.")
   else
     add("Reward items from the quests in this group that " .. (Q.viewChar and (who .. " has") or "you have") .. " not done yet.")
     local fw = filterWords()
     if fw ~= "" then add("Reward filters on: " .. fw .. ".") end
-    if rwFilter.bis and not (rwCls and rwSpec) then add("BiS filter: pick a class and spec (BiS lists load out of combat).") end
+    if rwFilter.bis and not (rwCls and rwSpec) then add("BiS filter: pick a class and spec.") end
     add(string.format("%d item%s from %d quest%s.", res.items, res.items == 1 and "" or "s", res.questCount, res.questCount == 1 and "" or "s"))
     add("")
     if res.questCount == 0 then
@@ -1526,7 +1547,10 @@ local function paintDetail()
   -- that puts the objective pins and shaded areas on the Notes map.
   add("Where to go")
   if not (ns.QW and ns.QW.SpawnData()) then
-    add("  Objective locations load out of combat; select the quest again after the fight.")
+    local where = notReadyText(
+      "Objective locations load out of combat; select the quest again after the fight.",
+      spawnErr, "Spawn data did not load.")
+    add("  " .. where)
   else
     local plan = Q.questPlan
     if not plan or plan.qid ~= selectedId then
@@ -1637,7 +1661,10 @@ local function paintDetail()
   elseif #itemLines > 0 then
     for i = 1, #itemLines do add(itemLines[i]) end
   elseif RW and not RW.IsLoaded() then
-    add("  Item rewards: the reward data loads out of combat; select the quest again after the fight.")
+    local rewardWhy = notReadyText(
+      "the reward data loads out of combat; select the quest again after the fight.",
+      rwErr, "reward data did not load.")
+    add("  Item rewards: " .. rewardWhy)
   else
     add("  Item rewards: this quest is not in the Forever reward data (" .. ((RW and RW.SOURCE) or "Wowhead Forever") .. ").")
   end
@@ -1914,6 +1941,7 @@ end
 Q.stepChar = stepChar
 
 local function openMissing(rec)
+  if ns.RW and ns.RW.RetryMissingLoad then ns.RW.RetryMissingLoad() end
   rewardsReady()
   Q.missingView = { key = rec.key, title = rec.title, gids = rec.gids }
   paintDetail()
@@ -1931,14 +1959,20 @@ function ns.Quests_PaintList()
   end
   if Q.countFs then
     local shownN, seen = 0, {}
+    local searching = not (ns.SearchIsEmpty and ns.SearchIsEmpty(searchText)) and searchText ~= ""
     for i = 1, n do
-      if listRows[i].kind == "quest" and listRows[i].id and not seen[listRows[i].id] then -- 0.10.0: a Tier 0.5 step with no quest data has no id
-        seen[listRows[i].id] = true
-        shownN = shownN + 1
+      if listRows[i].kind == "quest" and listRows[i].id then -- 0.10.0: a Tier 0.5 step with no quest data has no id
+        if searching then
+          -- 0.20.8: while searching, "N shown" equals the quest rows listed.
+          shownN = shownN + 1
+        elseif not seen[listRows[i].id] then
+          seen[listRows[i].id] = true
+          shownN = shownN + 1
+        end
       end
     end
     local total = ns.Quest_Count()
-    local txt = string.format("%d shown  ·  %d in the database", shownN, total)
+    local txt = string.format("%d %s  ·  %d in the database", shownN, searching and "rows" or "shown", total)
     if shownN == 0 then
       -- 0.3.48 (Tim): a fresh open has every group closed; "0 shown" read like an empty database.
       local groups = 0
@@ -2027,8 +2061,11 @@ function ns.Quests_PaintList()
         local res = missingFor(rec.key, rec.gids)
         local on = RWFilterOn()
         local vs
-        if not res then vs = { "Missing rewards (load out of combat)", "Missing rewards (after combat)", "Missing rewards" }
-        elseif res.items == 0 then vs = { "Missing rewards: none" .. (on and " with these filters" or ""), "Missing rewards: none", "Missing: none" }
+        if not res then
+          local lab = ns.RW and ns.RW.MissingRewardsCopy and select(1, ns.RW.MissingRewardsCopy())
+          vs = { lab or "Missing rewards", "Missing rewards" }
+        elseif res.items == 0 then
+          vs = { "Missing rewards: none" .. (on and " with these filters" or ""), "Missing rewards: none", "Missing: none" }
         else
           local items = string.format("%d item%s", res.items, res.items == 1 and "" or "s")
           vs = { "Missing rewards: " .. items, "Missing: " .. items, "Missing (" .. res.items .. ")" }
@@ -2431,7 +2468,7 @@ function ns.Quests_RewardStep(id, dir, shift)
   local RW = ns.RW
   dir = dir or 1
   if not rewardsReady() then
-    say("Reward filters load out of combat.")
+    say(notReadyText("Reward filters load out of combat.", rwErr, "Reward data did not load."))
     return
   end
   if id == "cat" then
@@ -2462,9 +2499,12 @@ function ns.Quests_RewardStep(id, dir, shift)
     if shift or not rwSpec then
       -- Shift-click, or the first click after the tab opened: your own class + spec
       rwResetToPlayer(true)
-      if not rwSpec then say("BiS lists load out of combat.") return end
+      if not rwSpec then
+        say(notReadyText("BiS lists load out of combat.", bisErr, "BiS lists did not load."))
+        return
+      end
     elseif not bisReady() then
-      say("BiS lists load out of combat.")
+      say(notReadyText("BiS lists load out of combat.", bisErr, "BiS lists did not load."))
       return
     elseif id == "cls" then
       local list = {}
@@ -3991,6 +4031,7 @@ function ns.Quests_SetShown(want)
     if ns.Views_HideOthers then ns.Views_HideOthers("Quests") end -- 0.3.48: one place (Logic.lua)
     -- 0.20.0 C1: opening the Quests tab retries a latched QuestDB/SpawnDB load once.
     if ns.QWUI_RetryLoad then pcall(ns.QWUI_RetryLoad) end
+    if ns.RW and ns.RW.RetryMissingLoad then ns.RW.RetryMissingLoad() end
     if not ns.Quest_EnsureLoaded() then
       local qerr = ns.Quest_LoadError()
       if type(qerr) == "string" and qerr:find("out of combat", 1, true) and ns.Quest_ArmCombatRetry then

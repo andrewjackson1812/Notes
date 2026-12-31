@@ -36,6 +36,7 @@ RW.GROUP_CAP = 8      -- text search only (same cap as the other groups)
 RW.FILTER_CAP = 50    -- a category / BiS filter is on: browse more rows
 
 local db, loadErr
+local missLoadTried = false
 
 local function adopt(t)
   if type(t) ~= "table" or type(t.items) ~= "table" or type(t.q) ~= "table" then
@@ -54,6 +55,10 @@ function RW.LoadError() return loadErr end
 function RW.DB() return db end
 
 -- Only from the Quests tab, out of combat (lesson 7: no LoadAddOn in combat).
+function RW.RetryMissingLoad()
+  missLoadTried = false
+end
+
 function RW.Load()
   if db then return true end
   if type(_G[RW.DB_ADDON]) == "table" then return adopt(_G[RW.DB_ADDON]) end
@@ -61,26 +66,66 @@ function RW.Load()
     loadErr = "Reward data loads out of combat."
     return false
   end
-  local ok, res
-  if C_AddOns and C_AddOns.LoadAddOn then
-    ok, res = pcall(C_AddOns.LoadAddOn, RW.DB_ADDON)
-  elseif LoadAddOn then
-    ok, res = pcall(LoadAddOn, RW.DB_ADDON)
+  local loaded, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    loaded, reason, pcallOk, pcallErr = ns.CallLoadAddOn(RW.DB_ADDON)
   else
     loadErr = "Reward data could not be loaded (no LoadAddOn)."
     return false
   end
-  if not ok then
-    loadErr = "Reward data failed to load: " .. tostring(res)
+  if type(_G[RW.DB_ADDON]) == "table" then return adopt(_G[RW.DB_ADDON]) end
+  if not pcallOk then
+    if pcallErr == "no LoadAddOn" then
+      loadErr = "Reward data could not be loaded (no LoadAddOn)."
+    else
+      loadErr = "Reward data failed to load: " .. tostring(pcallErr)
+    end
     return false
   end
-  if type(_G[RW.DB_ADDON]) == "table" then return adopt(_G[RW.DB_ADDON]) end
-  loadErr = "Reward data is not installed. The ForeverPriceNotes_RewardDB folder is missing."
+  loadErr = ns.DataAddonFailMessage(RW.DB_ADDON, loaded, reason,
+    "Reward data is not installed. The ForeverPriceNotes_RewardDB folder is missing.", "Reward data")
   return false
+end
+
+-- True when InCombatLockdown() itself returns true. Missing rewards uses this
+-- so a turned-off Reward DB is never labeled "load out of combat".
+function RW.CombatLockdown()
+  local fn = rawget(_G, "InCombatLockdown")
+  if type(fn) ~= "function" then return false end
+  local ok, v = pcall(fn)
+  return ok and v == true
+end
+
+-- Row label and detail for a Missing rewards row when reward data is not ready.
+-- Returns nil, nil when the reward data is loaded.
+function RW.MissingRewardsCopy()
+  if db then return nil, nil end
+  if RW.CombatLockdown() then
+    return "Missing rewards (load out of combat)",
+      "The reward data loads out of combat. Click the Missing rewards row again after the fight."
+  end
+  if not missLoadTried then
+    RW.Load()
+    missLoadTried = true
+  end
+  if db then return nil, nil end
+  local err = loadErr or "Reward data did not load."
+  local row = "Missing rewards"
+  if type(err) == "string" and err:find("needs ", 1, true) and err:find("turned off", 1, true) then
+    row = "Missing rewards (required addon turned off)"
+  elseif type(err) == "string" and err:find("turned off", 1, true) then
+    row = "Missing rewards (Reward DB turned off)"
+  elseif type(err) == "string" and err:find("folder is missing", 1, true) then
+    row = "Missing rewards (Reward DB missing)"
+  elseif type(err) == "string" and err:find("out of combat", 1, true) then
+    row = "Missing rewards (load out of combat)"
+  end
+  return row, err
 end
 
 function RW.AdoptData(t)
   db, loadErr = nil, nil
+  missLoadTried = false
   return adopt(t)
 end
 
@@ -243,6 +288,7 @@ function RW.ResetIndex()
 end
 
 local function fold(s)
+  if ns.SearchNorm then return ns.SearchNorm(s) end
   if type(s) ~= "string" then return "" end
   return (s:lower():gsub("^%s+", ""):gsub("%s+$", ""))
 end
@@ -334,8 +380,9 @@ end
 -- keep(qid) -> bool (player / faction / status filter from the Quests tab).
 -- Returns hits { {item=, qid=, choice=, n=, prefix=} } and the total count.
 function RW.Search(query, filters, keep)
-  local q = fold(query)
-  local hasText = #q >= RW.MIN_LETTERS and not tonumber(q)
+  local q = ns.SearchQuery and ns.SearchQuery(query) or fold(query)
+  local raw = ns.SearchNorm and ns.SearchNorm(query) or q
+  local hasText = not (ns.SearchIsEmpty and ns.SearchIsEmpty(query)) and #q >= RW.MIN_LETTERS and not tonumber(q)
   local active = RW.FilterActive(filters)
   if not hasText and not active then return {}, 0, 0 end
   local cap = active and RW.FILTER_CAP or RW.GROUP_CAP
@@ -345,15 +392,26 @@ function RW.Search(query, filters, keep)
   for i = 1, #idx do
     local r = idx[i]
     local at = 1
-    if hasText then at = r.fold:find(q, 1, true) end
+    local rank = 1
+    if hasText then
+      if ns.SearchPrefixRank then
+        rank = ns.SearchPrefixRank(r.fold, q, raw)
+        at = rank ~= nil
+      else
+        at = r.fold:find(q, 1, true)
+        rank = at and 1 or 0
+      end
+    end
     if at and RW.Matches(r, filters) and (not keep or keep(r.qid)) then
       total = total + 1
-      if at == 1 then pre[#pre + 1] = r else sub[#sub + 1] = r end
+      r.rank = rank
+      if rank > 0 then pre[#pre + 1] = r else sub[#sub + 1] = r end
     end
   end
   local qlv = ns.Quest_Get and function(id) local qq = ns.Quest_Get(id); return qq and tonumber(qq.lv) or 0 end
     or function() return 0 end
   local function order(a, b)
+    if (a.rank or 0) ~= (b.rank or 0) then return (a.rank or 0) > (b.rank or 0) end
     local la, lb = qlv(a.qid), qlv(b.qid)
     if la ~= lb then return la < lb end
     if a.fold ~= b.fold then return a.fold < b.fold end
@@ -510,8 +568,9 @@ end
 -- Same text rules and filters as RW.Search (no quest keep: drops are not
 -- faction-bound). Returns hits { {item=, inst=, boss=, prefix=} }, total, cap.
 function RW.DropSearch(query, filters)
-  local q = fold(query)
-  local hasText = #q >= RW.MIN_LETTERS and not tonumber(q)
+  local q = ns.SearchQuery and ns.SearchQuery(query) or fold(query)
+  local raw = ns.SearchNorm and ns.SearchNorm(query) or q
+  local hasText = not (ns.SearchIsEmpty and ns.SearchIsEmpty(query)) and #q >= RW.MIN_LETTERS and not tonumber(q)
   local active = RW.FilterActive(filters)
   if not hasText and not active then return {}, 0, 0 end
   local cap = active and RW.FILTER_CAP or RW.GROUP_CAP
@@ -521,13 +580,24 @@ function RW.DropSearch(query, filters)
   for i = 1, #idx do
     local r = idx[i]
     local at = 1
-    if hasText then at = r.fold:find(q, 1, true) end
+    local rank = 1
+    if hasText then
+      if ns.SearchPrefixRank then
+        rank = ns.SearchPrefixRank(r.fold, q, raw)
+        at = rank ~= nil
+      else
+        at = r.fold:find(q, 1, true)
+        rank = at and 1 or 0
+      end
+    end
     if at and RW.Matches(r, filters) then
       total = total + 1
-      if at == 1 then pre[#pre + 1] = r else sub[#sub + 1] = r end
+      r.rank = rank
+      if rank > 0 then pre[#pre + 1] = r else sub[#sub + 1] = r end
     end
   end
   local function order(a, b)
+    if (a.rank or 0) ~= (b.rank or 0) then return (a.rank or 0) > (b.rank or 0) end
     if a.fold ~= b.fold then return a.fold < b.fold end
     if a.inst ~= b.inst then return tostring(a.inst) < tostring(b.inst) end
     return a.boss < b.boss

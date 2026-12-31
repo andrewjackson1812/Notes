@@ -2425,14 +2425,30 @@ function Logic.FilterByName(list, text)
     if type(list) ~= "table" then
         return {}
     end
-    text = type(text) == "string" and string.lower((text:gsub("^%s+", ""):gsub("%s+$", ""))) or ""
+    if ns.SearchIsEmpty and ns.SearchIsEmpty(text) then
+        return list
+    end
+    if type(text) == "string" then
+        if ns.SearchQuery then
+            text = ns.SearchQuery(text)
+        else
+            text = string.lower((text:gsub("^%s+", ""):gsub("%s+$", "")))
+        end
+    else
+        text = ""
+    end
     if text == "" then
         return list
     end
     local out = {}
     for i = 1, #list do
         local n = list[i] and list[i].name
-        if type(n) == "string" and string.find(string.lower(n), text, 1, true) then
+        local hay = nil
+        if type(n) == "string" then
+            hay = list[i].searchFold or (ns.SearchNorm and ns.SearchNorm(n)) or string.lower(n)
+            list[i].searchFold = hay
+        end
+        if hay and ((ns.SearchFindNorm and ns.SearchFindNorm(hay, text)) or string.find(hay, text, 1, true)) then
             out[#out + 1] = list[i]
         end
     end

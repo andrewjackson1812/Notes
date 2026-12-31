@@ -26,6 +26,7 @@ QS.SHADE_MIN = 2.0
 QS.SHADE_MAX = 25.0
 
 local function fold(s)
+  if ns.SearchNorm then return ns.SearchNorm(s) end
   if type(s) ~= "string" then return "" end
   return (s:lower():gsub("^%s+", ""):gsub("%s+$", ""))
 end
@@ -352,18 +353,18 @@ QS.KIND_WORD = { n = "NPC", o = "Object", i = "Quest item", z = "Place" }
 -- (groups with no hit are left out). Quests are searched by Quest_Browse.
 function QS.Search(query, opts)
   opts = opts or {}
-  local q = fold(query)
+  local q = ns.SearchQuery and ns.SearchQuery(query) or fold(query)
   local out = {}
-  if #q < QS.MIN_LETTERS or tonumber(q) then return out end
+  if (ns.SearchIsEmpty and ns.SearchIsEmpty(query)) or #q < QS.MIN_LETTERS or tonumber(q) then return out end
   local idx = QS.BuildIndex()
   local pre, sub, count = {}, {}, {}
   for _, g in ipairs(QS.GROUPS) do pre[g.kind] = {}; sub[g.kind] = {}; count[g.kind] = 0 end
   for i = 1, #idx do
     local r = idx[i]
-    local at = r.fold:find(q, 1, true)
+    local at = (ns.SearchFindNorm and ns.SearchFindNorm(r.fold, q)) or r.fold:find(q, 1, true)
     if at then
       count[r.kind] = count[r.kind] + 1
-      if at == 1 then
+      if (ns.SearchIsPrefix and ns.SearchIsPrefix(r.fold, at)) or at == 1 then
         if #pre[r.kind] < QS.GROUP_CAP then pre[r.kind][#pre[r.kind] + 1] = r end
       elseif #sub[r.kind] < QS.GROUP_CAP then
         sub[r.kind][#sub[r.kind] + 1] = r

@@ -8,6 +8,7 @@ local _, ns = ...
 ns.PROF_DB_ADDON = "ForeverPriceNotes_ProfDB"
 
 local catalog, loadErr, loaded
+local profFoldCache = {}
 local getRootDB
 local learned = {} -- name lower -> true, filled after the player opens a profession window
 local evFrame
@@ -144,6 +145,7 @@ local function adopt(t)
   catalog = t
   loaded = true
   loadErr = nil
+  profFoldCache = {}
   return true
 end
 
@@ -160,11 +162,9 @@ function ns.Prof_Load()
     return false
   end
   loadErr = nil
-  local ok
-  if C_AddOns and C_AddOns.LoadAddOn then
-    ok = pcall(C_AddOns.LoadAddOn, ns.PROF_DB_ADDON)
-  elseif LoadAddOn then
-    ok = pcall(LoadAddOn, ns.PROF_DB_ADDON)
+  local loaded, reason, pcallOk, pcallErr
+  if ns.CallLoadAddOn then
+    loaded, reason, pcallOk, pcallErr = ns.CallLoadAddOn(ns.PROF_DB_ADDON)
   else
     loadErr = "Profession data could not be loaded (no LoadAddOn)."
     return false
@@ -172,11 +172,13 @@ function ns.Prof_Load()
   if type(ForeverPriceNotes_ProfDB) == "table" then
     return adopt(ForeverPriceNotes_ProfDB)
   end
-  if not ok then
-    loadErr = "Profession data could not be loaded."
+  if not pcallOk then
+    loadErr = pcallErr == "no LoadAddOn" and "Profession data could not be loaded (no LoadAddOn)."
+      or "Profession data could not be loaded."
     return false
   end
-  loadErr = "Profession data is not installed. The ForeverPriceNotes_ProfDB folder is missing."
+  loadErr = ns.DataAddonFailMessage(ns.PROF_DB_ADDON, loaded, reason,
+    "Profession data is not installed. The ForeverPriceNotes_ProfDB folder is missing.", "Profession data")
   return false
 end
 
@@ -371,14 +373,24 @@ function ns.Prof_SetSearch(text)
   db.profSearch = text
 end
 
+local function profFold(hay)
+  hay = tostring(hay or "")
+  local f = profFoldCache[hay]
+  if f then return f end
+  f = ns.SearchNorm and ns.SearchNorm(hay) or string.lower(hay)
+  profFoldCache[hay] = f
+  return f
+end
+
 local function matchesSearch(hay, q)
-  if not q or q == "" then
+  if not q or q == "" or (ns.SearchIsEmpty and ns.SearchIsEmpty(q)) then
     return true
   end
-  hay = string.lower(tostring(hay or ""))
-  q = string.lower(q)
+  hay = profFold(hay)
+  q = ns.SearchQuery and ns.SearchQuery(q) or string.lower(q)
+  if q == "" then return true end
   for word in string.gmatch(q, "%S+") do
-    if not string.find(hay, word, 1, true) then
+    if not ((ns.SearchFindNorm and ns.SearchFindNorm(hay, word)) or string.find(hay, word, 1, true)) then
       return false
     end
   end

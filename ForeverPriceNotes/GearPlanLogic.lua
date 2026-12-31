@@ -526,20 +526,32 @@ end
 -- every word must match; starts-with first, then shorter names; at most max results.
 function GP.Search(index, query, max)
   max = max or 30
-  query = trim(query):lower()
+  if ns.SearchIsEmpty and ns.SearchIsEmpty(query) then return {} end
+  local raw = ns.SearchNorm and ns.SearchNorm(trim(query)) or trim(query):lower()
+  query = ns.SearchQuery and ns.SearchQuery(trim(query)) or trim(query):lower()
   if #query < 2 then return {} end
   local words = {}
   for w in query:gmatch("%S+") do words[#words + 1] = w end
   local hits = {}
   for _, it in ipairs(index or {}) do
-    local n = type(it.name) == "string" and it.name:lower() or nil
+    local n = it.searchFold
+    if not n and type(it.name) == "string" then
+      n = ns.SearchNorm and ns.SearchNorm(it.name) or it.name:lower()
+      it.searchFold = n
+    end
     if n then
       local ok = true
-      for _, w in ipairs(words) do if not n:find(w, 1, true) then ok = false break end end
-      if ok then hits[#hits + 1] = { id = it.id, name = it.name, starts = n:sub(1, #query) == query } end
+      for _, w in ipairs(words) do
+        if not ((ns.SearchFindNorm and ns.SearchFindNorm(n, w)) or n:find(w, 1, true)) then ok = false break end
+      end
+      if ok then
+        local rank = ns.SearchPrefixRank and ns.SearchPrefixRank(n, query, raw) or 0
+        hits[#hits + 1] = { id = it.id, name = it.name, starts = rank > 0, typed = rank == 2 }
+      end
     end
   end
   table.sort(hits, function(a, b)
+    if a.typed ~= b.typed then return a.typed end
     if a.starts ~= b.starts then return a.starts end
     if #a.name ~= #b.name then return #a.name < #b.name end
     return a.name < b.name

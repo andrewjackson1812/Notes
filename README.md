@@ -1,6 +1,18 @@
-# Notes 0.20.7 (ForeverPriceNotes)
+# Notes 0.20.8 (ForeverPriceNotes)
 
 Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), a waypoint arrow, and an Explorer guide for remaining unexplored subzones. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+
+## 0.20.8
+
+- Quest search matches a group title (zone, dungeon, raid, wing) and lists every quest in that group that still passes the other filters. Searching `deadmines` lists all 6 Deadmines quests plus 92819 under Westfall.
+- While a search is active, each group header shows the matching quest count, including a closed wing, for example `The Deadmines (6)`. `Quests (N)` stays the unique match count. The search footer says `N rows`.
+- Group titles sort without a leading `The `, so The Deadmines sorts under D. The displayed title is unchanged.
+- While the Dungeon chip is on, dungeon-typed quests list only under their dungeon group.
+- Two area ids that resolve to the same displayed name no longer share a header, and titles never show a raw area id. Unnamed areas merge into one `Unknown zone` group. Area 133 shows `Gnomeregan (New Tinkertown Old)`.
+- Search trims spaces and ignores apostrophes and punctuation. A leading `The ` is stripped from the query only. A query that is only spaces or punctuation is no search. Data-addon load errors distinguish turned off, missing, corrupt, wrong version, and combat. The Missing rewards row uses that real error.
+- The Explorer waypoint arrow's `<` and `>` buttons stay clickable in combat. The arrow body, close, and Stop stay click-through in combat.
+- Search matches `ahn qiraj` and `van cleef`. A missing data folder is reported as missing even when the enable state is 0.
+- Quest World folds spawn names on first use, and prefix hits such as `The Black Anvil` rank before the result cap. Auction House exact search keeps spaces. `!item` shows the real Reward DB load error.
 
 ## 0.20.7
 

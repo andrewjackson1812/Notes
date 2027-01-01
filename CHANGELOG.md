@@ -6,7 +6,8 @@
 - `OnTextChanged` now ignores an unchanged non-user text change. `fitEditHeight` compares the cached `C.editSetH` / `C.editSetW` and calls `SetHeight` and `UpdateScrollChildRect` only when the size changes.
 - A fast drag keeps the press anchor. The first non-echo `OnCursorChanged` after `OnMouseDown` sets the anchor, even if the mouse has already moved more than 4 px.
 - Probe clears set `C.probing` so they do not fire a needless `OnTextChanged`. The scroll child is a plain Frame, the edit box calls `EnableMouse(true)`, and the popup moves from a title-bar drag region.
-- Opt-in `/pnotes chatcopylog on|off|clear` records OnTextChanged, SetHeight, OnMouseDown, OnCursorChanged, HighlightText, and OnMouseUp. Off by default, capped, and never stores chat text.
+- If the client lays the EditBox out taller than the height we set, the plain scroll child grows to that laid-out height so the last line can still be scrolled into view. If the view was already at the bottom, it stays there. The EditBox itself is never resized from that path.
+- Opt-in `/pnotes chatcopylog on|off|clear` records OnTextChanged, SetHeight, OnMouseDown, OnCursorChanged, HighlightText, and OnMouseUp, including the press position, the first OnCursorChanged, and the highlight range. Off by default, capped, and never stores chat text. `/pnotes chatcopylog` prints the kept entries even when logging is off.
 - Version 0.20.11 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/chat_copy/`. Checksums: `ForeverPriceNotes_v0.20.11.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.10 (31 Dec 2026): Explorer Forever coordinates and texture fallback

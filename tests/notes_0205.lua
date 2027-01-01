@@ -899,7 +899,7 @@ check("showLines probes rejected SetText", copySrc:find("sanitizeProtectedLines"
 check("OnTextChanged skips probing", copySrc:find("if C.probing then return end", 1, true) ~= nil)
 check("fitEditHeight updates scroll child", copySrc:find("UpdateScrollChildRect", 1, true) ~= nil)
 check("sanitizeProtectedLines uses pcall", copySrc:find("pcall(C.edit.SetText", 1, true) ~= nil)
-check("sanitizeProtectedLines always clears probing", copySrc:find("C.probing = false", 1, true) ~= nil)
+check("sanitizeProtectedLines restores the previous probe flag", copySrc:find("C.probing = prevProbe", 1, true) ~= nil)
 
 -- Probe SetText error must not leave C.probing stuck on.
 if C and C.edit then

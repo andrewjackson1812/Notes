@@ -180,13 +180,18 @@ local function fitEditHeight()
   local wrote = false
   if C.editSetH ~= want then
     C.editSetH = want
+    C.editGrowH = nil
     copyLog("SetHeight", "h=" .. tostring(want))
-    edit:SetHeight(want)
+    -- Scroll child first: a client OnSizeChanged from edit:SetHeight may grow it.
     if C.scrollChild and C.scrollChild.SetHeight then C.scrollChild:SetHeight(want) end
+    edit:SetHeight(want)
     wrote = true
   end
+  -- Width comes from Layout. Do not read the edit width back onto the scroll
+  -- child: the edit is anchored to that child, and a 0 from an unresolved
+  -- rect would collapse it. Only sync when the edit width is a real size.
   local w = plainNumber(edit.GetWidth and edit:GetWidth())
-  if w and C.editSetW ~= w then
+  if w and w > 20 and C.editSetW ~= w then
     C.editSetW = w
     if C.scrollChild and C.scrollChild.SetWidth then C.scrollChild:SetWidth(w) end
     wrote = true
@@ -237,6 +242,7 @@ end
 local function sanitizeProtectedLines(view)
   if not C.edit or type(view) ~= "table" then return 0 end
   local replaced = 0
+  local prevProbe = C.probing
   C.probing = true
   local ok = pcall(function()
     for i = 1, #view do
@@ -257,7 +263,7 @@ local function sanitizeProtectedLines(view)
       end
     end
   end)
-  C.probing = false
+  C.probing = prevProbe
   if not ok then
     return replaced
   end
@@ -273,9 +279,7 @@ local function showLines()
   C.shown = text
   C.protected = 0
   if C.edit then
-    C.probing = true
     clearEditForProbe()
-    C.probing = false
     C.edit:SetText(text)
     if #text > 0 and #editPlainText() == 0 then
       local n = sanitizeProtectedLines(view)
@@ -520,6 +524,28 @@ local function build()
   edit:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, 0)
   if edit.EnableMouse then edit:EnableMouse(true) end
   scroll:SetScrollChild(scrollChild)
+  -- The scroll child is a plain Frame, so the scroll range no longer follows the
+  -- EditBox. If the client lays the box out taller than the height we set, grow
+  -- the scroll child to match (the same guard as Core.lua's edit OnSizeChanged).
+  -- Never SetHeight the EditBox here: that would bring back the resize loop.
+  edit:SetScript("OnSizeChanged", function(_, _, h)
+    h = plainNumber(h)
+    local sc, setH = C.scrollChild, C.editSetH
+    if not h or not sc or not sc.SetHeight or not setH then return end
+    local childH = (h > setH + 1) and h or setH
+    if (C.editGrowH or setH) == childH then return end
+    local atBottom = false
+    if C.scroll and C.scroll.GetVerticalScroll and C.scroll.GetVerticalScrollRange then
+      local cur = plainNumber(C.scroll:GetVerticalScroll()) or 0
+      local range = plainNumber(C.scroll:GetVerticalScrollRange()) or 0
+      atBottom = cur >= range - 1
+    end
+    C.editGrowH = (childH ~= setH) and childH or nil
+    copyLog("ChildHeight", "h=" .. tostring(childH))
+    sc:SetHeight(childH)
+    if C.scroll and C.scroll.UpdateScrollChildRect then pcall(C.scroll.UpdateScrollChildRect, C.scroll) end
+    if atBottom then scrollToBottom() end
+  end)
   -- Lesson 19: focus only when the player clicks in the box.
   -- 0.17.0 in-game fix 2: click-and-drag selection, the same way as the main
   -- note box (0.3.3, lesson 18): the anchor is the client's own cursor right
@@ -532,7 +558,8 @@ local function build()
     local cx, cy
     if GetCursorPosition then cx, cy = GetCursorPosition() end
     local anchor = plainNumber(self.GetCursorPosition and self:GetCursorPosition())
-    copyLog("OnMouseDown", "nat=" .. tostring(anchor) .. " mx=" .. tostring(plainNumber(cx)) .. " my=" .. tostring(plainNumber(cy)))
+    copyLog("OnMouseDown", "press=" .. tostring(anchor) .. " nat=" .. tostring(anchor)
+      .. " mx=" .. tostring(plainNumber(cx)) .. " my=" .. tostring(plainNumber(cy)))
     C.drag = { downX = plainNumber(cx), downY = plainNumber(cy), anchor = anchor,
       pending = true, nat = anchor, moved = false, last = nil }
     C.sel = nil
@@ -556,8 +583,11 @@ local function build()
     -- Our own HighlightText can fire OnCursorChanged; never let it move the anchor.
     if d and not C.dragWriting then
       local now = plainNumber(self.GetCursorPosition and self:GetCursorPosition())
-      copyLog("OnCursorChanged", "nat=" .. tostring(now) .. " pending=" .. tostring(d.pending and true or false)
-        .. " moved=" .. tostring(d.moved and true or false))
+      local first = d.pending and true or false
+      copyLog("OnCursorChanged", "nat=" .. tostring(now) .. " first=" .. tostring(first)
+        .. " press=" .. tostring(d.anchor) .. " pending=" .. tostring(d.pending and true or false)
+        .. " moved=" .. tostring(d.moved and true or false)
+        .. " movedPx=" .. tostring(mouseMovedPx(d)))
       if now then
         -- 0.20.11: the first non-echo OnCursorChanged after OnMouseDown is the
         -- press anchor, even if the mouse has already moved more than 4 px.
@@ -740,7 +770,7 @@ function ns.ChatCopy_LogSlash(rest)
     say("Copy chat log is " .. (C.copyLogOn and "on" or "off") .. ", "
       .. tostring(copyLogCount()) .. (copyLogCount() == 1 and " entry so far." or " entries so far.")
       .. " /pnotes chatcopylog on|off|clear")
-    if C.copyLogOn and type(C.copyLog) == "table" and type(C.copyLog.log) == "table" then
+    if type(C.copyLog) == "table" and type(C.copyLog.log) == "table" then
       local k = C.copyLog
       local seq = tonumber(k.seq) or 0
       local max = tonumber(k.max) or COPYLOG_MAX

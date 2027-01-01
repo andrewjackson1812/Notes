@@ -61,7 +61,8 @@ Copy chat drag-select on Forever 1.60.1. Branch `cursor/fpn-0211-chat-copy-drag-
 - **Fast drag.** `applyDragSelection` does not clear `d.pending` before the press `OnCursorChanged`. The first non-echo `OnCursorChanged` after `OnMouseDown` sets `d.anchor`.
 - **Probe.** `clearEditForProbe` sets `C.probing` around `SetText("")`.
 - **Editor match.** The edit box calls `EnableMouse(true)`. The scroll child is a plain Frame; the edit is anchored TOPLEFT/TOPRIGHT to it and both grow together. Window dragging uses a title-bar drag region.
-- **Diagnostic.** `/pnotes chatcopylog on|off|clear` is off by default, capped at 200 entries, and never stores chat text.
+- **Laid-out height.** If the client lays the EditBox out more than 1 px taller than `C.editSetH`, the scroll child grows to that height and the scroll rect updates. The EditBox is never resized from `OnSizeChanged`. If the view was at the bottom, it stays there.
+- **Diagnostic.** `/pnotes chatcopylog on|off|clear` is off by default, capped at 200 entries, and never stores chat text. The log records the press position, the first `OnCursorChanged`, and `HighlightText` ranges. `/pnotes chatcopylog` prints the kept entries even when logging is off.
 - Targeted tests: `tests/chat_copy/notes_chat_copy_sim.lua` and `tests/chat_copy/chat_copy_check.py`. Checksums: `ForeverPriceNotes_v0.20.11.FILES.SHA256SUMS`.
 
 Files: `ForeverPriceNotes/ChatCopy.lua`, `Core.lua`, `Logic.lua`, TOC, docs, `tests/chat_copy/`, version pins in existing tests.

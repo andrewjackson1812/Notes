@@ -456,8 +456,12 @@ ok("secret", lg:find("function B.Plain(v)\n  if B.IsSecret(v) then return nil en
 ok("secret", lg:find('if type(info) ~= "table" or B.IsSecret(info) then return nil end', 1, true) ~= nil, "SeasonTotal does not drop a secret table")
 
 local src = read(ADDON .. "/BGTracker.lua")
-ok("focus", src:find("SetAutoFocus(false)", 1, true) ~= nil and src:find("OnMouseDown", 1, true) ~= nil,
-  "tracker EditBox must SetAutoFocus(false) and take focus only from its own OnMouseDown")
+local editN, autoN = 0, 0
+for _ in src:gmatch('CreateFrame%("EditBox"') do editN = editN + 1 end
+for _ in src:gmatch("box:SetAutoFocus%(false%)") do autoN = autoN + 1 end
+ok("focus", editN == 1 and autoN == 1 and src:find('box:SetScript("OnMouseDown"', 1, true) ~= nil,
+  "tracker must create one EditBox, call SetAutoFocus(false) once, and take focus only from its own OnMouseDown: edits="
+    .. editN .. " auto=" .. autoN)
 
 
 -- ================================================================ review fixes (Claude, PR #6)

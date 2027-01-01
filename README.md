@@ -4,7 +4,7 @@ Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide no
 
 ## 0.20.11
 
-- Copy chat click-and-drag selection works again on Forever 1.60.1. The box no longer resizes every frame, a fast drag keeps the press anchor, and `/pnotes chatcopylog` is an opt-in diagnostic that never stores chat text.
+- Copy chat click-and-drag selection works again on Forever 1.60.1. The box no longer resizes every frame, a fast drag keeps the press anchor, the last line stays reachable when the client lays the text out taller, and `/pnotes chatcopylog` is an opt-in diagnostic that never stores chat text.
 
 ## 0.20.10
 

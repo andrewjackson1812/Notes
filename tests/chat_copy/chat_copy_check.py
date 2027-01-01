@@ -94,7 +94,15 @@ def main():
     addon = sys.argv[1]
     code, out, kinds = run(addon)
     print(out.strip())
-    bad = code != 0
+    bad = False
+    m = re.search(r"notes_chat_copy: TOTAL (\d+) passed, (\d+) failed", out)
+    if m:
+        print(f"chat_copy_check sim total: {m.group(1)} passed, {m.group(2)} failed")
+    else:
+        print("FAIL [sim_total] notes_chat_copy did not print a TOTAL pass count")
+        bad = True
+    if code != 0:
+        bad = True
     parent = os.path.dirname(os.path.abspath(addon))
     red = 0
     for mid, edits, kind in MUTANTS:
@@ -124,6 +132,8 @@ def main():
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     print(f"chat_copy_check: {'FAIL' if bad else 'PASS'} ({red}/{len(MUTANTS)} red mutants fail as expected)")
+    if m:
+        print(f"chat_copy_check TOTAL: sim {m.group(1)} passed, {m.group(2)} failed; mutants {red}/{len(MUTANTS)}")
     return 1 if bad else 0
 
 

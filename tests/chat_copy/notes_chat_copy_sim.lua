@@ -1,6 +1,7 @@
 -- Notes 0.17.0 copy chat check. Usage: lua5.1 notes_chat_copy_sim.lua --addon <ForeverPriceNotes dir>
 -- Findings: [secret] [strip] [ring] [source] [format] [line] [selection] [plan] [autofocus]
 --           [focus] [close] [insert] [clipboard] [taint] [button] [layout] [version]
+--           [resize] [drag] [scroll]
 local here = arg[0]:match("^(.*)/[^/]+$") or "."
 local A = {}
 do local i = 1 while i <= #arg do A[arg[i]:gsub("^%-%-", "")] = arg[i + 1]; i = i + 2 end end
@@ -54,10 +55,15 @@ do
       if f._name == "ForeverPriceNotesChatCopyEdit" then
         local rawH = f.SetHeight
         f._fpnHeightModel = true
+        f._fpnLaidOutExtra = 3
         f.SetHeight = function(self, h)
           rawH(self, h)
-          self._h = (tonumber(h) or 0) + 3
+          local extra = tonumber(self._fpnLaidOutExtra) or 3
+          self._h = (tonumber(h) or 0) + extra
           self._fpnPendingTC = true
+          if self._scripts.OnSizeChanged then
+            self._scripts.OnSizeChanged(self, self:GetWidth(), self._h)
+          end
         end
       end
     end
@@ -931,6 +937,60 @@ do
   edit._scripts.OnMouseUp(edit, "LeftButton")
   ok("drag", C.sel and C.sel.a == 5993, "fast-drag selection starts at the press position, got " .. tostring(C.sel and C.sel.a))
 
+  -- m1: no press OnCursorChanged at all. Anchor stays at the pre-press cursor.
+  ns.ChatCopy_Refresh()
+  flushTimers()
+  idleFrame()
+  text = edit:GetText() or ""
+  edit._cursor = #text
+  edit._hl = nil
+  mouse.x, mouse.y, btnDown = 100, 100, true
+  edit._scripts.OnMouseDown(edit, "LeftButton")
+  mouse.x = 160
+  tick()
+  btnDown = false
+  edit._scripts.OnMouseUp(edit, "LeftButton")
+  local emptyHl = edit._hl == nil or edit._hl[1] == edit._hl[2]
+  ok("drag", C.sel == nil and emptyHl,
+    "fast drag with no press OnCursorChanged makes no highlight: sel "
+      .. tostring(C.sel and (C.sel.a .. "," .. C.sel.b) or "nil")
+      .. " hl " .. tostring(edit._hl and (edit._hl[1] .. "," .. edit._hl[2]) or "none"))
+
+  -- m1: press OnCursorChanged arrives in the same frame as the press.
+  edit._cursor = #text
+  edit._hl = nil
+  mouse.x, mouse.y, btnDown = 100, 100, true
+  edit._scripts.OnMouseDown(edit, "LeftButton")
+  clientCursor(5993)
+  ok("drag", C.drag and C.drag.anchor == 5993 and C.drag.pending == false,
+    "same-frame press OnCursorChanged sets the anchor to 5993, got " .. tostring(C.drag and C.drag.anchor))
+  mouse.x = 180
+  clientCursor(#text)
+  tick()
+  btnDown = false
+  edit._scripts.OnMouseUp(edit, "LeftButton")
+  ok("drag", C.sel and C.sel.a == 5993 and C.sel.b == 6022,
+    "same-frame press drag selects 5993..6022, got " .. tostring(C.sel and (C.sel.a .. "," .. C.sel.b) or "nil"))
+
+  -- M1: a +14 px laid-out difference must leave the last line reachable.
+  local viewH = tonumber(scroll.GetHeight and scroll:GetHeight()) or 0
+  scroll:SetVerticalScroll(0)
+  local beforeRange = tonumber(scroll.GetVerticalScrollRange and scroll:GetVerticalScrollRange()) or 0
+  scroll:SetVerticalScroll(beforeRange)
+  edit._fpnLaidOutExtra = 14
+  local setHNow = C.editSetH
+  edit:SetHeight(setHNow)
+  local childH = C.scrollChild and C.scrollChild:GetHeight() or 0
+  local editH = edit:GetHeight() or 0
+  ok("scroll", childH + 0.5 >= editH,
+    "scroll child grows to the laid-out text height: child=" .. tostring(childH) .. " edit=" .. tostring(editH))
+  local range = tonumber(scroll.GetVerticalScrollRange and scroll:GetVerticalScrollRange()) or 0
+  ok("scroll", range + viewH + 0.5 >= childH,
+    "last line is reachable: range=" .. tostring(range) .. " view=" .. tostring(viewH) .. " child=" .. tostring(childH))
+  local cur = tonumber(scroll.GetVerticalScroll and scroll:GetVerticalScroll()) or 0
+  ok("scroll", cur >= range - 1, "view stays pinned to the bottom after the child grows, scroll=" .. tostring(cur) .. " range=" .. tostring(range))
+  edit._fpnLaidOutExtra = 3
+
   -- Diagnostic log: opt-in, capped, never stores chat text.
   ok("resize", C.copyLogOn ~= true, "chatcopylog stays off until /pnotes chatcopylog on")
   local said = {}
@@ -938,6 +998,8 @@ do
   C.api = { say = function(m) said[#said + 1] = m end, noteReady = function() return false end }
   ns.ChatCopy_LogSlash("on")
   ok("resize", C.copyLogOn == true, "chatcopylog on enables the log")
+  mouse.x, mouse.y, btnDown = 100, 100, true
+  edit._cursor = 10
   edit._scripts.OnMouseDown(edit, "LeftButton")
   clientCursor(10)
   mouse.x = 140
@@ -950,7 +1012,12 @@ do
   if type(k) == "table" and type(k.log) == "table" then
     for i = 1, #k.log do blob = blob .. tostring(k.log[i] or "") .. "\n" end
   end
-  ok("resize", blob:find("OnMouseDown", 1, true) ~= nil, "chatcopylog records OnMouseDown")
+  ok("resize", blob:find("OnMouseDown", 1, true) ~= nil and blob:find("press=", 1, true) ~= nil,
+    "chatcopylog records the press position")
+  ok("resize", blob:find("OnCursorChanged", 1, true) ~= nil and blob:find("first=", 1, true) ~= nil,
+    "chatcopylog records the first OnCursorChanged")
+  ok("resize", blob:find("HighlightText", 1, true) ~= nil and blob:find("a=", 1, true) ~= nil,
+    "chatcopylog records HighlightText ranges")
   ok("resize", blob:find("discord.gg", 1, true) == nil and blob:find("Ima Gaslighter", 1, true) == nil
     and blob:find(TOKEN, 1, true) == nil, "chatcopylog never stores chat text")
   local seq = k and tonumber(k.seq) or 0
@@ -964,6 +1031,11 @@ do
   ok("resize", kept <= 200, "chatcopylog caps entries at 200, kept " .. kept)
   ns.ChatCopy_LogSlash("off")
   ok("resize", C.copyLogOn ~= true, "chatcopylog off disables the log")
+  said = {}
+  ns.ChatCopy_LogSlash("")
+  local printed = table.concat(said, "\n")
+  ok("resize", printed:find("Copy chat log is off", 1, true) ~= nil and printed:find("OnTextChanged", 1, true) ~= nil,
+    "chatcopylog prints entries while logging is off")
   C.api = prevApi
 
   edit.SetText = rawSet
@@ -976,5 +1048,6 @@ do
   ns.ChatCopy_Close()
 end
 
+print(string.format("notes_chat_copy: TOTAL %d passed, %d failed", passes, fails))
 print(string.format("notes_chat_copy: %d passed, %d failed", passes, fails))
 if fails > 0 then os.exit(1) end

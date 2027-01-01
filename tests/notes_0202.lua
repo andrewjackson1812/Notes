@@ -31,9 +31,9 @@ do
   local chunk, err = loadfile(root .. "/ForeverPriceNotes/Logic.lua")
   if not chunk then error(err) end
   chunk("ForeverPriceNotes", ns)
-  check("version 0.20.9", ns.VERSION == "0.20.9", ns.VERSION)
+  check("version 0.20.10", ns.VERSION == "0.20.10", ns.VERSION)
   local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
-  check("toc version 0.20.9", toc:find("## Version: 0.20.9", 1, true) ~= nil)
+  check("toc version 0.20.10", toc:find("## Version: 0.20.10", 1, true) ~= nil)
   check("toc interface 16001", toc:find("## Interface: 16001", 1, true) ~= nil)
 end
 
@@ -445,7 +445,7 @@ fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD", true, false)
 
 
-check("loaded version", ns.VERSION == "0.20.9", ns.VERSION)
+check("loaded version", ns.VERSION == "0.20.10", ns.VERSION)
 
 local mouseX, mouseY = 120, 420
 _G.GetCursorPosition = function() return mouseX, mouseY end

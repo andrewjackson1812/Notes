@@ -75,6 +75,11 @@ MUTANTS = [
     ("drag_backwards_unordered", [(CC, '  if b < a then a, b = b, a end\n  local key = a .. ":" .. b\n', '  local key = a .. ":" .. b\n')], "drag"),
     ("drag_sel_not_recorded",
      [(CC, '  C.sel = (b > a) and { text = boxText(), a = a, b = b } or nil\nend\n', 'end\n')], "drag"),
+    # 0.20.11: Forever 1.60.1 resize loop and fast-drag anchor
+    ("no_unchanged_text_guard",
+     [(CC, "    if text == C.lastSeenText and userInput ~= true then\n      return\n    end\n", "")], "resize"),
+    ("fit_compares_getheight",
+     [(CC, "  if C.editSetH ~= want then\n", "  if plainNumber(edit:GetHeight()) ~= want then\n")], "resize"),
 ]
 
 

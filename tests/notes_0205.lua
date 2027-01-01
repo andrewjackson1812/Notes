@@ -237,9 +237,9 @@ loadAddon("ForeverPriceNotes/ExplorerData.lua", ns)
 loadAddon("ForeverPriceNotes/ExplorerLogic.lua", ns)
 loadAddon("ForeverPriceNotes/Explorer.lua", ns)
 
-check("version 0.20.10", ns.VERSION == "0.20.10", ns.VERSION)
+check("version 0.20.11", ns.VERSION == "0.20.11", ns.VERSION)
 local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
-check("toc version 0.20.10", toc:find("## Version: 0.20.10", 1, true) ~= nil)
+check("toc version 0.20.11", toc:find("## Version: 0.20.11", 1, true) ~= nil)
 check("toc loads ExplorerData", toc:find("ExplorerData.lua", 1, true) ~= nil)
 check("toc loads ExplorerLogic", toc:find("ExplorerLogic.lua", 1, true) ~= nil)
 check("toc loads Explorer", toc:find("Explorer.lua", 1, true) ~= nil)
@@ -819,6 +819,12 @@ if C and C.scroll then
     rectCalls = rectCalls + 1
   end
 end
+-- 0.20.11: UpdateScrollChildRect runs only when the box size changes.
+if C and C.frame and ns.ChatCopy_Layout then
+  local h = C.frame.GetHeight and C.frame:GetHeight() or 340
+  C.frame:SetHeight(h + 24)
+  ns.ChatCopy_Layout()
+end
 
 local textChanged = 0
 local churnDuringProbe = 0
@@ -910,7 +916,7 @@ if C and C.edit then
   C.edit.SetText = origSet
   local beforeRect = rectCalls
   C.probing = false
-  C.edit:SetText("after probe error")
+  C.edit:SetText(string.rep("after probe error line\n", 40))
   check("OnTextChanged works after probe error", rectCalls > beforeRect, rectCalls)
 end
 

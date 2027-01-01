@@ -32,7 +32,7 @@ local function check(name, cond)
   end
 end
 
-check("version", ns.VERSION == "0.16.0")
+check("version", ns.VERSION == "0.20.11")
 
 -- Reagent strings.
 local parsed = M.Parse("2996:1,2320:1,2324:1")
@@ -190,7 +190,7 @@ for i = 1, #refs do
 end
 check("plus token", plus == 4 and vend == 1 and #refs == 2)
 local rw = ForeverPriceNotes_RewardDB
-check("reward version", rw.version == "0.4.2")
+check("reward version", rw.version == "0.4.3")
 check("vendor append start", rw.vendors[114] and rw.vendors[114][1] == "Alexandra Bolero")
 check("vendor append end", rw.vendors[257] ~= nil and rw.vendors[258] == nil)
 check("note append", type(rw.notes[130]) == "string" and type(rw.notes[243]) == "string" and rw.notes[244] == nil)

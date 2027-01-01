@@ -53,9 +53,9 @@ end
 do
   local main = {}
   loadAddon("ForeverPriceNotes/Logic.lua", main)
-  check("version 0.19.3", main.VERSION == "0.19.3", main.VERSION)
+  check("version 0.20.11", main.VERSION == "0.20.11", main.VERSION)
   local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
-  check("toc version 0.19.3", toc:find("## Version: 0.19.3", 1, true) ~= nil)
+  check("toc version 0.20.11", toc:find("## Version: 0.20.11", 1, true) ~= nil)
   check("toc interface 16001", toc:find("## Interface: 16001", 1, true) ~= nil)
 end
 

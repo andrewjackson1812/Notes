@@ -450,13 +450,14 @@ local set = read(ADDON .. "/SettingsLogic.lua")
 ok("wire", core:find('cmd == "bgtracker"', 1, true) and core:find('cmd == "bglog"', 1, true) and core:find("ns.BGTracker_Init", 1, true), "Core.lua slash/init wiring missing")
 ok("wire", toc:find("BGTrackerLogic.lua", 1, true) and toc:find("BGTracker.lua", 1, true), "TOC missing BG tracker files")
 ok("wire", set:find('id = "pn_bgtracker"', 1, true) and set:find('id = "pn_bgtracker_lock"', 1, true), "Settings entries missing")
-ok("wire", toc:find("## Version: 0.19.1", 1, true) ~= nil, "TOC version is not 0.19.1")
+ok("wire", toc:find("## Version: 0.20.11", 1, true) ~= nil, "TOC version is not 0.20.11")
 local lg = read(ADDON .. "/BGTrackerLogic.lua")
 ok("secret", lg:find("function B.Plain(v)\n  if B.IsSecret(v) then return nil end", 1, true) ~= nil, "B.Plain does not drop secret values")
 ok("secret", lg:find('if type(info) ~= "table" or B.IsSecret(info) then return nil end', 1, true) ~= nil, "SeasonTotal does not drop a secret table")
 
 local src = read(ADDON .. "/BGTracker.lua")
-ok("focus", not src:find("SetFocus", 1, true) and not src:find("EditBox", 1, true), "tracker touches keyboard focus")
+ok("focus", src:find("SetAutoFocus(false)", 1, true) ~= nil and src:find("OnMouseDown", 1, true) ~= nil,
+  "tracker EditBox must SetAutoFocus(false) and take focus only from its own OnMouseDown")
 
 
 -- ================================================================ review fixes (Claude, PR #6)

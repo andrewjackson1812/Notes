@@ -129,9 +129,9 @@ loadAddon("ForeverPriceNotes/Logic.lua", ns)
 loadAddon("ForeverPriceNotes/ExplorerLogic.lua", ns)
 loadAddon("ForeverPriceNotes/Explorer.lua", ns)
 
-check("version 0.20.10", ns.VERSION == "0.20.10", ns.VERSION)
+check("version 0.20.11", ns.VERSION == "0.20.11", ns.VERSION)
 local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
-check("toc version 0.20.10", toc:find("## Version: 0.20.10", 1, true) ~= nil)
+check("toc version 0.20.11", toc:find("## Version: 0.20.11", 1, true) ~= nil)
 
 local function layer(strata, level)
   return ns.Explorer_WorldButtonLayer(strata, level)

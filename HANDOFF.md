@@ -1,12 +1,12 @@
-# Notes (ForeverPriceNotes) 0.20.10: handoff notes
+# Notes (ForeverPriceNotes) 0.20.11: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.10** (Interface 16001). This branch is 0.20.10 (Explorer Forever coordinates and texture fallback), based on `main` at 0.20.9.
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6, 0.20.7, 0.20.8, 0.20.9, and 0.20.10 are not installed or checked in game yet.
-- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), #24 (0.20.4), #25 (0.20.5), #26 (0.20.6), #27 (0.20.7), #28 (0.20.8), and #29 (0.20.9) are merged into `main`.
+- Version **0.20.11** (Interface 16001). This branch is 0.20.11 (Copy chat drag-select on Forever 1.60.1), based on `main` at 0.20.10.
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6, 0.20.7, 0.20.8, 0.20.9, 0.20.10, and 0.20.11 are not installed or checked in game yet.
+- Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), #24 (0.20.4), #25 (0.20.5), #26 (0.20.6), #27 (0.20.7), #28 (0.20.8), #29 (0.20.9), and #30 (0.20.10) are merged into `main`.
 
 ## What the addon does
 
@@ -52,6 +52,19 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › Source
 - WoW › versions
 - WoW › Claude
+
+## 0.20.11
+
+Copy chat drag-select on Forever 1.60.1. Branch `cursor/fpn-0211-chat-copy-drag-af22`, based on `main` at 0.20.10. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **Resize loop.** `OnTextChanged(self, userInput)` returns early when `C.probing` is set, and when the text equals `C.lastSeenText` and the change is not user input. `fitEditHeight` compares `C.editSetH` (and `C.editSetW` when the width changes), never `edit:GetHeight()`. `SetHeight` and `UpdateScrollChildRect` run only when the size changes.
+- **Fast drag.** `applyDragSelection` does not clear `d.pending` before the press `OnCursorChanged`. The first non-echo `OnCursorChanged` after `OnMouseDown` sets `d.anchor`.
+- **Probe.** `clearEditForProbe` sets `C.probing` around `SetText("")`.
+- **Editor match.** The edit box calls `EnableMouse(true)`. The scroll child is a plain Frame; the edit is anchored TOPLEFT/TOPRIGHT to it and both grow together. Window dragging uses a title-bar drag region.
+- **Diagnostic.** `/pnotes chatcopylog on|off|clear` is off by default, capped at 200 entries, and never stores chat text.
+- Targeted tests: `tests/chat_copy/notes_chat_copy_sim.lua` and `tests/chat_copy/chat_copy_check.py`. Checksums: `ForeverPriceNotes_v0.20.11.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/ChatCopy.lua`, `Core.lua`, `Logic.lua`, TOC, docs, `tests/chat_copy/`, version pins in existing tests.
 
 ## 0.20.10
 

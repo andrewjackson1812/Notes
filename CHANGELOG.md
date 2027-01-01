@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.20.11 (1 Jan 2027): Copy chat drag-select on Forever 1.60.1
+
+- Click-dragging across a line in the Copy chat box highlights the text again. On Forever 1.60.1, a multi-line EditBox `SetHeight` fired `OnTextChanged(self, false)` on the next frame, and the laid-out height differed from the measure height plus 12, so the box resized every frame and wiped `HighlightText`.
+- `OnTextChanged` now ignores an unchanged non-user text change. `fitEditHeight` compares the cached `C.editSetH` / `C.editSetW` and calls `SetHeight` and `UpdateScrollChildRect` only when the size changes.
+- A fast drag keeps the press anchor. The first non-echo `OnCursorChanged` after `OnMouseDown` sets the anchor, even if the mouse has already moved more than 4 px.
+- Probe clears set `C.probing` so they do not fire a needless `OnTextChanged`. The scroll child is a plain Frame, the edit box calls `EnableMouse(true)`, and the popup moves from a title-bar drag region.
+- Opt-in `/pnotes chatcopylog on|off|clear` records OnTextChanged, SetHeight, OnMouseDown, OnCursorChanged, HighlightText, and OnMouseUp. Off by default, capped, and never stores chat text.
+- Version 0.20.11 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/chat_copy/`. Checksums: `ForeverPriceNotes_v0.20.11.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.20.10 (31 Dec 2026): Explorer Forever coordinates and texture fallback
 
 - Explorer arrow now points at the real Forever location of each unexplored area (Eastern Plaguelands was up to ~1,200 yards off); explored detection fallback now matches Forever's redrawn map art.

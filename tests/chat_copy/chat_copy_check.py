@@ -80,6 +80,8 @@ MUTANTS = [
      [(CC, "    if text == C.lastSeenText and userInput ~= true then\n      return\n    end\n", "")], "resize"),
     ("fit_compares_getheight",
      [(CC, "  if C.editSetH ~= want then\n", "  if plainNumber(edit:GetHeight()) ~= want then\n")], "resize"),
+    ("no_pin_to_bottom",
+     [(CC, "    if atBottom then scrollToBottom() end\n", "")], "scroll"),
 ]
 
 

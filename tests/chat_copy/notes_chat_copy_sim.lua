@@ -52,7 +52,56 @@ do
       -- Forever 1.60.1: SetHeight on the Copy chat EditBox leaves a laid-out
       -- height that differs from the value set. Install this before the
       -- window is built so the first SetHeight already uses the model.
-      if f._name == "ForeverPriceNotesChatCopyEdit" then
+      local frameName = f._name or (f.GetName and f:GetName())
+      if frameName == "ForeverPriceNotesChatCopyScroll" then
+        -- The kit harness has no ScrollFrame model: range and scroll can be
+        -- nil or no-ops. Model them here so the last-line checks are real.
+        f._fpnScrollModel = true
+        f._vscroll = 0
+        local function childHeight()
+          local child = f._scrollChild
+          if not child and f.GetScrollChild then child = f:GetScrollChild() end
+          return child and tonumber(child.GetHeight and child:GetHeight()) or 0
+        end
+        local function viewHeight()
+          return tonumber(f.GetHeight and f:GetHeight()) or 0
+        end
+        local function scrollRange()
+          local r = childHeight() - viewHeight()
+          if r < 0 then r = 0 end
+          return r
+        end
+        local function clampScroll(v)
+          v = tonumber(v) or 0
+          local r = scrollRange()
+          if v < 0 then v = 0 end
+          if v > r then v = r end
+          return v
+        end
+        f.GetVerticalScrollRange = function() return scrollRange() end
+        f.GetVerticalScroll = function(self) return self._vscroll or 0 end
+        f.SetVerticalScroll = function(self, v) self._vscroll = clampScroll(v) end
+        local rawRect = f.UpdateScrollChildRect
+        f.UpdateScrollChildRect = function(self, ...)
+          self._vscroll = clampScroll(self._vscroll or 0)
+          if type(rawRect) == "function" then return rawRect(self, ...) end
+        end
+        local rawSetChild = f.SetScrollChild
+        f.SetScrollChild = function(self, child)
+          self._scrollChild = child
+          if type(rawSetChild) == "function" then rawSetChild(self, child) end
+          if child and child.SetHeight and not child._fpnScrollChildWrapped then
+            child._fpnScrollChildWrapped = true
+            local rawH = child.SetHeight
+            child.SetHeight = function(c, h)
+              if type(rawH) == "function" then rawH(c, h) else c._h = h end
+              self._vscroll = clampScroll(self._vscroll or 0)
+            end
+          end
+          self._vscroll = clampScroll(self._vscroll or 0)
+        end
+      end
+      if frameName == "ForeverPriceNotesChatCopyEdit" then
         local rawH = f.SetHeight
         f._fpnHeightModel = true
         f._fpnLaidOutExtra = 3
@@ -973,22 +1022,37 @@ do
     "same-frame press drag selects 5993..6022, got " .. tostring(C.sel and (C.sel.a .. "," .. C.sel.b) or "nil"))
 
   -- M1: a +14 px laid-out difference must leave the last line reachable.
-  local viewH = tonumber(scroll.GetHeight and scroll:GetHeight()) or 0
-  scroll:SetVerticalScroll(0)
-  local beforeRange = tonumber(scroll.GetVerticalScrollRange and scroll:GetVerticalScrollRange()) or 0
+  ok("scroll", scroll._fpnScrollModel == true, "sim models the Copy chat ScrollFrame")
+  local viewH = tonumber(scroll:GetHeight()) or 0
+  local beforeRange = tonumber(scroll:GetVerticalScrollRange()) or 0
   scroll:SetVerticalScroll(beforeRange)
+  local pinnedBefore = (tonumber(scroll:GetVerticalScroll()) or 0) >= beforeRange - 1
+  ok("scroll", pinnedBefore and beforeRange > 0,
+    "setup starts at the bottom with a real scroll range, scroll="
+      .. tostring(scroll:GetVerticalScroll()) .. " range=" .. tostring(beforeRange))
   edit._fpnLaidOutExtra = 14
-  local setHNow = C.editSetH
-  edit:SetHeight(setHNow)
-  local childH = C.scrollChild and C.scrollChild:GetHeight() or 0
-  local editH = edit:GetHeight() or 0
+  edit:SetHeight(C.editSetH)
+  local childH = C.scrollChild and tonumber(C.scrollChild:GetHeight()) or 0
+  local editH = tonumber(edit:GetHeight()) or 0
   ok("scroll", childH + 0.5 >= editH,
     "scroll child grows to the laid-out text height: child=" .. tostring(childH) .. " edit=" .. tostring(editH))
-  local range = tonumber(scroll.GetVerticalScrollRange and scroll:GetVerticalScrollRange()) or 0
-  ok("scroll", range + viewH + 0.5 >= childH,
+  local range = tonumber(scroll:GetVerticalScrollRange()) or 0
+  ok("scroll", range > 0 and range + viewH + 0.5 >= childH,
     "last line is reachable: range=" .. tostring(range) .. " view=" .. tostring(viewH) .. " child=" .. tostring(childH))
-  local cur = tonumber(scroll.GetVerticalScroll and scroll:GetVerticalScroll()) or 0
-  ok("scroll", cur >= range - 1, "view stays pinned to the bottom after the child grows, scroll=" .. tostring(cur) .. " range=" .. tostring(range))
+  local cur = tonumber(scroll:GetVerticalScroll()) or 0
+  ok("scroll", pinnedBefore and cur >= range - 1,
+    "view stays pinned to the bottom after the child grows, scroll=" .. tostring(cur) .. " range=" .. tostring(range))
+
+  -- If the view was not at the bottom, growing the child must not jump it.
+  scroll:SetVerticalScroll(0)
+  local held = tonumber(scroll:GetVerticalScroll()) or 0
+  edit._fpnLaidOutExtra = 28
+  edit:SetHeight(C.editSetH)
+  local afterHold = tonumber(scroll:GetVerticalScroll()) or 0
+  local afterRange = tonumber(scroll:GetVerticalScrollRange()) or 0
+  ok("scroll", held == 0 and afterHold == 0 and afterRange > range,
+    "view that was not at the bottom does not jump, scroll=" .. tostring(afterHold)
+      .. " range=" .. tostring(afterRange))
   edit._fpnLaidOutExtra = 3
 
   -- Diagnostic log: opt-in, capped, never stores chat text.

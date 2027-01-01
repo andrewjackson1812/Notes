@@ -48,6 +48,18 @@ do
       f.SetToplevel = function(self, v) self._topLevel = v and true or false end
       f.SetCursorPosition = function(self, p) self._cursor = p end
       f.GetCursorPosition = function(self) return self._cursor or 0 end
+      -- Forever 1.60.1: SetHeight on the Copy chat EditBox leaves a laid-out
+      -- height that differs from the value set. Install this before the
+      -- window is built so the first SetHeight already uses the model.
+      if f._name == "ForeverPriceNotesChatCopyEdit" then
+        local rawH = f.SetHeight
+        f._fpnHeightModel = true
+        f.SetHeight = function(self, h)
+          rawH(self, h)
+          self._h = (tonumber(h) or 0) + 3
+          self._fpnPendingTC = true
+        end
+      end
     end
     return f
   end
@@ -778,23 +790,17 @@ do
   ok("resize", C.titleBar ~= nil, "title-bar drag region exists")
   ok("resize", f._drag == nil, "popup itself is not RegisterForDrag")
   ok("resize", edit.IsMouseEnabled == nil or edit:IsMouseEnabled() ~= false, "edit EnableMouse(true)")
+  ok("resize", edit._fpnHeightModel == true, "Forever height model was installed before the window was built")
 
-  -- Install the Forever 1.60.1 height model before the 128-line Refresh, so
-  -- the first SetHeight already leaves GetHeight different from the value set.
+  -- Count writes on top of the height model installed at CreateFrame time.
   local pendingTC = false
   local setH, rectN, measureN = 0, 0, 0
   local rawH = edit.SetHeight
-  local rawGetH = edit.GetHeight
   edit.SetHeight = function(self, h)
     setH = setH + 1
     rawH(self, h)
-    -- Client laid-out height differs from the value we set.
-    self._h = (tonumber(h) or 0) + 3
     pendingTC = true
     self._hl = nil
-  end
-  edit.GetHeight = function(self)
-    return rawGetH(self)
   end
 
   -- Forever 1.60.1 EditBox: reject a combined string that contains a KString.
@@ -905,14 +911,6 @@ do
     local fn = self._scripts and self._scripts.OnTextChanged
     if fn then fn(self, false) end
   end
-  -- Re-wrap SetHeight on the live edit after reopen (same widgets).
-  edit.SetHeight = function(self, h)
-    setH = setH + 1
-    rawH(self, h)
-    self._h = (tonumber(h) or 0) + 3
-    pendingTC = true
-    self._hl = nil
-  end
   ns.ChatCopy_Refresh()
   flushTimers()
   idleFrame()
@@ -970,7 +968,6 @@ do
 
   edit.SetText = rawSet
   edit.SetHeight = rawH
-  edit.GetHeight = rawGetH
   edit.GetStringHeight = rawGSH
   scroll.UpdateScrollChildRect = rawRect
   _G.GetCursorPosition, _G.IsMouseButtonDown = savedGCP, savedIMBD

@@ -819,12 +819,6 @@ if C and C.scroll then
     rectCalls = rectCalls + 1
   end
 end
--- 0.20.11: UpdateScrollChildRect runs only when the box size changes.
-if C and C.frame and ns.ChatCopy_Layout then
-  local h = C.frame.GetHeight and C.frame:GetHeight() or 340
-  C.frame:SetHeight(h + 24)
-  ns.ChatCopy_Layout()
-end
 
 local textChanged = 0
 local churnDuringProbe = 0
@@ -889,7 +883,16 @@ _G.FPN_TEST_REJECT_K = false
 if C then C.keepCodes = false end
 check("OnTextChanged ran", textChanged > 0, textChanged)
 check("OnTextChanged no churn during probing", churnDuringProbe == 0, churnDuringProbe)
-check("UpdateScrollChildRect called", rectCalls > 0, rectCalls)
+-- 0.20.11: UpdateScrollChildRect runs only when the box size changes.
+-- The Refresh calls above reuse the same short chat, so the size stays put.
+local sameSizeRect = rectCalls
+ns.ChatCopy_Refresh()
+check("UpdateScrollChildRect skipped when size unchanged", rectCalls == sameSizeRect, rectCalls)
+-- A Refresh whose text is taller than the view still updates the scroll child.
+for i = 1, 40 do chatMessages[i] = "Loot: tall line " .. i end
+local beforeTall = rectCalls
+ns.ChatCopy_Refresh()
+check("UpdateScrollChildRect called", rectCalls > beforeTall, rectCalls)
 
 local copySrc = readFile("ForeverPriceNotes/ChatCopy.lua")
 check("showLines probes rejected SetText", copySrc:find("sanitizeProtectedLines", 1, true) ~= nil)
@@ -916,8 +919,14 @@ if C and C.edit then
   C.edit.SetText = origSet
   local beforeRect = rectCalls
   C.probing = false
+  C.edit:SetText("after probe error")
+  check("OnTextChanged works after probe error", (C.edit:GetText() or "") == "after probe error" and C.probing ~= true,
+    C.edit:GetText())
+  -- The original short text does not have to change the box height. A taller
+  -- text after the probe error still updates the scroll child.
+  beforeRect = rectCalls
   C.edit:SetText(string.rep("after probe error line\n", 40))
-  check("OnTextChanged works after probe error", rectCalls > beforeRect, rectCalls)
+  check("OnTextChanged resizes after probe error when height changes", rectCalls > beforeRect, rectCalls)
 end
 
 check("HANDOFF lists merged PR 24", readFile("HANDOFF.md"):find("#24 (0.20.4)", 1, true) ~= nil)

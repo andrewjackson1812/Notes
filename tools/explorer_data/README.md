@@ -47,7 +47,7 @@ For Undercity and Timbermaw Hold, the current-art overlay sits at the same offse
 - `luac5.1 -p ExplorerData.lua`: OK.
 - `tests/notes_0205.lua` with the new file: 213 passed, 0 failed. The coordinate range check [0.02, 0.98] passes; new x runs from 0.0905 to 0.9394 and new y from 0.0492 to 0.9515.
 - Keyscan (`key_scan.sh --quick`): KEYSCAN: PASS.
-- Errors in yards use the Forever UiMapAssignment bounds: x yards = |Region_4 - Region_1|, y yards = |Region_3 - Region_0|.
+- Errors in yards use the Forever UiMapAssignment bounds: x yards = |Region_4 - Region_1|, y yards = |Region_3 - Region_0|. UiMapAssignment is only for that yards check. The generator does not read it.
 
 | | Areas | > 50 yd | > 200 yd | Max |
 |---|---|---|---|---|
@@ -57,11 +57,19 @@ For Undercity and Timbermaw Hold, the current-art overlay sits at the same offse
 Correction to the earlier investigation: that report gave 173 areas over 50 yards and 24 over 200, with Pestilent Scar at 800 yards. It had the two map axes swapped when turning pixels into yards. With the axes the right way round, the old file has 148 over 50 and 23 over 200. The cause and the fix are unchanged.
 
 ## Reproduce
+`--data` must be one of these two ExplorerData.lua files:
+- the 8-field file from Notes `main` `c74626c11981fc94e1c2352a5397df9d3b7cc151` (ForeverPriceNotes 0.20.9), SHA-256 `0920d62eb607840e132ffdabcb0f610241944b618e59ca196808971bd5d7a301`
+- the shipped 12-field `ForeverPriceNotes/ExplorerData.lua` from 0.20.10, SHA-256 `d7ce16b1eaf863a854ef3f799f5f63e08044587eccfa4a3c498164fb4a12e600`
+
+The generator accepts both forms. It rewrites x,y and writes or replaces fields 9-12. If zero area lines match, it exits before writing `--out` or `--centers`.
+
 ```text
-python3 gen_explorer_data.py --data <Notes>/ForeverPriceNotes/ExplorerData.lua --src <csv dir> --cache <tmp blp dir> --out ExplorerData.lua --centers explorer_centers.csv
+python3 tools/explorer_data/gen_explorer_data.py --data ForeverPriceNotes/ExplorerData.lua --src <csv dir> --cache <tmp blp dir> --out ExplorerData.lua --centers explorer_centers.csv
+python3 tools/explorer_data/gen_explorer_data.py --self-check
 ```
 The CSV dir needs these wago.tools files for build 1.60.1.71619: WorldMapOverlay, WorldMapOverlayTile, UiMapXMapArt, named `<Table>_1.60.1.71619.csv`.
 The textures are downloaded from `https://wago.tools/api/casc/<fileDataID>?version=1.60.1.71619` into the cache.
+`--self-check` parses every area line in the shipped 12-field file (549) and confirms the two rectangle overrides equal the shipped fields 9-12.
 
 ## Texture fallback and fields 9-12 (added Dec 31, 2026)
 
@@ -92,8 +100,7 @@ The textures are downloaded from `https://wago.tools/api/casc/<fileDataID>?versi
 Each area is now { overlayID, name, x, y, ox, oy, tw, th, cox, coy, ctw, cth }.
 - cox, coy, ctw, cth = offsetX, offsetY, textureWidth, textureHeight of the overlay on the zone's current art, matched by AreaID.
 - 547 areas use a current-art overlay, including Zul'Gurub. Its current overlay 5252 has no texture tiles, but it does have a rect: 483, 8, 256, 256.
-- 2 areas repeat the legacy rect because no current-art overlay shares an AreaID: Undercity (463, 361, 315, 235) and Timbermaw Hold (250, 106, 235, 270).
-- The current-art overlays at the same offset are 5007 (463, 361, 320, 256) and 5354 (250, 106, 256, 288). Both have different AreaIDs and flags 0. If GetExploredMapTextures returns those rects, these 2 areas still will not match. Matching on offset alone would match them, but it is not needed for the criteria path, which decides these areas whenever the criteria row exists.
+- 2 areas have no current-art overlay that shares an AreaID. The generator override table writes the current-art overlay at the same offset: Undercity uses overlay 5007, fields 9-12 = 463, 361, 320, 256; Timbermaw Hold uses overlay 5354, fields 9-12 = 250, 106, 256, 288.
 - Fields 1-8 are byte-identical to the previous output (SHA-256 89266ddd6231ed7a971024b80ef46271cf6296278faf565221b73820d66a4410).
 
 ### Spec for ExplorerLogic.lua
@@ -109,11 +116,11 @@ In rectExplored(exploredByRect, area), keep the exact comparison and check two k
 - tests/notes_0205.lua with the new file: 213 passed, 0 failed.
 - 549 areas. Fields 1-8 are byte-identical to the previous output, and the non-area, non-comment lines are identical.
 
-## 0.20.10 data edit after generation
+## 0.20.10 rectangle overrides
 
-The generator output SHA-256 is `d1f2d2c5e991d7472faf38424a2004612b392578e36d79f33b69c2f409626b15`. Notes 0.20.10 then sets fields 9-12 for the two areas that have no current-art overlay sharing an AreaID, using the current-art overlays at the same offsets:
+The first generator output SHA-256 was `d1f2d2c5e991d7472faf38424a2004612b392578e36d79f33b69c2f409626b15`. That output left the legacy rectangles in fields 9-12 for Undercity and Timbermaw Hold. The generator now applies those two current-art rectangles from `RECT_OVERRIDES`:
 
-- Undercity: `463, 361, 320, 256` (overlay 5007)
-- Timbermaw Hold: `250, 106, 256, 288` (overlay 5354)
+- Undercity (area 228): overlay 5007, `463, 361, 320, 256`
+- Timbermaw Hold (area 850): overlay 5354, `250, 106, 256, 288`
 
-The shipped `ForeverPriceNotes/ExplorerData.lua` includes that edit, documented in the file header. Re-running the generator writes the unedited rectangles; apply the two field updates again after a rebuild.
+A rebuild writes those shipped rows. The shipped `ForeverPriceNotes/ExplorerData.lua` SHA-256 is `d7ce16b1eaf863a854ef3f799f5f63e08044587eccfa4a3c498164fb4a12e600`.

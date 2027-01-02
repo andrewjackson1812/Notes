@@ -181,6 +181,7 @@ local function widget(name, typ, parent)
   function t:SetMinMaxValues(a, b) self._minv, self._maxv = a, b end
   function t:GetMinMaxValues() return self._minv or 0, self._maxv or 0 end
   function t:GetStringWidth() return #(tostring(self._text or "")) * 6 end
+  function t:GetLineHeight() return 12 end
   function t:GetStringHeight()
     if self._type == "FontString" then
       if not self._shown or (self._parent and self._parent.IsShown and not self._parent:IsShown()) then
@@ -369,6 +370,10 @@ _G.C_AddOns = {
     end
     if name == "ForeverPriceNotes_QuestDB" then
       loadLua("ForeverPriceNotes_QuestDB/QuestDB.lua")()
+      return true
+    end
+    if name == "ForeverPriceNotes_EnchantDB" then
+      loadLua("ForeverPriceNotes_EnchantDB/EnchantDB.lua")()
       return true
     end
     return false
@@ -968,6 +973,120 @@ for i = 1, #capturedIds do
 end
 check("New OK tracks the quest selected when New was clicked", trackedOrig)
 check("New OK does not track the later selection", trackedOther == false)
+
+local function slotValue()
+  local notes, placeholders, nNotes = nil, 0, 0
+  for i = 1, #UISpecialFrames do
+    local v = UISpecialFrames[i]
+    if v == "ForeverPriceNotesFrame" then nNotes = nNotes + 1; notes = v end
+    if v == "ForeverPriceNotesFrame_EscapeHeldForQuestPopup"
+        or v == "ForeverPriceNotesFrame_EscapeHeldForEnchantPanel" then
+      placeholders = placeholders + 1
+      notes = v
+    end
+  end
+  return notes, nNotes, placeholders, #UISpecialFrames
+end
+
+-- Deferred restore must not put Notes back while another popup still holds it.
+ns.Notes_ShowWindow()
+ns.Quests_SetShown(true)
+ns.Quests_SelectForTest(qid)
+flushTimers()
+local savedSpecial = {}
+for i = 1, #UISpecialFrames do savedSpecial[i] = UISpecialFrames[i] end
+UISpecialFrames[1] = "ForeverPriceNotesQuestTrackDrop"
+UISpecialFrames[2] = "ForeverPriceNotesRepDrop"
+UISpecialFrames[3] = "GameMenuFrame"
+UISpecialFrames[4] = "ForeverPriceNotesFrame"
+for i = 5, #savedSpecial do UISpecialFrames[i] = savedSpecial[i] end
+-- Drop any leftover copies of the moved names.
+local seen = {}
+local compact = {}
+for i = 1, #UISpecialFrames do
+  local v = UISpecialFrames[i]
+  if v and not seen[v] then
+    seen[v] = true
+    compact[#compact + 1] = v
+  end
+end
+for i = 1, #UISpecialFrames do UISpecialFrames[i] = nil end
+for i = 1, #compact do UISpecialFrames[i] = compact[i] end
+
+linkBtn = ns.Quests_LinkBtnForTest().button
+if ns.Quests_TrackDropForTest() then linkBtn:Click() end
+linkBtn:Click()
+check("race: Track dropdown open", ns.Quests_TrackDropForTest() ~= nil)
+linkBtn:Click()
+check("race: Track dropdown closed", ns.Quests_TrackDropForTest() == nil)
+local rep2 = ns.Quests_RepForTest()
+if ns.Quests_CloseRepDrop then ns.Quests_CloseRepDrop() end
+rep2.pick:Click()
+check("race: Rep dropdown open before deferred restore", _G.ForeverPriceNotesRepDrop and _G.ForeverPriceNotesRepDrop:IsShown())
+flushTimers()
+local raceSlot = slotValue()
+check("race: deferred restore leaves Notes held while Rep is open",
+  raceSlot ~= "ForeverPriceNotesFrame", raceSlot)
+if ns.Quests_CloseRepDrop then ns.Quests_CloseRepDrop() end
+flushTimers()
+local afterRace, nNotesRace = slotValue()
+check("race: Notes restored after the last popup closes", afterRace == "ForeverPriceNotesFrame" and nNotesRace == 1, afterRace)
+
+for i = 1, #UISpecialFrames do UISpecialFrames[i] = nil end
+for i = 1, #savedSpecial do UISpecialFrames[i] = savedSpecial[i] end
+
+-- Enchant placeholder interplay. Never append, never change table length.
+ns.Notes_ShowWindow()
+flushTimers()
+local len0 = #UISpecialFrames
+ns.SpecialFrames_HoldNotes("ForeverPriceNotesEnchantPanel")
+local enchSlot = slotValue()
+check("Enchant hold writes the Enchant placeholder", enchSlot == "ForeverPriceNotesFrame_EscapeHeldForEnchantPanel", enchSlot)
+ns.SpecialFrames_HoldNotes("ForeverPriceNotesQuestTrackDrop")
+ns.SpecialFrames_ReleaseNotes("ForeverPriceNotesQuestTrackDrop")
+flushTimers()
+local afterQuest = slotValue()
+check("quest release keeps the Enchant placeholder", afterQuest == "ForeverPriceNotesFrame_EscapeHeldForEnchantPanel", afterQuest)
+check("quest release adds no UISpecialFrames key", #UISpecialFrames == len0, #UISpecialFrames)
+ns.SpecialFrames_ReleaseNotes("ForeverPriceNotesEnchantPanel")
+flushTimers()
+local afterBoth, nAfterBoth = slotValue()
+check("last release restores exactly one ForeverPriceNotesFrame", afterBoth == "ForeverPriceNotesFrame" and nAfterBoth == 1, afterBoth)
+check("Enchant then quest release keeps table length", #UISpecialFrames == len0, #UISpecialFrames)
+
+ns.SpecialFrames_HoldNotes("ForeverPriceNotesQuestTrackDrop")
+local questSlot = slotValue()
+check("quest hold writes the quest placeholder", questSlot == "ForeverPriceNotesFrame_EscapeHeldForQuestPopup", questSlot)
+ns.SpecialFrames_HoldNotes("ForeverPriceNotesEnchantPanel")
+ns.SpecialFrames_ReleaseNotes("ForeverPriceNotesEnchantPanel")
+flushTimers()
+local stillQuest = slotValue()
+check("Enchant release keeps the quest placeholder", stillQuest == "ForeverPriceNotesFrame_EscapeHeldForQuestPopup", stillQuest)
+check("Enchant release adds no UISpecialFrames key", #UISpecialFrames == len0, #UISpecialFrames)
+ns.SpecialFrames_ReleaseNotes("ForeverPriceNotesQuestTrackDrop")
+flushTimers()
+local finalSlot, nFinal = slotValue()
+check("both released restores exactly one ForeverPriceNotesFrame", finalSlot == "ForeverPriceNotesFrame" and nFinal == 1, finalSlot)
+check("both released keeps table length", #UISpecialFrames == len0, #UISpecialFrames)
+
+-- Enchant panel Escape: panel closes, Notes stays; second Escape closes Notes.
+ns.Notes_ShowWindow()
+flushTimers()
+local opened = ns.Enchant_Open and ns.Enchant_Open(1, { parent = win, slotLabel = "Head" })
+check("Enchant panel opens for Escape test", opened == true)
+local panel = _G.ForeverPriceNotesEnchantPanel
+check("Enchant panel shown", panel and panel:IsShown())
+local enchHeld = slotValue()
+check("open Enchant panel holds Notes", enchHeld == "ForeverPriceNotesFrame_EscapeHeldForEnchantPanel", enchHeld)
+closeSpecialWindows()
+flushTimers()
+check("Escape closes Enchant panel", panel and not panel:IsShown())
+check("Escape with Enchant panel open leaves Notes open", win and win:IsShown())
+local restored = slotValue()
+check("Enchant Escape restores ForeverPriceNotesFrame", restored == "ForeverPriceNotesFrame", restored)
+closeSpecialWindows()
+flushTimers()
+check("second Escape after Enchant closes Notes", win and not win:IsShown())
 
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))

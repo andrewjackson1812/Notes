@@ -126,42 +126,16 @@ local INFO_MAX = 64
 local PANEL_NAME = "ForeverPriceNotesEnchantPanel"
 local MENU_NAME = "ForeverPriceNotesEnchantSpecMenu"
 local SLOT_MENU_NAME = "ForeverPriceNotesEnchantSlotMenu"
-local NOTES_NAME = "ForeverPriceNotesFrame"
-local HOLD_NAME = "ForeverPriceNotesFrame_EscapeHeldForEnchantPanel" -- never a real frame
 local function addSpecialFrame(name)
   if type(UISpecialFrames) ~= "table" then return end
   for i = 1, #UISpecialFrames do if UISpecialFrames[i] == name then return end end
   UISpecialFrames[#UISpecialFrames + 1] = name
 end
-local function specialIndex(name)
-  if type(UISpecialFrames) ~= "table" then return nil end
-  for i = 1, #UISpecialFrames do if UISpecialFrames[i] == name then return i end end
-  return nil
+local function onPanelShow()
+  if ns.SpecialFrames_HoldNotes then ns.SpecialFrames_HoldNotes(PANEL_NAME) end
 end
-local function holdNotesWindow()
-  if E.heldNotes then return end
-  local i = specialIndex(NOTES_NAME)
-  if i then UISpecialFrames[i] = HOLD_NAME; E.heldNotes = true end
-end
-local function restoreNotesWindow()
-  if not E.heldNotes then return end
-  E.heldNotes = false
-  local i = specialIndex(HOLD_NAME)
-  if i then
-    UISpecialFrames[i] = NOTES_NAME
-  elseif not specialIndex(NOTES_NAME) and type(UISpecialFrames) == "table" then
-    UISpecialFrames[#UISpecialFrames + 1] = NOTES_NAME
-  end
-end
-local function onPanelShow() holdNotesWindow() end
 local function onPanelHide()
-  if not E.heldNotes then return end
-  local ih, ip = specialIndex(HOLD_NAME), specialIndex(PANEL_NAME)
-  if ih and ip and ip < ih and C_Timer and C_Timer.After then
-    C_Timer.After(0, restoreNotesWindow) -- see the comment above: never inside the CloseSpecialWindows loop
-  else
-    restoreNotesWindow()
-  end
+  if ns.SpecialFrames_ReleaseNotes then ns.SpecialFrames_ReleaseNotes(PANEL_NAME) end
 end
 -- Returns true when Escape closed the spec/slot menu or the panel (the caller then leaves focus/window alone).
 function ns.Enchant_HandleEscape()

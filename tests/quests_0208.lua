@@ -1042,8 +1042,8 @@ if ns.KillLogic or ns.mobSearch then
   check("kill search ranks The Black Anvil first for the black", hits[1] == "The Black Anvil", hits[1])
 end
 
-check("version 0.20.13", ns.VERSION == "0.20.13", ns.VERSION)
-check("toc version 0.20.13", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.13", 1, true) ~= nil)
+check("version 0.20.14", ns.VERSION == "0.20.14", ns.VERSION)
+check("toc version 0.20.14", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.14", 1, true) ~= nil)
 
 print(string.format("%d passed, %d failed", passed, failed))
 if failed > 0 then os.exit(1) end

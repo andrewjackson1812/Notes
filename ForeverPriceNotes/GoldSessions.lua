@@ -1101,6 +1101,11 @@ function ns.Sessions_IsShown()
   return U.panel ~= nil and U.shownFlag == true
 end
 
+function ns.Sessions_SavePlace()
+  if U.view == "detail" then return "detail", U.detailId end
+  return "list", nil
+end
+
 function ns.Sessions_SetShown(shown)
   shown = shown and true or false
   if not U.panel then return end
@@ -1110,7 +1115,19 @@ function ns.Sessions_SetShown(shown)
   end
   U.shownFlag = shown
   if shown then
-    U.view = "list"
+    -- 0.20.14: Keep my place restores list or detail; Off still starts on the list.
+    if ns.KeepPlace_On and ns.KeepPlace_On() then
+      local db = _G.ForeverPriceNotesDB
+      local saved = type(db) == "table" and type(db.place) == "table" and db.place.sessionsView
+      if saved == "detail" then
+        U.view = "detail"
+        U.detailId = type(db.place) == "table" and db.place.sessionsDetailId or U.detailId
+      else
+        U.view = "list"
+      end
+    else
+      U.view = "list"
+    end
     U.panel:Show()
     applyView()
   else

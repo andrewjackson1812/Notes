@@ -204,7 +204,18 @@ function ns.Quests_StateForTest()
   return { search = searchText, status = statusFilter, chip = typeChip, other = showOtherFaction, selected = selectedId,
     offset = listOffset, openGroups = n, searchClosed = nc, rwCat = rwFilter.cat, rwSub = rwFilter.sub, rwSlot = rwFilter.slot,
     rwBis = rwFilter.bis, boxText = Q.search and Q.search.GetText and Q.search:GetText() or "", hintShown = Q.searchHint and Q.searchHint:IsShown() or false,
-    chainAnchor = Q.chainAnchor, visibleRows = Q.visibleRows, rowsBuilt = Q.rows and #Q.rows or 0 }
+    chainAnchor = Q.chainAnchor, visibleRows = Q.visibleRows, rowsBuilt = Q.rows and #Q.rows or 0,
+    factionStep = factionStep, profStep = profStep, repFid = repFid, viewChar = Q.viewChar,
+    mapShownFor = Q.mapShownFor, refreshCount = Q.refreshCount or 0, rwCls = rwCls, rwSpec = rwSpec }
+end
+function ns.Quests_SetSearchForTest(text)
+  searchText = type(text) == "string" and text or ""
+  if Q.search and Q.search.SetText then Q.search:SetText(searchText) end
+  if Q.searchHint then
+    if searchText == "" then Q.searchHint:Show() else Q.searchHint:Hide() end
+  end
+  listOffset = 0
+  if Q.refreshList then Q.refreshList() end
 end
 function ns.Quests_RowsForTest() return listRows end
 -- 0.9.0 kit hooks: the Rep filter (faction, view, progress, band lines, picker frame and buttons).
@@ -840,6 +851,104 @@ local function resetState()
 end
 ns.Quests_ResetState = resetState
 
+-- 0.20.14: copy the live Quests place for SavedVariables. Small table, no search.
+function ns.Quests_SavePlace()
+  local open, closed, zones = {}, {}, {}
+  for k, v in pairs(openZones) do if type(k) == "string" and v == true then open[k] = true end end
+  for k, v in pairs(searchClosed) do if type(k) == "string" and v == true then closed[k] = true end end
+  for k, v in pairs(searchZones) do if type(k) == "string" and v == true then zones[k] = true end end
+  return {
+    search = searchText,
+    status = statusFilter,
+    chip = typeChip,
+    other = showOtherFaction == true,
+    factionStep = factionStep,
+    profStep = profStep,
+    repFid = repFid,
+    rw = {
+      cat = rwFilter.cat, sub = rwFilter.sub, slot = rwFilter.slot, bis = rwFilter.bis == true,
+      cls = rwCls, spec = rwSpec,
+    },
+    open = open,
+    searchClosed = closed,
+    searchZones = zones,
+    selected = selectedId,
+    chainAnchor = Q.chainAnchor,
+    offset = listOffset,
+    viewChar = Q.viewChar,
+  }
+end
+
+function ns.Quests_MapShownFor()
+  return Q.mapShownFor
+end
+
+local function copyPlaceKeys(src)
+  local out = {}
+  if type(src) ~= "table" then return out end
+  for k, v in pairs(src) do
+    if type(k) == "string" and v == true then out[k] = true end
+  end
+  return out
+end
+
+-- Restore the saved Quests place. Never SetFocus (lesson 19).
+local function restoreState()
+  local q = ns.KeepPlace_Quests and ns.KeepPlace_Quests() or nil
+  if type(q) ~= "table" then
+    resetState()
+    return
+  end
+  searchText = type(q.search) == "string" and q.search or ""
+  statusFilter = q.status or "All"
+  typeChip = q.chip or "All"
+  showOtherFaction = q.other == true
+  factionStep = q.factionStep or "auto"
+  profStep = q.profStep or "auto"
+  repFid = q.repFid
+  Q.repView, Q.repProgress = nil, nil
+  if Q.repDrop and Q.repDrop:IsShown() then Q.repDrop:Hide() end
+  if Q.closeTrackDrop then Q.closeTrackDrop() end
+  local rw = type(q.rw) == "table" and q.rw or {}
+  rwFilter.cat = rw.cat or "any"
+  rwFilter.sub, rwFilter.slot, rwFilter.bis = rw.sub, rw.slot, rw.bis == true
+  openZones = copyPlaceKeys(q.open)
+  searchClosed = copyPlaceKeys(q.searchClosed)
+  searchZones = copyPlaceKeys(q.searchZones)
+  Q.lastQuestFold = ns.SearchQuery and ns.SearchQuery(searchText) or (ns.QS and ns.QS.Fold(searchText) or searchText)
+  selectedId = tonumber(q.selected)
+  Q.pendingSelected = nil
+  if selectedId and ns.Quest_IsLoaded and ns.Quest_IsLoaded() and ns.Quest_Get and not ns.Quest_Get(selectedId) then
+    selectedId = nil
+  elseif selectedId and not (ns.Quest_IsLoaded and ns.Quest_IsLoaded()) then
+    Q.pendingSelected = selectedId
+  end
+  listOffset = tonumber(q.offset) or 0
+  if listOffset < 0 then listOffset = 0 end
+  Q.chainAnchor = tonumber(q.chainAnchor)
+  Q.chainData, Q.chainScrolledFor = nil, nil
+  Q.searchPinned = nil
+  Q.viewChar = q.viewChar
+  Q.missingView = nil
+  if Q.viewChar then applyView() elseif ns.Quest_SetView then ns.Quest_SetView(nil) end
+  if Q.search then
+    if Q.search.SetText then Q.search:SetText(searchText) end
+    if Q.search.ClearFocus then Q.search:ClearFocus() end
+  end
+  if Q.searchHint then
+    if searchText == "" then Q.searchHint:Show() else Q.searchHint:Hide() end
+  end
+  if rw.cls then
+    rwCls, rwSpec = rw.cls, rw.spec
+  else
+    rwCls, rwSpec, rwSpecWhy = nil, nil, nil
+    rwResetToPlayer()
+  end
+  -- Keep the map on the zone Tim was looking at; pins are drawn again by refreshMapPins.
+  if selectedId then Q.mapShownFor = selectedId else Q.mapShownFor = nil end
+end
+ns.Quests_RestoreState = restoreState
+
 local function rwSpecLabel()
   if not rwSpec then return "Spec" end
   local l = ns.BIS_SpecLabelForKey and ns.BIS_SpecLabelForKey(tostring(rwCls) .. ":" .. rwSpec) or nil
@@ -1157,6 +1266,7 @@ function ns.Quests_TierRows(text, po)
 end
 
 local function refreshList()
+  Q.refreshCount = (Q.refreshCount or 0) + 1
   if not Q.panel then return end
   if not ns.Quest_IsLoaded() then
     listRows = {}
@@ -2698,6 +2808,7 @@ function ns.Quests_OpenTo(id)
   id = tonumber(id)
   if not id then return end
   ns.Quests_SetShown(true)
+  resetState() -- 0.20.14: OpenTo still starts clean, then selects the named quest
   if not ns.Quest_EnsureLoaded() then
     say(ns.Quest_LoadError() or "Quest data is not available.")
     return
@@ -3293,7 +3404,7 @@ local function questsBuildBody(D, win, hooks)
   search:SetHeight(20)
   search:SetPoint("TOPLEFT", top, "TOPLEFT", 8, -8)
   search:SetPoint("TOPRIGHT", top, "TOPRIGHT", -130, -8)
-  search:SetMaxLetters(80)
+  search:SetMaxLetters(100) -- 0.20.14: saved search is cut to 100 characters
   if search.SetTextInsets then pcall(search.SetTextInsets, search, 6, 6, 0, 0) end
   search:SetScript("OnEnterPressed", function(self)
     D.setSearchText( self:GetText() or "")
@@ -3393,6 +3504,7 @@ local function questsBuildBody(D, win, hooks)
   -- 0.3.47 (Tim t6840u): Clear = the same reset as opening the tab. Placed by the layout plan ("clear").
   local clr = D.mkBtn(top, D.ns.LAYOUT_CLEAR_W or 52, 20, "Clear", function()
     D.resetState()
+    if D.ns.KeepPlace_Save then D.ns.KeepPlace_Save() end -- 0.20.14: cleared state becomes the saved place
     D.paintChipState()
     if D.ns.Map_SetQuestPins then D.ns.Map_SetQuestPins(nil) end
     D.refreshList()
@@ -4400,6 +4512,16 @@ function ns.Quests_SetShown(want)
           if not shown then return end
           detectFaction()
           if ns.Quest_RefreshCompletion then pcall(ns.Quest_RefreshCompletion) end
+          if Q.pendingSelected then
+            local pid = Q.pendingSelected
+            Q.pendingSelected = nil
+            if ns.Quest_Get and ns.Quest_Get(pid) then
+              selectedId = pid
+              Q.mapShownFor = pid
+            else
+              selectedId = nil
+            end
+          end
           refreshList()
           paintDetail()
         end)
@@ -4418,13 +4540,19 @@ function ns.Quests_SetShown(want)
         if ns.RW.IsLoaded() then ns.RW.BuildIndex(); ns.RW.BuildDropIndex() end
       end)
     end
-    resetState() -- 0.3.47: every open starts clean (no search, no filter, no group open, nothing selected)
+    -- 0.3.47: every open starts clean unless Keep my place is on (0.20.14).
+    if ns.KeepPlace_On and ns.KeepPlace_On() and ns.KeepPlace_Quests and ns.KeepPlace_Quests() then
+      restoreState()
+    else
+      resetState()
+    end
     applyTitle()
     paintChipState()
     refreshList()
     paintDetail()
     if Q.search then Q.search:ClearFocus() end
   else
+    if ns.KeepPlace_Save then ns.KeepPlace_Save() end -- 0.20.14: save before pins are cleared
     if Q.panel then Q.panel:Hide() end
     if ns.Quests_CloseRepDrop then ns.Quests_CloseRepDrop() end -- 0.9.0
     if ns.Quests_CloseTrackDrop then ns.Quests_CloseTrackDrop() end -- 0.20.12
@@ -4546,12 +4674,14 @@ function ns.Quests_Slash(arg)
     ns.Quests_OpenTo(tonumber(cmd))
   elseif rest and rest ~= "" then
     ns.Quests_Open() -- 0.3.47: opens clean first, then the typed text is applied
+    resetState()
     searchText = (cmd .. " " .. rest)
     if Q.search then Q.search:SetText(searchText); Q.searchHint:Hide() end
     refreshList()
   else
     -- treat as a search term
     ns.Quests_Open() -- 0.3.47: opens clean first, then the typed text is applied
+    resetState()
     searchText = cmd
     if Q.search then Q.search:SetText(searchText); Q.searchHint:Hide() end
     refreshList()

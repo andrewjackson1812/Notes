@@ -24,7 +24,7 @@ do
   if not chunk then error(err) end
   chunk("ForeverPriceNotes", ns)
   local L = ns.SettingsLogic
-  check("settings has 62 entries", #L.ENTRIES == 62, tostring(#L.ENTRIES))
+  check("settings has 63 entries", #L.ENTRIES == 63, tostring(#L.ENTRIES))
   check("settings has 9 groups", #L.GROUPS == 9, tostring(#L.GROUPS))
 
   local wantGroups = {
@@ -58,6 +58,7 @@ do
     ah_age = { slash = "/ahp toggle age", group = "ah", key = "ah.showAge" },
     pn_minimap = { slash = "/pnotes minimap", group = "notes", key = "minimapHide" },
     pn_map = { slash = "/pnotes map", group = "notes", key = "showMap" },
+    pn_keepplace = { slash = "/pnotes keepplace on|off", group = "notes", key = "keepPlace" },
     pn_split = { slash = "/pnotes split keep|reset", group = "notes", key = "mapSplit" },
     pn_wayp = { slash = "/pnotes way on|off", group = "notes", key = "travelArrow.hidden" },
     pn_wayp_lock = { slash = "/pnotes way lock|unlock", group = "notes", key = "travelArrow.locked" },
@@ -110,7 +111,7 @@ do
   }
   local seen, nWant = {}, 0
   for id in pairs(want) do nWant = nWant + 1 end
-  check("expected id map has 62", nWant == 62, tostring(nWant))
+  check("expected id map has 63", nWant == 63, tostring(nWant))
   for i = 1, #L.ENTRIES do
     local e = L.ENTRIES[i]
     local w = want[e.id]
@@ -460,7 +461,7 @@ fire("ADDON_LOADED", name)
 fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD", true, false)
 
-check("addon version", ns.VERSION == "0.20.13", ns.VERSION)
+check("addon version", ns.VERSION == "0.20.14", ns.VERSION)
 
 local function rectsOverlap(a, b)
   if not a or not b then return false end

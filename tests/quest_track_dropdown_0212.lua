@@ -450,10 +450,10 @@ fire("ADDON_LOADED", name)
 fire("PLAYER_LOGIN")
 fire("PLAYER_ENTERING_WORLD", true, false)
 
-check("loaded version", ns.VERSION == "0.20.13", ns.VERSION)
+check("loaded version", ns.VERSION == "0.20.14", ns.VERSION)
 local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
-check("toc version 0.20.13", toc:find("## Version: 0.20.13", 1, true) ~= nil)
-check("Logic version 0.20.13", readFile("ForeverPriceNotes/Logic.lua"):find('ns.VERSION = "0.20.13"', 1, true) ~= nil)
+check("toc version 0.20.14", toc:find("## Version: 0.20.14", 1, true) ~= nil)
+check("Logic version 0.20.14", readFile("ForeverPriceNotes/Logic.lua"):find('ns.VERSION = "0.20.14"', 1, true) ~= nil)
 
 local questsSrc = readFile("ForeverPriceNotes/Quests.lua")
 check("no EasyMenu", questsSrc:find("EasyMenu", 1, true) == nil)

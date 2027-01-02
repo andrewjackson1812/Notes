@@ -446,8 +446,9 @@ function QS.PlanQuest(q, qid, live, prefer)
     if not x or not y then return end
     local area = tonumber(p[7]) or q.z
     -- p[4] is already a uiMapID; p[7] and q.z are areaIDs. Quest_UiMap looks up
-    -- areaIDs first, and 64 data.ui keys are also uiMap values (1437 is the
-    -- Wetlands map, while area 1437 maps to 1419 Blasted Lands).
+    -- areaIDs first, and 65 data.ui keys are also uiMap values (1 of those
+    -- maps to itself). 1437 is the Wetlands map, while area 1437 maps to
+    -- 1419 Blasted Lands.
     local m4 = tonumber(p[4])
     res.pins[#res.pins + 1] = {
       x = x, y = y,

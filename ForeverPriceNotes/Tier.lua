@@ -692,6 +692,10 @@ end
 
 function ns.Tier_IsShown() return V.shown == true end
 
+function ns.Tier_SavePlace()
+  return { cls = V.cls, tier = V.tier, opts = V.opts or {}, offset = V.offset or 0 }
+end
+
 function ns.Tier_SetShown(want)
   want = want == true
   if want == V.shown then
@@ -709,7 +713,23 @@ function ns.Tier_SetShown(want)
   if want then
     if ns.Views_HideOthers then ns.Views_HideOthers("Tier") end -- one place (Logic.lua)
     build()
-    resetState()
+    -- 0.20.14: Keep my place restores class, tier, options, and scroll.
+    if ns.KeepPlace_On and ns.KeepPlace_On() then
+      local db = _G.ForeverPriceNotesDB
+      local saved = type(db) == "table" and type(db.place) == "table" and db.place.tier
+      if type(saved) == "table" and type(saved.cls) == "string" and saved.cls ~= "" then
+        V.cls = saved.cls
+        if type(saved.tier) == "string" and saved.tier ~= "" then V.tier = saved.tier end
+        if type(saved.opts) == "table" then V.opts = saved.opts end
+        local off = tonumber(saved.offset)
+        V.offset = (off and off >= 0) and math.floor(off) or 0
+        V.mine = playerClass()
+      else
+        resetState()
+      end
+    else
+      resetState()
+    end
     if ev then ev:RegisterEvent("PLAYER_EQUIPMENT_CHANGED") end
     if panel then panel:Show() end
   else

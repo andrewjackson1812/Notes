@@ -568,6 +568,23 @@ trackedA = false
 for i = 1, #idsA do if idsA[i] == qid then trackedA = true end end
 check("checked item untracks Alpha", trackedA == false)
 check("chat says Stopped tracking in Alpha", chatHas("Stopped tracking in Alpha"))
+
+-- Untrack reports nothing changed when the quest is no longer linked.
+ns.Quest_LinkToNote(db, alphaId, qid)
+ns.Quests_SelectForTest(qid)
+linkBtn:Click()
+drop = ns.Quests_TrackDropForTest()
+alphaIndex = nil
+if drop and drop.list then
+  for i = 1, #drop.list do if drop.list[i].tabId == alphaId then alphaIndex = i end end
+end
+ns.Quest_UnlinkFromNote(db, alphaId, qid)
+printed = {}
+ns.Quests_TrackDropClickForTest(alphaIndex)
+flushTimers()
+check("stale untrack says nothing changed", chatHas("Nothing changed."))
+check("stale untrack does not say stopped tracking", not chatHas("Stopped tracking in Alpha"))
+ns.Quests_SelectForTest(qid)
 btnInfo = ns.Quests_LinkBtnForTest()
 check("label back to Track in note ▾", btnInfo.full == "Track in note ▾", btnInfo.full)
 
@@ -584,9 +601,10 @@ btnInfo = ns.Quests_LinkBtnForTest()
 check("label tracked in several notes", btnInfo.full == "Tracked in 2 notes ▾", btnInfo.full)
 
 -- Long name truncation + tooltip full text.
-local longName = "VeryLongNoteTabNameForTrack"
--- MAX_TAB_NAME is 32; this is 27.
-local longTab = ns.addTab(db, longName)
+local longName = "VeryLongNoteTabNameForTrackXX"
+-- 40+ characters so the 480-wide button must cut the name and keep the arrow.
+if #longName < 40 then longName = longName .. string.rep("Z", 40 - #longName) end
+local longTab = ns.addTab(db, "LongTrackTab")
 ns.Quest_UnlinkFromNote(db, bravoId, qid)
 ns.Quest_UnlinkFromNote(db, charlieId, qid)
 ns.Quest_LinkToNote(db, longTab.id, qid)
@@ -598,9 +616,17 @@ win:SetHeight(ns.WINDOW_MIN_H or 380)
 if win._scripts and win._scripts.OnSizeChanged then win._scripts.OnSizeChanged(win) end
 ns.Quests_Layout()
 ns.Quests_SelectForTest(qid)
+longTab = ns.getTab(db, longTab.id)
+longTab.name = longName
+ns.Quests_SelectForTest(qid)
+ns.Quests_Layout()
+longTab = ns.getTab(db, longTab.id)
 btnInfo = ns.Quests_LinkBtnForTest()
-check("long tracked label full text kept", btnInfo.full == "Tracked in " .. longName .. " ▾", btnInfo.full)
-check("long tracked label truncates with ...", tostring(btnInfo.text):find("...", 1, true) ~= nil or btnInfo.text == btnInfo.full, btnInfo.text)
+check("long name case starts from 40+ characters", #longName >= 40, #longName)
+check("long tracked label full text kept", btnInfo.full == "Tracked in " .. (longTab.name or "") .. " ▾", btnInfo.full)
+check("long tracked label truncates with ...", tostring(btnInfo.text):find("...", 1, true) ~= nil, btnInfo.text)
+check("long tracked label keeps the arrow", tostring(btnInfo.text):sub(-#" ▾") == " ▾", btnInfo.text)
+check("long tracked label is shorter than the full text", btnInfo.text ~= btnInfo.full, btnInfo.text)
 if linkBtn._scripts and linkBtn._scripts.OnEnter then linkBtn._scripts.OnEnter(linkBtn) end
 check("tooltip has full label", _G.GameTooltip._text == btnInfo.full, _G.GameTooltip._text)
 local tipHasHelp = false

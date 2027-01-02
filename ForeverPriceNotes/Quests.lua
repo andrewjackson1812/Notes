@@ -1945,7 +1945,18 @@ function Q.paintLinkBtn()
   local labelShown = full
   local w = tonumber(Q.linkBtn.GetWidth and Q.linkBtn:GetWidth()) or 0
   if Q.linkMeasure and w > 20 then
-    labelShown = trimDots(Q.linkMeasure, full, w - 16)
+    local avail = w - 16
+    if fitWidth(Q.linkMeasure, full) > avail then
+      local arrow = Q.TRACK_ARROW or " ▾"
+      local arrowW = fitWidth(Q.linkMeasure, arrow)
+      local body = full
+      if arrow ~= "" and full:sub(-#arrow) == arrow then
+        body = full:sub(1, #full - #arrow)
+      end
+      local bodyW = avail - arrowW
+      if bodyW < 1 then bodyW = 1 end
+      labelShown = trimDots(Q.linkMeasure, body, bodyW) .. arrow
+    end
   end
   Q.linkBtn:SetText(labelShown)
   Q.linkBtnShown = labelShown
@@ -1980,7 +1991,14 @@ end
 function Q.untrackQuestFromTab(tab)
   local db = getDB()
   if not tab or not selectedId then return end
-  ns.Quest_UnlinkFromNote(db, tab.id, selectedId)
+  local linked = false
+  local ids = ns.Quest_LinkedIds(db, tab.id)
+  for i = 1, #ids do if ids[i] == selectedId then linked = true break end end
+  local result = ns.Quest_UnlinkFromNote(db, tab.id, selectedId)
+  if not result or not linked then
+    say("Nothing changed.")
+    return
+  end
   say("Stopped tracking in " .. (tab.name or "the note") .. ".")
   afterTrackChange()
 end
@@ -2093,8 +2111,9 @@ function Q.openTrackDrop(owner)
       hl:SetAllPoints(b)
       fill(hl, 1, 1, 1, 0.12)
       local ck = b:CreateTexture(nil, "OVERLAY")
-      ck:SetSize(12, 12)
-      ck:SetPoint("LEFT", b, "LEFT", 4, 0)
+      -- Row height is 18, so a 14 px check fits without covering the name.
+      ck:SetSize(14, 14)
+      ck:SetPoint("LEFT", b, "LEFT", 3, 0)
       if ck.SetTexture then pcall(ck.SetTexture, ck, "Interface\\Buttons\\UI-CheckBox-Check") end
       ck:Hide()
       b.check = ck

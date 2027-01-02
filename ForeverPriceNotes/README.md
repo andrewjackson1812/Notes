@@ -1,4 +1,9 @@
-# Notes 0.20.12
+# Notes 0.20.13
+
+## 0.20.13 (2 Jan 2027): Quests tab pickup and turn-in maps
+
+- Quests tab: pickup and turn-in pins, and the map that opens for a quest, now use the correct zone map (for example Wetlands quests no longer open Blasted Lands).
+- Version 0.20.13 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/quest_map_all.lua`. Checksums: `ForeverPriceNotes_v0.20.13.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.12 (2 Jan 2027): Quests Track in note dropdown
 

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.20.13 (2 Jan 2027): Quests tab pickup and turn-in maps
+
+- Quests tab: pickup and turn-in pins, and the map that opens for a quest, now use the correct zone map (for example Wetlands quests no longer open Blasted Lands).
+- Pickup and turn-in rows already store a uiMapID in slot 4. The pin planner now uses that map id directly. `Quest_UiMap` still treats its argument as an areaID, which is what objective pins and `QS.MapFor` need. 64 `data.ui` keys are also uiMap values, so treating a uiMapID as an area sent Wetlands map 1437 to Blasted Lands 1419.
+- Version 0.20.13 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/quest_map_all.lua`. Checksums: `ForeverPriceNotes_v0.20.13.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.20.12 (2 Jan 2027): Quests Track in note dropdown
 
 - The Quests detail **Track in note** button opens a dropdown of every note tab, in the same order as the Notes tab bar. Tabs that already track the selected quest show a check mark. Clicking a checked tab untracks the quest there; clicking an unchecked tab tracks it there. Chat lines, `Linked_Refresh`, and layout stay the same as the old button.

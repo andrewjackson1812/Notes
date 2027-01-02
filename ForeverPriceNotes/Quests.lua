@@ -887,6 +887,10 @@ function ns.Quests_MapShownFor()
   return Q.mapShownFor
 end
 
+function ns.Quests_PlaceLive()
+  return Q.placeLive == true
+end
+
 local function copyPlaceKeys(src)
   local out = {}
   if type(src) ~= "table" then return out end
@@ -4551,6 +4555,7 @@ function ns.Quests_SetShown(want)
     else
       resetState()
     end
+    Q.placeLive = true
     applyTitle()
     paintChipState()
     refreshList()
@@ -4558,6 +4563,9 @@ function ns.Quests_SetShown(want)
     if Q.search then Q.search:ClearFocus() end
   else
     if Q.panel then Q.panel:Hide() end
+    -- After Quests is hidden, save again so a bare close records view "notes"
+    -- when no other covering view is shown yet.
+    if ns.KeepPlace_Save then ns.KeepPlace_Save() end
     if ns.Quests_CloseRepDrop then ns.Quests_CloseRepDrop() end -- 0.9.0
     if ns.Quests_CloseTrackDrop then ns.Quests_CloseTrackDrop() end -- 0.20.12
     setItemEvents(false)
@@ -4646,6 +4654,7 @@ function ns.Quests_Slash(arg)
     ns.Quests_Open()
   elseif cmd == "close" then
     ns.Quests_SetShown(false)
+    if ns.KeepPlace_Save then ns.KeepPlace_Save() end
   elseif cmd == "account" then
     -- 0.4.1: one-line probe of the account-wide completion API; nothing in Notes uses its answer.
     ns.Quest_RefreshCompletion()

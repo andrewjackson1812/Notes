@@ -460,10 +460,12 @@ end
 
 local reloadPath = nil
 local mutant = nil
+local reloadCase = nil
 if arg then
   for i = 1, #arg do
     if arg[i] == "--reload" then reloadPath = arg[i + 1] end
     if arg[i] == "--mutant" then mutant = arg[i + 1] end
+    if arg[i] == "--case" then reloadCase = arg[i + 1] end
   end
 end
 
@@ -558,6 +560,49 @@ local tocText = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
 check("toc version 0.20.14", tocText:find("## Version: 0.20.14", 1, true) ~= nil)
 check("KeepPlace.lua in TOC", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("KeepPlace.lua", 1, true) ~= nil)
 check("default keepPlace on", ns.KeepPlace_On() == true)
+
+if reloadPath and reloadCase then
+  plainOpen()
+  if reloadCase == "sessions_then_quests" or reloadCase == "tier_then_quests" then
+    ns.Views_ShowOnly("Quests")
+    flushTimers()
+    local st = state()
+    check(reloadCase .. " search", st.search == "stockade", st.search)
+    check(reloadCase .. " chip", st.chip == "Dungeon", st.chip)
+    check(reloadCase .. " selection", st.selected == 378, st.selected)
+  elseif reloadCase == "sessions_then_tier" then
+    ns.Views_ShowOnly("Tier")
+    flushTimers()
+    check("sessions_then_tier class", ns.Tier_State.cls == "PRIEST", ns.Tier_State.cls)
+    check("sessions_then_tier tier", ns.Tier_State.tier == "t1", ns.Tier_State.tier)
+    check("sessions_then_tier offset", ns.Tier_State.offset == 3, ns.Tier_State.offset)
+  elseif reloadCase == "tier_then_sessions" then
+    ns.Views_ShowOnly("Sessions")
+    flushTimers()
+    check("tier_then_sessions detail", ns._GoldUI and ns._GoldUI.view == "detail", ns._GoldUI and ns._GoldUI.view)
+  elseif reloadCase == "quests_then_sessions" then
+    ns.Views_ShowOnly("Sessions")
+    flushTimers()
+    check("quests_then_sessions detail", ns._GoldUI and ns._GoldUI.view == "detail", ns._GoldUI and ns._GoldUI.view)
+  elseif reloadCase == "quests_then_tier" then
+    ns.Views_ShowOnly("Tier")
+    flushTimers()
+    check("quests_then_tier class", ns.Tier_State.cls == "PRIEST", ns.Tier_State.cls)
+    check("quests_then_tier tier", ns.Tier_State.tier == "t1", ns.Tier_State.tier)
+    check("quests_then_tier offset", ns.Tier_State.offset == 3, ns.Tier_State.offset)
+  elseif reloadCase == "viewchar" then
+    hideWin()
+    check("viewChar survives close", ForeverPriceNotesDB.place.quests.viewChar == "Altguy-Realm",
+      ForeverPriceNotesDB.place.quests.viewChar)
+    plainOpen()
+    ns.Views_ShowOnly("Quests")
+    flushTimers()
+    check("viewChar survives reopen", state().viewChar == "Altguy-Realm", state().viewChar)
+  end
+  print(string.format("%d passed, %d failed", passed, failed))
+  if failed > 0 then os.exit(1) end
+  return
+end
 
 if reloadPath then
   plainOpen()
@@ -1012,6 +1057,61 @@ local function runMutant(which)
   os.execute("rm -rf '" .. dir .. "'")
   return shellOk(rc)
 end
+
+local function savedPlaceDump()
+  return {
+    version = 2,
+    keepPlace = true,
+    lastTab = "1",
+    nextId = 2,
+    tabs = { { id = "1", name = "Notes", text = "" } },
+    questDone = { ["Altguy-Realm"] = { ids = { 378 }, t = 1 } },
+    goldSessions = ForeverPriceNotesDB.goldSessions,
+    place = {
+      view = "Quests",
+      quests = {
+        search = "stockade", status = "All", chip = "Dungeon", other = false,
+        factionStep = "auto", profStep = "auto",
+        open = { ["34"] = true },
+        selected = 378, offset = 0, viewChar = "Altguy-Realm",
+        rw = { cat = "any", bis = false },
+      },
+      sessionsView = "detail",
+      sessionsDetailId = (ForeverPriceNotesDB.goldSessions and ForeverPriceNotesDB.goldSessions.list
+        and ForeverPriceNotesDB.goldSessions.list[1] and ForeverPriceNotesDB.goldSessions.list[1].id) or 1,
+      tier = { cls = "PRIEST", tier = "t1", opts = {}, offset = 3 },
+      map = { shownFor = 378 },
+    },
+  }
+end
+
+local function runReloadCase(caseName, firstView)
+  local caseDump = os.tmpname()
+  local data = savedPlaceDump()
+  data.place.view = firstView
+  local fh = io.open(caseDump, "w")
+  fh:write("return " .. ser(data) .. "\n")
+  fh:close()
+  local launch = string.format("lua5.1 %q --reload %q --case %q", arg[0], caseDump, caseName)
+  local rc = os.execute(launch)
+  os.remove(caseDump)
+  return rc == 0 or rc == true
+end
+
+check("reload Sessions then Quests keeps Quests place", runReloadCase("sessions_then_quests", "Sessions"))
+check("reload Tier then Quests keeps Quests place", runReloadCase("tier_then_quests", "Tier"))
+check("reload Sessions then Tier keeps Tier place", runReloadCase("sessions_then_tier", "Sessions"))
+check("reload Tier then Sessions keeps Sessions detail", runReloadCase("tier_then_sessions", "Tier"))
+check("reload Quests then Sessions keeps Sessions detail", runReloadCase("quests_then_sessions", "Quests"))
+check("reload Quests then Tier keeps Tier place", runReloadCase("quests_then_tier", "Quests"))
+check("reload viewChar survives close and reopen", runReloadCase("viewchar", "Sessions"))
+
+if not (win() and win():IsShown()) then plainOpen() end
+clickQuests()
+slash("quest close")
+flushTimers()
+local closeView = ForeverPriceNotesDB.place and ForeverPriceNotesDB.place.view
+check("quest close saves view notes", closeView == "notes", closeView)
 
 if not mutant then
   check("mutant goes red: restore without validation", runMutant("novalidate"))

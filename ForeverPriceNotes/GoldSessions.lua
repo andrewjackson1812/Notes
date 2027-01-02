@@ -1106,6 +1106,10 @@ function ns.Sessions_SavePlace()
   return "list", nil
 end
 
+function ns.Sessions_PlaceLive()
+  return U.liveReady == true
+end
+
 function ns.Sessions_SetShown(shown)
   shown = shown and true or false
   if not U.panel then return end

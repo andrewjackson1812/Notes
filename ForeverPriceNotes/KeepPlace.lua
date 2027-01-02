@@ -219,15 +219,22 @@ function ns.KeepPlace_Save()
   local view = (covered and name) or "notes"
   local place = type(db.place) == "table" and db.place or {}
   place.view = view
-  if ns.Quests_SavePlace then place.quests = ns.Quests_SavePlace() end
-  if ns.Sessions_SavePlace then
+  -- Only rewrite a view's saved section after that view's live state has been
+  -- loaded or applied this session. Otherwise a save from Sessions or Tier
+  -- would replace Quests, viewChar, and the other untouched views with defaults.
+  if ns.Quests_PlaceLive and ns.Quests_PlaceLive() and ns.Quests_SavePlace then
+    place.quests = ns.Quests_SavePlace()
+    if ns.Quests_MapShownFor then
+      place.map = { shownFor = ns.Quests_MapShownFor() }
+    end
+  end
+  if ns.Sessions_PlaceLive and ns.Sessions_PlaceLive() and ns.Sessions_SavePlace then
     local sessionsView, detailId = ns.Sessions_SavePlace()
     place.sessionsView = sessionsView
     place.sessionsDetailId = detailId
   end
-  if ns.Tier_SavePlace then place.tier = ns.Tier_SavePlace() end
-  if ns.Quests_MapShownFor then
-    place.map = { shownFor = ns.Quests_MapShownFor() }
+  if ns.Tier_PlaceLive and ns.Tier_PlaceLive() and ns.Tier_SavePlace then
+    place.tier = ns.Tier_SavePlace()
   end
   db.place = place
 end

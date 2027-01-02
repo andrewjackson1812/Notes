@@ -696,6 +696,10 @@ function ns.Tier_SavePlace()
   return { cls = V.cls, tier = V.tier, opts = V.opts or {}, offset = V.offset or 0 }
 end
 
+function ns.Tier_PlaceLive()
+  return V.liveReady == true
+end
+
 function ns.Tier_SetShown(want)
   want = want == true
   if want == V.shown then

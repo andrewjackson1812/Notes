@@ -38,9 +38,9 @@ loadAddon("ForeverPriceNotes/Logic.lua", ns)
 loadAddon("ForeverPriceNotes/ExplorerData.lua", ns)
 loadAddon("ForeverPriceNotes/ExplorerLogic.lua", ns)
 
-check("version 0.20.12", ns.VERSION == "0.20.12", ns.VERSION)
+check("version 0.20.13", ns.VERSION == "0.20.13", ns.VERSION)
 local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
-check("toc version 0.20.12", toc:find("## Version: 0.20.12", 1, true) ~= nil)
+check("toc version 0.20.13", toc:find("## Version: 0.20.13", 1, true) ~= nil)
 
 local function findArea(name)
   for mapID, zone in pairs(ns.ExplorerZones or {}) do

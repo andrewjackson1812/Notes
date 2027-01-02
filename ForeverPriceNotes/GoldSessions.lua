@@ -1113,18 +1113,24 @@ function ns.Sessions_SetShown(shown)
     if shown then applyView() end
     return
   end
+  if not shown and U.shownFlag and ns.KeepPlace_Save then ns.KeepPlace_Save() end -- save while Sessions is still shown
   U.shownFlag = shown
   if shown then
-    -- 0.20.14: Keep my place restores list or detail; Off still starts on the list.
+    -- 0.20.14: Keep my place restores list or detail only on the first show
+    -- this session. A later tab switch keeps the live list/detail view.
+    -- Off still starts on the list.
     if ns.KeepPlace_On and ns.KeepPlace_On() then
-      local db = _G.ForeverPriceNotesDB
-      local saved = type(db) == "table" and type(db.place) == "table" and db.place.sessionsView
-      if saved == "detail" then
-        U.view = "detail"
-        U.detailId = type(db.place) == "table" and db.place.sessionsDetailId or U.detailId
-      else
-        U.view = "list"
+      if not U.liveReady then
+        local db = _G.ForeverPriceNotesDB
+        local saved = type(db) == "table" and type(db.place) == "table" and db.place.sessionsView
+        if saved == "detail" then
+          U.view = "detail"
+          U.detailId = type(db.place) == "table" and db.place.sessionsDetailId or U.detailId
+        else
+          U.view = "list"
+        end
       end
+      U.liveReady = true
     else
       U.view = "list"
     end

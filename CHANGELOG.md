@@ -4,6 +4,7 @@
 
 - New Settings option **Keep my place when I close Notes** (`/pnotes keepplace on|off`). Default: on. On: a plain reopen (minimap button or bare `/pnotes`) goes back to the tab you were on, with the Quests search, filters, selected quest and scroll where you left them, even after `/reload` or logging out. Off: Notes opens on your note, and the Quests tab starts clean, the same as 0.3.48.
 - The note still opens at the top. Slash commands and buttons that name a tab or quest still open what they name. `/pnotes quest <text>` and opening a quest by id still start clean, then apply. Clear still empties the Quests tab, and that clean state is what a later reopen shows.
+- Review fixes: an in-window tab switch keeps the live Tier class and Gold sessions list or detail. Leaving Quests for Settings saves the Settings view. Saved character, profession, reward category, and Tier option values that are not real choices fall back cleanly. The Quests search box stays at 80 letters.
 - Version 0.20.14 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/keep_place_0214.lua`. Checksums: `ForeverPriceNotes_v0.20.14.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.13 (2 Jan 2027): Quests tab pickup and turn-in maps

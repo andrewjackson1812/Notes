@@ -1,4 +1,4 @@
--- Lua 5.1 all-quests pin-map test for Notes 0.20.13.
+-- Lua 5.1 all-quests pin-map test for Notes 0.20.14.
 -- Loads the real Logic, QuestLogic, QuestWorldLogic, and QuestSearchLogic
 -- with QuestDB and SpawnDB, the same way tests/quests_0208.lua does.
 -- For every quest it runs QS.PlanQuest and asserts pickup/turn-in pin maps,

@@ -5,6 +5,11 @@
 
 local root = arg and arg[0] and arg[0]:match("^(.*)/tests/") or "."
 if root == "" then root = "." end
+if arg then
+  for i = 1, #arg do
+    if arg[i] == "--root" and arg[i + 1] then root = arg[i + 1] end
+  end
+end
 
 local passed, failed = 0, 0
 local function check(name, cond, detail)
@@ -182,7 +187,7 @@ local function widget(name, typ, parent)
   function t:SetMinMaxValues(a, b) self._minv, self._maxv = a, b end
   function t:GetMinMaxValues() return self._minv or 0, self._maxv or 0 end
   function t:GetStringWidth() return #(tostring(self._text or "")) * 6 end
-  function t:GetLineHeight() return 12 end
+  function t.GetLineHeight() return 12 end
   function t:GetStringHeight()
     if self._type == "FontString" then
       if not self._shown or (self._parent and self._parent.IsShown and not self._parent:IsShown()) then
@@ -254,7 +259,7 @@ local function widget(name, typ, parent)
   function t:GetTextInsets()
     return self._insetL or 0, self._insetR or 0, self._insetT or 0, self._insetB or 0
   end
-  function t:UpdateScrollChildRect() end
+  function t.UpdateScrollChildRect() end
   function t:GetVerticalScroll() return tonumber(self._vscroll) or 0 end
   function t:SetVerticalScroll(v) self._vscroll = tonumber(v) or 0 end
   function t:GetVerticalScrollRange()
@@ -433,13 +438,6 @@ _G.print = function(...)
   rawprint(line)
 end
 
-local function chatHas(s)
-  for i = 1, #printed do
-    if printed[i]:find(s, 1, true) then return true end
-  end
-  return false
-end
-
 local name, files = tocFiles(root .. "/ForeverPriceNotes")
 local ns = {}
 for i = 1, #files do
@@ -461,9 +459,11 @@ end
 
 
 local reloadPath = nil
+local mutant = nil
 if arg then
   for i = 1, #arg do
     if arg[i] == "--reload" then reloadPath = arg[i + 1] end
+    if arg[i] == "--mutant" then mutant = arg[i + 1] end
   end
 end
 
@@ -517,8 +517,45 @@ local function clickNotes()
   flushTimers()
 end
 
+if mutant then
+  ForeverPriceNotesDB.keepPlace = true
+  ns.Notes_ShowWindow()
+  flushTimers()
+  local red = false
+  if mutant == "novalidate" then
+    ForeverPriceNotesDB.place = {
+      view = "Quests",
+      quests = { search = "stockade", viewChar = "NoSuch-Realm", profStep = 99999, rw = { cat = "not-a-cat" } },
+    }
+    -- Validation removed: restore reads the raw saved place.
+    ns.Views_ShowOnly("Quests")
+    flushTimers()
+    local st = ns.Quests_StateForTest()
+    red = not (st.viewChar == nil and st.profStep == "auto" and st.rwCat == "any")
+  elseif mutant == "notescroll" then
+    ns.Views_ShowOnly(nil)
+    flushTimers()
+    local sc = _G.ForeverPriceNotesScroll
+    local scrollAt = sc and sc.GetVerticalScroll and sc:GetVerticalScroll() or -1
+    red = scrollAt ~= 0
+  elseif mutant == "resetrestore" then
+    ns.Views_ShowOnly("Quests")
+    flushTimers()
+    ns.Quests_SetSearchForTest("stockade")
+    ns.KeepPlace_Save()
+    ns.Views_ShowOnly(nil)
+    flushTimers()
+    ns.Views_ShowOnly("Quests")
+    flushTimers()
+    local st = ns.Quests_StateForTest()
+    red = st.search ~= "stockade"
+  end
+  os.exit(red and 0 or 1)
+end
+
 check("loaded version", ns.VERSION == "0.20.14", ns.VERSION)
-check("toc version 0.20.14", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.14", 1, true) ~= nil)
+local tocText = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
+check("toc version 0.20.14", tocText:find("## Version: 0.20.14", 1, true) ~= nil)
 check("KeepPlace.lua in TOC", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("KeepPlace.lua", 1, true) ~= nil)
 check("default keepPlace on", ns.KeepPlace_On() == true)
 
@@ -656,8 +693,9 @@ end)
 check("bad place/search/offset no Lua error", okBad == true, errBad)
 check("place string dropped", db.place == nil or type(db.place) == "table")
 if type(ForeverPriceNotesDB.place) == "table" and type(ForeverPriceNotesDB.place.quests) == "table" then
-  check("numeric search becomes empty", ForeverPriceNotesDB.place.quests.search == "", ForeverPriceNotesDB.place.quests.search)
-  check("negative offset becomes 0", ForeverPriceNotesDB.place.quests.offset == 0, ForeverPriceNotesDB.place.quests.offset)
+  local qn = ForeverPriceNotesDB.place.quests
+  check("numeric search becomes empty", qn.search == "", qn.search)
+  check("negative offset becomes 0", qn.offset == 0, qn.offset)
 end
 
 db.keepPlace = "yes"
@@ -673,8 +711,6 @@ ns.setCurrentTab(db, extra.id)
 hideWin()
 plainOpen()
 check("notes lastTab kept", db.lastTab == extra.id, db.lastTab)
-check("note open does not restore mid-scroll", true)
--- Direct check: applyTop is still used; source still opens at top.
 check("load still calls showTop", readFile("ForeverPriceNotes/Core.lua"):find('S.showTop("load")', 1, true) ~= nil)
 
 -- Put a long note, scroll down, close, reopen, confirm top.
@@ -724,8 +760,9 @@ clickQuests()
 ns.Quests_SetSearchForTest("stockade")
 ns.Quests_SetChipForTest("Dungeon")
 ns.Quests_SelectForTest(378)
-ns.Quests_ResetState()
-if ns.KeepPlace_Save then ns.KeepPlace_Save() end
+local clearBtn = ns.Quests_ClearBtnForTest and ns.Quests_ClearBtnForTest()
+check("Clear button exists", clearBtn ~= nil)
+if clearBtn and clearBtn.Click then clearBtn:Click() end
 local cleared = state()
 check("Clear empties search", cleared.search == "", cleared.search)
 check("Clear clears selection", cleared.selected == nil, cleared.selected)
@@ -761,7 +798,9 @@ ForeverPriceNotesDB.keepPlace = true
 if ns.goldSessionsAdd and ns.normalizeGoldSessions then
   ns.normalizeGoldSessions(db)
   local gs = db.goldSessions
-  local entry = ns.goldSessionsAdd(gs, { started = 1, ended = 2, coin = 1, vend = 0, ah = 0, items = 0, secs = 1 }, "Keep session")
+  local entry = ns.goldSessionsAdd(gs, {
+    started = 1, ended = 2, coin = 1, vend = 0, ah = 0, items = 0, secs = 1,
+  }, "Keep session")
   ns.Sessions_Open()
   flushTimers()
   if entry and ns.Sessions_ShowDetail then ns.Sessions_ShowDetail(entry.id) end
@@ -796,11 +835,67 @@ if ns.Tier_Open then
     plainOpen()
     ns.Tier_Open()
     flushTimers()
-    check("off: Tier class reset", ns.Tier_State.cls ~= "MAGE" or ns.Tier_State.cls == ns.Tier_State.mine, ns.Tier_State.cls)
+    local tierReset = ns.Tier_State.cls ~= "MAGE" or ns.Tier_State.cls == ns.Tier_State.mine
+    check("off: Tier class reset", tierReset, ns.Tier_State.cls)
     ForeverPriceNotesDB.keepPlace = true
+    -- In-window tab switch must keep the live Tier class, not the stale save.
+    ns.Tier_Open()
+    flushTimers()
+    ns.Tier_State.cls = "MAGE"
+    hideWin()
+    plainOpen()
+    check("tier reopen restored MAGE", ns.Tier_State.cls == "MAGE", ns.Tier_State.cls)
+    ns.Tier_State.cls = "PRIEST"
+    clickNotes()
+    ns.Views_ShowOnly("Tier")
+    flushTimers()
+    check("tier tab switch keeps live PRIEST", ns.Tier_State.cls == "PRIEST", ns.Tier_State.cls)
   else
     check("Tier tab opened", false, "Tier data did not load")
   end
+end
+
+if ns.Sessions_Open and ns._GoldUI then
+  ns.Sessions_Open()
+  flushTimers()
+  ns._GoldUI.view = "detail"
+  hideWin()
+  plainOpen()
+  check("sessions reopen restored detail", ns._GoldUI.view == "detail", ns._GoldUI.view)
+  ns._GoldUI.view = "list"
+  clickNotes()
+  ns.Sessions_Open()
+  flushTimers()
+  check("sessions tab switch keeps live list", ns._GoldUI.view == "list", ns._GoldUI.view)
+end
+
+clickQuests()
+ns.Views_ShowOnly("Settings")
+flushTimers()
+local savedView = ForeverPriceNotesDB.place and ForeverPriceNotesDB.place.view
+check("Quests to Settings saves view Settings", savedView == "Settings", savedView)
+
+do
+  local d = ForeverPriceNotesDB
+  d.place = {
+    view = "Quests",
+    quests = {
+      search = "stockade", status = "All", chip = "All",
+      viewChar = "NoSuch-Realm", profStep = 99999,
+      rw = { cat = "not-a-cat" },
+    },
+    tier = {
+      cls = "MAGE", tier = "t1",
+      opts = { bad = true, ["NOPE:t1"] = "x", ["MAGE:t1"] = "holy", ["PRIEST:t0"] = {} },
+    },
+  }
+  ns.KeepPlace_Normalize(d)
+  check("unknown viewChar falls back", d.place.quests.viewChar == nil, d.place.quests.viewChar)
+  check("unknown profStep falls back", d.place.quests.profStep == "auto", d.place.quests.profStep)
+  check("unknown reward cat falls back", d.place.quests.rw.cat == "any", d.place.quests.rw.cat)
+  check("bad tier opt key dropped", d.place.tier.opts.bad == nil and d.place.tier.opts["NOPE:t1"] == nil)
+  check("bad tier opt value dropped", d.place.tier.opts["MAGE:t1"] == "holy" and d.place.tier.opts["PRIEST:t0"] == nil,
+    d.place.tier.opts["MAGE:t1"])
 end
 
 -- ---------------------------------------------------------------- 11. Layout
@@ -834,9 +929,8 @@ do
       if row.id == "pn_keepplace" then
         local e
         for j = 1, #L.ENTRIES do if L.ENTRIES[j].id == "pn_keepplace" then e = L.ENTRIES[j] end end
-        labelOk = row.label and (row.label.w + 0.1 >= math.min(measure(e.label) + 4, row.label.w) or e.help)
-        if row.label and measure(e.label) + 4 <= row.label.w + 0.1 then labelOk = true end
-        if e.help then labelOk = true end -- tooltip carries the full help
+        local need = measure(e.label) + 4
+        labelOk = row.label ~= nil and row.label.w + 0.1 >= need
       end
       for n = 1, #list do
         local rc = list[n]
@@ -876,32 +970,53 @@ do
   ns.KeepPlace_On = realOn
 end
 
-do
-  local realNorm = ns.KeepPlace_Normalize
-  ns.KeepPlace_Normalize = function(d) return d end
-  ForeverPriceNotesDB.place = { view = "Quests", quests = { search = 12, selected = 99999999, offset = -3 } }
-  ns.KeepPlace_Normalize(ForeverPriceNotesDB)
-  mutantGoesRed("restore without validation", function()
-    local q = ForeverPriceNotesDB.place and ForeverPriceNotesDB.place.quests
-    return type(q) == "table" and q.search == "" and q.selected == nil and q.offset == 0
-  end)
-  ns.KeepPlace_Normalize = realNorm
+local function shellOk(rc)
+  return rc == 0 or rc == true
 end
 
-do
-  local src = readFile("ForeverPriceNotes/Core.lua")
-  local mutated = src:gsub('S%.showTop%("load"%)', "restoreNoteScroll()", 1)
-  mutantGoesRed("restore note scroll", function()
-    return mutated:find('S.showTop("load")', 1, true) ~= nil
-  end)
+local function runMutant(which)
+  local dir = os.tmpname() .. "_kp"
+  os.execute("rm -rf '" .. dir .. "' && mkdir -p '" .. dir .. "'")
+  os.execute(string.format("cp -a %q %q", root .. "/ForeverPriceNotes", dir .. "/ForeverPriceNotes"))
+  for _, folder in ipairs({
+    "ForeverPriceNotes_QuestDB", "ForeverPriceNotes_SpawnDB", "ForeverPriceNotes_RewardDB",
+    "ForeverPriceNotes_TierDB", "ForeverPriceNotes_BISDB", "ForeverPriceNotes_PvPDB",
+    "ForeverPriceNotes_ProfDB", "ForeverPriceNotes_EnchantDB",
+  }) do
+    local src = root .. "/" .. folder
+    if root == "." then src = io.popen("pwd"):read("*l") .. "/" .. folder end
+    os.execute(string.format("ln -s %q %q", src, dir .. "/" .. folder))
+  end
+  local path = dir .. "/ForeverPriceNotes/"
+  local function patch(file, old, new)
+    local fh = io.open(path .. file, "r")
+    local s = fh:read("*a")
+    fh:close()
+    local n, count = s:gsub(old, new, 1)
+    if count ~= 1 then error("mutant patch failed: " .. which .. " " .. file) end
+    fh = io.open(path .. file, "w")
+    fh:write(n)
+    fh:close()
+  end
+  if which == "novalidate" then
+    patch("KeepPlace.lua", "function ns%.KeepPlace_Normalize%(db%)",
+      "function ns.KeepPlace_Normalize(db)\n  if true then return db end")
+  elseif which == "notescroll" then
+    patch("Core.lua", 'S%.showTop%("load"%)',
+      "do local sc = S.scroll; if sc and sc.SetVerticalScroll then sc:SetVerticalScroll(40) end end")
+  elseif which == "resetrestore" then
+    patch("Quests.lua", "      restoreState%(%)", "      resetState()")
+  end
+  local launch = string.format("lua5.1 %q --mutant %q --root %q", arg[0], which, dir)
+  local rc = os.execute(launch)
+  os.execute("rm -rf '" .. dir .. "'")
+  return shellOk(rc)
 end
 
-do
-  local src = readFile("ForeverPriceNotes/Quests.lua")
-  local mutated = src:gsub("      restoreState%(%)", "      resetState()", 1)
-  mutantGoesRed("reset on restore", function()
-    return mutated:find("      restoreState()", 1, true) ~= nil
-  end)
+if not mutant then
+  check("mutant goes red: restore without validation", runMutant("novalidate"))
+  check("mutant goes red: restore note scroll", runMutant("notescroll"))
+  check("mutant goes red: reset on restore", runMutant("resetrestore"))
 end
 
 print(string.format("%d passed, %d failed", passed, failed))

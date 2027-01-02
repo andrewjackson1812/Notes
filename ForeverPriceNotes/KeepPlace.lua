@@ -4,7 +4,7 @@
 local _, ns = ...
 
 ns.KEEP_PLACE_DEFAULT = true
-ns.KEEP_PLACE_SEARCH_MAX = 100
+ns.KEEP_PLACE_SEARCH_MAX = 100 -- saved search is cut here; the box itself still allows 80 typed letters
 ns.KEEP_PLACE_KEY_CAP = 500
 
 local VIEWS = {
@@ -18,6 +18,19 @@ local CHIP = {
 }
 local FACTION_STEP = { auto = true, Alliance = true, Horde = true, both = true }
 local PROF_STEP_WORD = { auto = true, any = true, none = true }
+local PROF_SKILL = {
+  [171] = true, [164] = true, [333] = true, [202] = true, [182] = true, [165] = true,
+  [186] = true, [393] = true, [197] = true, [185] = true, [129] = true, [356] = true,
+}
+local RW_CAT = {
+  any = true, armor = true, weapon = true, recipe = true, container = true,
+  consumable = true, trade = true, projectile = true, quest = true, other = true,
+}
+local TIER_CLASS = {
+  DRUID = true, HUNTER = true, MAGE = true, PALADIN = true, PRIEST = true,
+  ROGUE = true, SHAMAN = true, WARLOCK = true, WARRIOR = true,
+}
+local TIER_KEY = { t0 = true, t05 = true, t1 = true }
 
 local function dbNow()
   return _G.ForeverPriceNotesDB
@@ -72,24 +85,38 @@ end
 
 local function viewCharExists(key, db)
   if type(key) ~= "string" or key == "" then return nil end
+  if ns.Quests_MyCharKey then
+    local me = ns.Quests_MyCharKey()
+    if me and key == me then return key end
+  end
   if ns.QP and ns.QP.Chars then
     local list = ns.QP.Chars(db, nil)
     for i = 1, #list do
       if list[i].key == key then return key end
     end
-    -- This character may not be saved yet; keep a well-formed key.
-    if key:find("%-") then return key end
-    return nil
   end
-  return key
+  return nil
 end
 
 local function normProfStep(v)
-  if type(v) == "number" then return v end
-  if type(v) ~= "string" then return "auto" end
-  if PROF_STEP_WORD[v] then return v end
-  if tonumber(v) then return v end
+  if type(v) == "string" and PROF_STEP_WORD[v] then return v end
+  local n = tonumber(v)
+  if n and PROF_SKILL[n] then return n end
   return "auto"
+end
+
+local function normTierOpts(opts)
+  local out = {}
+  if type(opts) ~= "table" then return out end
+  for k, v in pairs(opts) do
+    if type(k) == "string" then
+      local cls, tier = k:match("^([A-Z]+):(%w+)$")
+      if cls and TIER_CLASS[cls] and TIER_KEY[tier] and (type(v) == "string" or type(v) == "number") then
+        out[k] = v
+      end
+    end
+  end
+  return out
 end
 
 local function normQuests(q, db)
@@ -111,7 +138,7 @@ local function normQuests(q, db)
   offset = math.floor(offset)
   local rw = type(q.rw) == "table" and q.rw or {}
   local cat = rw.cat
-  if type(cat) ~= "string" or cat == "" then cat = "any" end
+  if type(cat) ~= "string" or not RW_CAT[cat] then cat = "any" end
   return {
     search = search,
     status = status,
@@ -170,9 +197,9 @@ function ns.KeepPlace_Normalize(db)
   local toff = tonumber(tier.offset)
   if not toff or toff ~= toff or toff < 0 then toff = 0 end
   p.tier = {
-    cls = type(tier.cls) == "string" and tier.cls or nil,
-    tier = type(tier.tier) == "string" and tier.tier or nil,
-    opts = type(tier.opts) == "table" and tier.opts or {},
+    cls = (type(tier.cls) == "string" and TIER_CLASS[tier.cls]) and tier.cls or nil,
+    tier = (type(tier.tier) == "string" and TIER_KEY[tier.tier]) and tier.tier or nil,
+    opts = normTierOpts(tier.opts),
     offset = math.floor(toff),
   }
   local map = type(p.map) == "table" and p.map or {}

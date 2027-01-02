@@ -709,24 +709,32 @@ function ns.Tier_SetShown(want)
     end
     T.LoadStores()
   end
+  if not want and V.shown and ns.KeepPlace_Save then ns.KeepPlace_Save() end -- save while Tier is still shown
   V.shown = want
   if want then
     if ns.Views_HideOthers then ns.Views_HideOthers("Tier") end -- one place (Logic.lua)
     build()
-    -- 0.20.14: Keep my place restores class, tier, options, and scroll.
+    -- 0.20.14: Keep my place restores the saved Tier place only on the first
+    -- show this session (login or /reload). A later tab switch keeps the live
+    -- class, tier, options, and scroll. Off still resets on every show.
     if ns.KeepPlace_On and ns.KeepPlace_On() then
-      local db = _G.ForeverPriceNotesDB
-      local saved = type(db) == "table" and type(db.place) == "table" and db.place.tier
-      if type(saved) == "table" and type(saved.cls) == "string" and saved.cls ~= "" then
-        V.cls = saved.cls
-        if type(saved.tier) == "string" and saved.tier ~= "" then V.tier = saved.tier end
-        if type(saved.opts) == "table" then V.opts = saved.opts end
-        local off = tonumber(saved.offset)
-        V.offset = (off and off >= 0) and math.floor(off) or 0
+      if V.liveReady then
         V.mine = playerClass()
       else
-        resetState()
+        local db = _G.ForeverPriceNotesDB
+        local saved = type(db) == "table" and type(db.place) == "table" and db.place.tier
+        if type(saved) == "table" and type(saved.cls) == "string" and saved.cls ~= "" then
+          V.cls = saved.cls
+          if type(saved.tier) == "string" and saved.tier ~= "" then V.tier = saved.tier end
+          if type(saved.opts) == "table" then V.opts = saved.opts end
+          local off = tonumber(saved.offset)
+          V.offset = (off and off >= 0) and math.floor(off) or 0
+          V.mine = playerClass()
+        else
+          resetState()
+        end
       end
+      V.liveReady = true
     else
       resetState()
     end

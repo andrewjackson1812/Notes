@@ -707,6 +707,10 @@ function ns.Quests_IsShown()
   return shown == true
 end
 
+function ns.Quests_ClearBtnForTest()
+  return Q.clearBtn
+end
+
 local function applyTitle()
   if not Q.win then return end
   local title = Q.win.fpnTitle
@@ -3404,7 +3408,7 @@ local function questsBuildBody(D, win, hooks)
   search:SetHeight(20)
   search:SetPoint("TOPLEFT", top, "TOPLEFT", 8, -8)
   search:SetPoint("TOPRIGHT", top, "TOPRIGHT", -130, -8)
-  search:SetMaxLetters(100) -- 0.20.14: saved search is cut to 100 characters
+  search:SetMaxLetters(80)
   if search.SetTextInsets then pcall(search.SetTextInsets, search, 6, 6, 0, 0) end
   search:SetScript("OnEnterPressed", function(self)
     D.setSearchText( self:GetText() or "")
@@ -4486,6 +4490,7 @@ function ns.Quests_SetShown(want)
     end
     return
   end
+  if not want and ns.KeepPlace_Save then ns.KeepPlace_Save() end -- 0.20.14: save while Quests is still the shown view
   shown = want
   if want then
     if ns.Views_HideOthers then ns.Views_HideOthers("Quests") end -- 0.3.48: one place (Logic.lua)
@@ -4552,7 +4557,6 @@ function ns.Quests_SetShown(want)
     paintDetail()
     if Q.search then Q.search:ClearFocus() end
   else
-    if ns.KeepPlace_Save then ns.KeepPlace_Save() end -- 0.20.14: save before pins are cleared
     if Q.panel then Q.panel:Hide() end
     if ns.Quests_CloseRepDrop then ns.Quests_CloseRepDrop() end -- 0.9.0
     if ns.Quests_CloseTrackDrop then ns.Quests_CloseTrackDrop() end -- 0.20.12

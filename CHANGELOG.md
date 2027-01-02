@@ -1,9 +1,19 @@
 # Changelog
 
+## 0.20.14 (2 Jan 2027): Keep my place when I close Notes
+
+- New Settings option **Keep my place when I close Notes** (`/pnotes keepplace on|off`). Default: on. On: a plain reopen (minimap button or bare `/pnotes`) goes back to the tab you were on, with the Quests search, filters, selected quest and scroll where you left them, even after `/reload` or logging out. Off: Notes opens on your note, and the Quests tab starts clean, the same as 0.3.48.
+- The note still opens at the top. Slash commands and buttons that name a tab or quest still open what they name. `/pnotes quest <text>` and opening a quest by id still start clean, then apply. Clear still empties the Quests tab, and that clean state is what a later reopen shows.
+- Review fixes: an in-window tab switch keeps the live Tier class and Gold sessions list or detail. Leaving Quests for Settings saves the Settings view. Saved character, profession, reward category, and Tier option values that are not real choices fall back cleanly. The Quests search box stays at 80 letters.
+- After login or `/reload`, saving one view no longer replaces the saved place of views that have not been opened yet. `/pnotes quest close` saves view notes.
+- With the option off, Notes does not write or clear the saved place. Turning the option back on restores the last place saved while it was on.
+- A Tier or Sessions tab used while the option was off keeps that live place when the option is turned back on. A view not opened yet still restores its saved place. While the option is off, validation does not rewrite `db.place`.
+- Version 0.20.14 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/keep_place_0214.lua`. Checksums: `ForeverPriceNotes_v0.20.14.FILES.SHA256SUMS`. Not installed or checked in game yet.
+
 ## 0.20.13 (2 Jan 2027): Quests tab pickup and turn-in maps
 
 - Quests tab: pickup and turn-in pins, and the map that opens for a quest, now use the correct zone map (for example Wetlands quests no longer open Blasted Lands).
-- Pickup and turn-in rows already store a uiMapID in slot 4. The pin planner now uses that map id directly. `Quest_UiMap` still treats its argument as an areaID, which is what objective pins and `QS.MapFor` need. 64 `data.ui` keys are also uiMap values, so treating a uiMapID as an area sent Wetlands map 1437 to Blasted Lands 1419.
+- Pickup and turn-in rows already store a uiMapID in slot 4. The pin planner now uses that map id directly. `Quest_UiMap` still treats its argument as an areaID, which is what objective pins and `QS.MapFor` need. 65 `data.ui` keys are also uiMap values (1 of those maps to itself), so treating a uiMapID as an area sent Wetlands map 1437 to Blasted Lands 1419.
 - Version 0.20.13 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/quest_map_all.lua`. Checksums: `ForeverPriceNotes_v0.20.13.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.12 (2 Jan 2027): Quests Track in note dropdown

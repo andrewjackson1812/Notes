@@ -186,8 +186,8 @@ end
 do
   local ns = {}
   loadAddon("ForeverPriceNotes/Logic.lua", ns)
-  check("version 0.20.13", ns.VERSION == "0.20.13", ns.VERSION)
-  check("toc version 0.20.13", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.13", 1, true) ~= nil)
+  check("version 0.20.14", ns.VERSION == "0.20.14", ns.VERSION)
+  check("toc version 0.20.14", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.14", 1, true) ~= nil)
 end
 
 -- ---------------------------------------------------------------- ZoneSize (EW, NS)

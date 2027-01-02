@@ -1,4 +1,11 @@
-# Notes 0.20.13
+# Notes 0.20.14
+
+## 0.20.14 (2 Jan 2027): Keep my place when I close Notes
+
+- Settings tab, first group: **Keep my place when I close Notes** (`/pnotes keepplace on|off`). Default: on.
+- On: reopening Notes goes back to the tab you were on, with the Quests search, filters, selected quest and scroll where you left them, even after `/reload` or logging out. The note still opens at the top. Off: Notes opens on your note, and the Quests tab starts clean.
+- A slash command or button that names a tab or quest still opens what it names. `/pnotes quest <text>` and opening a quest by id still start clean, then apply. Clear still empties the Quests tab.
+- Version 0.20.14 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/keep_place_0214.lua`. Checksums: `ForeverPriceNotes_v0.20.14.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.13 (2 Jan 2027): Quests tab pickup and turn-in maps
 

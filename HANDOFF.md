@@ -1,11 +1,11 @@
-# Notes (ForeverPriceNotes) 0.20.13: handoff notes
+# Notes (ForeverPriceNotes) 0.20.14: handoff notes
 
 Key-free.
 
 ## Current state
 
-- Version **0.20.13** (Interface 16001). This branch is 0.20.13 (Quests tab pickup and turn-in maps), based on `main` at 0.20.12 (`0927ce6`).
-- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game; 0.20.6, 0.20.7, 0.20.8, 0.20.9, 0.20.10, 0.20.11, 0.20.12, and 0.20.13 are not installed or checked in game yet.
+- Version **0.20.14** (Interface 16001). This branch is 0.20.14 (Keep my place when I close Notes), stacked on 0.20.13 (`cursor/fpn-0213-quest-map-pins-1e25`, `b36dc48`).
+- In game: 0.19.1 WAS installed on Tim's Mac on Dec 19, 2026 (`23:34 EST`) and confirmed working in game by Tim on Dec 20, 2026 (`11:09 EST`). 0.20.5 was installed on Tim's Mac on Dec 27, 2026 (18:43 EST) and Explorer was checked in game. 0.20.12 is installed on Tim's Mac as of Jan 2, 2027 08:45 EST. 0.20.6, 0.20.7, 0.20.8, 0.20.9, 0.20.10, 0.20.11, 0.20.13, and 0.20.14 are not installed or checked in game yet.
 - Pull requests #5 (0.17.0), #6 (0.18.0), #7 (0.19.0), #8 (0.19.1), #9 (0.19.2), #10 (0.19.3), #11 (BG Tracker record editor), #12 (0.19.4 Errors tab), #13 (Quest tab QuestieDB 1.1.16 rebuild), #14 (0.19.4 checksums/docs), #15 (0.19.5), #16 (0.19.6), #17 (0.19.7), #18 (0.19.8), #19 (0.20.0 PR A), #20 (0.20.0 PR B), #21 (0.20.1), #22 (0.20.2), #23 (0.20.3), #24 (0.20.4), #25 (0.20.5), #26 (0.20.6), #27 (0.20.7), #28 (0.20.8), #29 (0.20.9), #30 (0.20.10), #31 (0.20.11), and #32 (0.20.12) are merged into `main`.
 
 ## What the addon does
@@ -53,11 +53,25 @@ If there is no helper and no symlink, copy `ForeverAHPrices/Data.lua.example` to
 - WoW › versions
 - WoW › Claude
 
+## 0.20.14
+
+Keep my place when I close Notes. Branch `cursor/fpn-0214-keep-place-b22e`, stacked on 0.20.13. `db.version` is unchanged. Not installed or checked in game yet.
+
+- **Option.** Settings checkbox **Keep my place when I close Notes**, after **Zone map beside the notes**. Slash `/pnotes keepplace on|off`. Default on (Tim, Jan 2, 2027).
+- **On.** A plain reopen restores the last view. Quests restores search, filters, open groups, selection, scroll, and the alt-character view. The map keeps `db.showMap` / `db.lastMap`; restoring a selection sets `Q.mapShownFor` so the map does not jump. Notes still open at the top. Gold sessions restore list or detail on the first show after login or `/reload`; a later tab switch keeps the live list or detail. Tier restores class, tier, options, and scroll on that first show; a later tab switch keeps the live Tier state. The place is saved on window hide, leaving Quests, leaving Tier, leaving Gold sessions, a tab switch, Clear, and `PLAYER_LOGOUT`. Quests -> Settings saves view `Settings`.
+- **Validation.** Unknown alt-character keys, profession steps, reward categories, and Tier option keys or values fall back. The Quests search box stays at 80 letters.
+- **Save scope.** `KeepPlace_Save` rewrites a view's saved section only after that view's live state has been loaded this session. A reload that opens Sessions or Tier first keeps the saved Quests search, Sessions detail, Tier class, and alt `viewChar`. `/pnotes quest close` saves view notes.
+- **Off.** Same as 0.3.48: a plain reopen lands on Notes, and Quests starts clean. Saves and validation do not write or clear `db.place`, so turning the option back on restores the last place saved while it was on. Tier and Sessions mark their live state on every show, including while off, so a tab used while off keeps that live place when the option turns on. A view not shown this session still restores its saved place.
+- **Explicit opens.** `/pnotes quest <text>`, `Quests_OpenTo`, `/pnotes ah`, and the other named opens still open what they name. Typed quest search and OpenTo still start clean, then apply. Clear still empties Quests, and that clean state is saved.
+- Targeted tests: `tests/keep_place_0214.lua`. Checksums: `ForeverPriceNotes_v0.20.14.FILES.SHA256SUMS`.
+
+Files: `ForeverPriceNotes/KeepPlace.lua`, `Core.lua`, `Quests.lua`, `Tier.lua`, `GoldSessions.lua`, `Logic.lua`, `SettingsLogic.lua`, TOC, docs, `tests/keep_place_0214.lua`, version pins in existing tests.
+
 ## 0.20.13
 
 Quests tab pickup and turn-in maps. Branch `cursor/fpn-0213-quest-map-pins-1e25`, based on `main` at 0.20.12. `db.version` is unchanged. Not installed or checked in game yet.
 
-- **Cause.** `QS.PlanQuest` `place()` passed pickup/turn-in `p[4]` through `Quest_UiMap`. Slot 4 is already a uiMapID. `Quest_UiMap` looks up areaIDs first, and 64 `data.ui` keys are also uiMap values. Wetlands uiMap 1437 is such a key (`ui[1437] = 1419`), so quests 303 and 378 opened Blasted Lands.
+- **Cause.** `QS.PlanQuest` `place()` passed pickup/turn-in `p[4]` through `Quest_UiMap`. Slot 4 is already a uiMapID. `Quest_UiMap` looks up areaIDs first, and 65 `data.ui` keys are also uiMap values (1 of those maps to itself). Wetlands uiMap 1437 is such a key (`ui[1437] = 1419`), so quests 303 and 378 opened Blasted Lands.
 - **Fix.** Use `p[4]` directly when it is a positive number, else `Quest_UiMap(area)`. `Quest_UiMap` itself is unchanged, so area callers such as `QS.MapFor` stay correct.
 - Targeted tests: `tests/quest_map_all.lua`. Checksums: `ForeverPriceNotes_v0.20.13.FILES.SHA256SUMS`.
 

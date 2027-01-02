@@ -100,6 +100,11 @@ L.ENTRIES = {
     help = "Shows the zone map on the right side of the Notes window, with your pins, quest pins and "
       .. "mining routes. Turn it on when you want to see where things are; off gives the notes more room. "
       .. "Default: off." },
+  { id = "pn_keepplace", group = "notes", label = "Keep my place when I close Notes", via = "pn", kind = "onoff",
+    cmd = "keepplace", slash = "/pnotes keepplace on|off", key = "keepPlace", def = true,
+    help = "On: reopening Notes goes back to the tab you were on, with the Quests search, filters, "
+      .. "selected quest and scroll where you left them, even after /reload or logging out. Off: Notes "
+      .. "opens on your note, and the Quests tab starts clean. Default: on." },
   { id = "pn_split", group = "notes", label = "Keep my map and notes split", via = "pn", kind = "pair",
     cmd = "split", onWord = "keep", offWord = "reset", slash = "/pnotes split keep|reset", key = "mapSplit", def = nil,
     help = "Drag the divider between the map and the notes to give either side more room; the split is saved and "

@@ -3,7 +3,7 @@
 
 local _, ns = ...
 
-ns.VERSION = "0.20.13"
+ns.VERSION = "0.20.14"
 
 -- True when a protected LoadAddOn must not run.
 -- A missing InCombatLockdown (unit tests, or a client without that API) is
@@ -509,6 +509,9 @@ function ns.Views_ShowOnly(name)
     local set = ns[name .. "_SetShown"]
     if type(set) == "function" then set(true) end
   end
+  -- 0.20.14: record the destination view after the switch, so Quests -> Settings
+  -- saves "Settings" rather than the notes fallback while Quests is already hidden.
+  if ns.KeepPlace_Save then ns.KeepPlace_Save() end
 end
 
 -- ---------------------------------------------------------------- raid release (0.3.42)
@@ -962,6 +965,8 @@ function ns.normalizeDB(db)
   else
     db.mapSplit = nil
   end
+  -- 0.20.14: keepPlace missing means the default (on). Invalid place data is cleaned here.
+  if ns.KeepPlace_Normalize then ns.KeepPlace_Normalize(db) end
 
   -- 0.3.28: account-wide keep marks keyed by item ID. Additive; a save from
   -- 0.3.27 or older has none and gets an empty table.

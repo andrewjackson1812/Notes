@@ -2312,6 +2312,7 @@ local function buildWindow()
     if ns.Quests_CloseTrackDrop then ns.Quests_CloseTrackDrop() end -- 0.20.12
     if ns.Quests_CloseRepDrop then ns.Quests_CloseRepDrop() end
     saveLayout()
+    if ns.KeepPlace_Save then ns.KeepPlace_Save() end -- 0.20.14
   end)
   win:SetScript("OnSizeChanged", function()
     layoutTabs()
@@ -3967,9 +3968,22 @@ showWindow = function(sessionsView)
   -- too. 0.3.47 left Quests out here, so a plain reopen came back on Quests with the old search, filters
   -- and open groups (resetState runs only on a Quests off-to-on change). Quests_Open opens the window
   -- with "quests" only when it is already shown; from closed it is a plain open, so Quests starts clean.
+  -- 0.20.14: Keep my place (default on) restores the last view on a plain open. Off keeps 0.3.48.
   local keep = SHOW_WINDOW_VIEW[sessionsView]
+  if sessionsView == nil and ns.KeepPlace_On and ns.KeepPlace_On() and ns.KeepPlace_RestoreView then
+    local restored = ns.KeepPlace_RestoreView()
+    if restored == "notes" then
+      keep = nil
+    elseif restored then
+      keep = restored
+    end
+  end
   ns.Views_HideOthers(keep)
   if keep == "Sessions" and ns.Sessions_SetShown then ns.Sessions_SetShown(true) end
+  if sessionsView == nil and keep and keep ~= "Sessions" then
+    local set = ns[keep .. "_SetShown"]
+    if type(set) == "function" then set(true) end
+  end
   restoreLayout()
   S.refreshTabButtons()
   loadTabIntoEdit()
@@ -3983,6 +3997,7 @@ showWindow = function(sessionsView)
   -- the notes window took the keyboard immediately (Tim, Nov 20 2026 07:20 EST)
   -- and movement or fight keys went into the note until the box was clicked
   -- out of. Focus only from a click in the box (OnMouseDown / OnMouseUp).
+  ns.KeepPlace_Ready = true -- 0.20.14: do not save over a loaded place while the window is first built
 end
 
 ns.Notes_ShowWindow = function(which)
@@ -4684,6 +4699,7 @@ local function help()
   say("/pnotes profs matstip on|off - show mats in the pattern tooltip")
   say("/pnotes ah [words] - AH tab: search auction prices by name (same as /ahp search; /ahp help for the rest)")
   say("/pnotes settings - Settings tab: every on/off switch below, with what it does")
+  say("/pnotes keepplace on|off - keep the tab and Quests place when Notes closes (default on)")
   say("/pnotes help - this list")
   local notice = ns.Mining_StandaloneNotice and ns.Mining_StandaloneNotice()
   if notice then say(notice) end
@@ -4792,6 +4808,13 @@ local function slash(msg)
     if ns.GoldLog_Slash then ns.GoldLog_Slash(msg:match("^%S+%s*(.-)%s*$") or "") end
   elseif cmd == "ah" or cmd == "ahp" then
     if ns.AH_Open then ns.AH_Open(msg:match("^%S+%s*(.-)%s*$") or "") end
+  elseif cmd == "keepplace" then
+    local arg = (msg:match("^%S+%s+(%S+)") or ""):lower()
+    if ns.KeepPlace_Set then
+      if arg == "on" then ns.KeepPlace_Set(true)
+      elseif arg == "off" then ns.KeepPlace_Set(false) end
+    end
+    say("Keep my place when I close Notes " .. ((ns.KeepPlace_On and ns.KeepPlace_On()) and "on" or "off"))
   elseif cmd == "settings" or cmd == "options" or cmd == "config" then
     ns.Settings_Open()
   elseif cmd == "profs" or cmd == "professions" or cmd == "profession" then
@@ -5065,6 +5088,7 @@ frame:SetScript("OnEvent", function(self, event, ...)
   if event == "PLAYER_LOGOUT" then
     -- /reload, logout, and quit: keep the last edit (never an unloaded box).
     saveCurrentText()
+    if ns.KeepPlace_Save then ns.KeepPlace_Save() end -- 0.20.14
     return
   end
   if event == "PLAYER_ENTERING_WORLD" then

@@ -131,7 +131,7 @@ local function normQuests(q, db)
   local other = q.other == true
   local factionStep = FACTION_STEP[q.factionStep] and q.factionStep or "auto"
   local profStep = normProfStep(q.profStep)
-  local selected, selectedKnown = questExists(q.selected)
+  local selected = questExists(q.selected)
   local chainAnchor = questExists(q.chainAnchor)
   local offset = tonumber(q.offset)
   if not offset or offset ~= offset or offset < 0 then offset = 0 end
@@ -159,7 +159,6 @@ local function normQuests(q, db)
     searchClosed = copyTrueKeys(q.searchClosed),
     searchZones = copyTrueKeys(q.searchZones),
     selected = selected,
-    selectedPending = selected ~= nil and selectedKnown ~= true,
     chainAnchor = chainAnchor,
     offset = offset,
     viewChar = viewCharExists(q.viewChar, db),
@@ -179,6 +178,8 @@ function ns.KeepPlace_Normalize(db)
   if db.keepPlace ~= true and db.keepPlace ~= false then
     db.keepPlace = nil -- missing or invalid: KeepPlace_On uses the default
   end
+  -- Off: do not write or clear db.place, including validation fields.
+  if db.keepPlace == false then return db end
   if db.place ~= nil and type(db.place) ~= "table" then
     db.place = nil
     return db

@@ -738,10 +738,12 @@ function ns.Tier_SetShown(want)
           resetState()
         end
       end
-      V.liveReady = true
     else
       resetState()
     end
+    -- Mark live even while the option is off, so turning it on keeps a view
+    -- the user already used this session. An untouched view still restores.
+    V.liveReady = true
     if ev then ev:RegisterEvent("PLAYER_EQUIPMENT_CHANGED") end
     if panel then panel:Show() end
   else

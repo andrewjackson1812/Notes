@@ -613,6 +613,56 @@ if reloadPath and reloadCase then
     check("quests_then_tier class", ns.Tier_State.cls == "PRIEST", ns.Tier_State.cls)
     check("quests_then_tier tier", ns.Tier_State.tier == "t1", ns.Tier_State.tier)
     check("quests_then_tier offset", ns.Tier_State.offset == 3, ns.Tier_State.offset)
+  elseif reloadCase == "turn_on_keeps_live" then
+    plainOpen()
+    ns.Views_ShowOnly("Sessions")
+    flushTimers()
+    if ns._GoldUI then ns._GoldUI.view = "list" end
+    ns.Views_ShowOnly("Tier")
+    flushTimers()
+    if ns.Tier_State then ns.Tier_State.cls = "MAGE" end
+    ns.Views_ShowOnly("Quests")
+    flushTimers()
+    ns.Quests_SetSearchForTest("deadmines")
+    slash("keepplace on")
+    ns.Views_ShowOnly("Tier")
+    flushTimers()
+    check("turn on keeps live Tier MAGE", ns.Tier_State.cls == "MAGE", ns.Tier_State.cls)
+    ns.Views_ShowOnly("Sessions")
+    flushTimers()
+    check("turn on keeps live Sessions list", ns._GoldUI and ns._GoldUI.view == "list", ns._GoldUI and ns._GoldUI.view)
+    ns.Views_ShowOnly("Quests")
+    flushTimers()
+    check("turn on keeps live Quests search", state().search == "deadmines", state().search)
+  elseif reloadCase == "turn_on_restores_untouched" then
+    check("off login does not write selectedPending",
+      ForeverPriceNotesDB.place.quests.selectedPending == nil,
+      ForeverPriceNotesDB.place.quests.selectedPending)
+    plainOpen()
+    ns.Views_ShowOnly("Sessions")
+    flushTimers()
+    slash("keepplace on")
+    ns.Views_ShowOnly("Quests")
+    flushTimers()
+    local st = state()
+    check("untouched Quests restores saved search", st.search == "stockade", st.search)
+    check("untouched Quests restores saved chip", st.chip == "Dungeon", st.chip)
+    ns.Views_ShowOnly("Tier")
+    flushTimers()
+    check("untouched Tier restores saved class", ns.Tier_State.cls == "PRIEST", ns.Tier_State.cls)
+  elseif reloadCase == "off_pending" then
+    local before = canon(ForeverPriceNotesDB.place)
+    plainOpen()
+    ns.Views_ShowOnly("Quests")
+    flushTimers()
+    ns.Views_ShowOnly("Tier")
+    flushTimers()
+    hideWin()
+    fire("PLAYER_LOGOUT")
+    local after = canon(ForeverPriceNotesDB.place)
+    check("off use leaves selectedPending unchanged", before == after, after)
+    check("selectedPending still stored", ForeverPriceNotesDB.place.quests.selectedPending == true,
+      ForeverPriceNotesDB.place.quests.selectedPending)
   elseif reloadCase == "off_reload" then
     ForeverPriceNotesDB = ns.normalizeDB(ForeverPriceNotesDB)
     local before = canon(ForeverPriceNotesDB.place)
@@ -1229,6 +1279,24 @@ local onLaunch = string.format("lua5.1 %q --reload %q --case restore_after_off",
 check("turning the option back on restores the old place", shellOk(os.execute(onLaunch)))
 os.remove(offDump)
 os.remove(offOut)
+
+local liveDump = os.tmpname()
+local liveData = savedPlaceDump()
+liveData.keepPlace = false
+local liveFh = io.open(liveDump, "w")
+liveFh:write("return " .. ser(liveData) .. "\n")
+liveFh:close()
+local liveLaunch = string.format("lua5.1 %q --reload %q --case turn_on_keeps_live", arg[0], liveDump)
+check("turning on keeps views used while the option was off", shellOk(os.execute(liveLaunch)))
+local untouchedLaunch = string.format("lua5.1 %q --reload %q --case turn_on_restores_untouched", arg[0], liveDump)
+check("turning on still restores a view not shown while off", shellOk(os.execute(untouchedLaunch)))
+liveData.place.quests.selectedPending = true
+liveFh = io.open(liveDump, "w")
+liveFh:write("return " .. ser(liveData) .. "\n")
+liveFh:close()
+local pendingLaunch = string.format("lua5.1 %q --reload %q --case off_pending", arg[0], liveDump)
+check("option off leaves selectedPending unchanged", shellOk(os.execute(pendingLaunch)))
+os.remove(liveDump)
 
 if not mutant then
   check("mutant goes red: restore without validation", runMutant("novalidate"))

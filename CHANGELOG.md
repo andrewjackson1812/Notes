@@ -7,6 +7,7 @@
 - Review fixes: an in-window tab switch keeps the live Tier class and Gold sessions list or detail. Leaving Quests for Settings saves the Settings view. Saved character, profession, reward category, and Tier option values that are not real choices fall back cleanly. The Quests search box stays at 80 letters.
 - After login or `/reload`, saving one view no longer replaces the saved place of views that have not been opened yet. `/pnotes quest close` saves view notes.
 - With the option off, Notes does not write or clear the saved place. Turning the option back on restores the last place saved while it was on.
+- A Tier or Sessions tab used while the option was off keeps that live place when the option is turned back on. A view not opened yet still restores its saved place. While the option is off, validation does not rewrite `db.place`.
 - Version 0.20.14 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/keep_place_0214.lua`. Checksums: `ForeverPriceNotes_v0.20.14.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.13 (2 Jan 2027): Quests tab pickup and turn-in maps

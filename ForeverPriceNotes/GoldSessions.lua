@@ -1134,10 +1134,11 @@ function ns.Sessions_SetShown(shown)
           U.view = "list"
         end
       end
-      U.liveReady = true
     else
       U.view = "list"
     end
+    -- Mark live even while the option is off, matching Quests.
+    U.liveReady = true
     U.panel:Show()
     applyView()
   else

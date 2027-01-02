@@ -1,6 +1,6 @@
 -- ForeverPriceNotes 0.3.8: fixed Quests tab, grouped browse, detail pane,
 -- chain, Track/Untrack in a note, and Notes map pins (the note block is
--- QuestTrack.lua).
+-- QuestTrack.lua). 0.20.12: Track in note is a dropdown of note tabs.
 -- Never calls C_Map.SetUserWaypoint or C_SuperTrack. SetAutoFocus(false)
 -- on search. Recycled row pool (ns.QUEST_ROW_CAP), no one-frame-per-quest.
 local addonName, ns = ...
@@ -255,17 +255,6 @@ end
 -- For the kit: what the list filters by right now.
 function ns.Quests_PlayerForTest()
   return { faction = myFaction, race = myRace, classId = myClass, showOther = showOtherFaction }
-end
-
-local function currentNoteTab()
-  local db = getDB()
-  if not db then return nil end
-  local id = db.lastTab
-  if api.getCurrentTab then
-    local t = api.getCurrentTab()
-    if t then return t end
-  end
-  return ns.getTab(db, id)
 end
 
 -- ---- Build chrome ----
@@ -832,6 +821,7 @@ local function resetState()
   repFid = nil -- 0.9.0
   Q.repView, Q.repProgress = nil, nil
   if Q.repDrop and Q.repDrop:IsShown() then Q.repDrop:Hide() end
+  if Q.closeTrackDrop then Q.closeTrackDrop() end
   rwFilter.cat, rwFilter.sub, rwFilter.slot, rwFilter.bis = "any", nil, nil, false
   openZones, searchClosed, searchZones = {}, {}, {}
   selectedId = nil
@@ -1421,6 +1411,7 @@ local function paintMissing()
   Q.dBodyText = table.concat(lines, "\n")
   Q.dSegments = segs
   setScrollText(Q.dBody, Q.dBodyText)
+  if Q.paintLinkBtn then Q.paintLinkBtn() end
 end
 
 local function paintDetail()
@@ -1436,7 +1427,7 @@ local function paintDetail()
     Q.dSegments = nil
     Q.dBodyText = ""
     setScrollText(Q.dBody, "")
-    if Q.linkBtn then Q.linkBtn:SetText("Track in note") end
+    if Q.paintLinkBtn then Q.paintLinkBtn() end
     return
   end
   local tagId = ns.Quest_GetTag(selectedId, true)
@@ -1678,22 +1669,7 @@ local function paintDetail()
   Q.dSegments = segs
   setScrollText(Q.dBody, Q.dBodyText)
 
-  -- Link button label
-  local tab = currentNoteTab()
-  local linked = false
-  if tab and selectedId then
-    local ids = ns.Quest_LinkedIds(getDB(), tab.id)
-    for i = 1, #ids do if ids[i] == selectedId then linked = true break end end
-  end
-  if Q.linkBtn then
-    if linked then
-      Q.linkBtn:SetText("Untrack from note")
-    elseif tab then
-      Q.linkBtn:SetText("Track in " .. (tab.name or "note"))
-    else
-      Q.linkBtn:SetText("Track in note")
-    end
-  end
+  if Q.paintLinkBtn then Q.paintLinkBtn() end
 
   refreshMapPins()
   ns.Quests_PaintChain()
@@ -1913,6 +1889,377 @@ local function trimFit(fs, t, w)
   return "…"
 end
 Q.trimFit = trimFit
+
+-- 0.20.12: Track in note dropdown. Own frames only (no UIDropDownMenu).
+-- The zone headers already draw ▾ in this font path. Check marks use the
+-- built-in checkbox texture.
+Q.TRACK_ARROW = " ▾"
+Q.TRACK_DROP_NAME = "ForeverPriceNotesQuestTrackDrop"
+Q.TRACK_DROP_ROW_H = 18
+Q.TRACK_DROP_ROWS = 12
+Q.TRACK_TIP = "Pick a note to track this quest in. Checked notes already track it."
+
+local function trimDots(fs, t, w)
+  t = tostring(t or "")
+  if not fs or w <= 0 then return t end
+  if fitWidth(fs, t) <= w then return t end
+  local cut = t
+  while #cut > 1 do
+    cut = cut:gsub("[%z\1-\127\194-\244][\128-\191]*$", "")
+    cut = cut:gsub("%s+$", "")
+    if fitWidth(fs, cut .. "...") <= w then return cut .. "..." end
+  end
+  return "..."
+end
+
+function Q.linkedTabsForQuest(questId)
+  local db = getDB()
+  local out = {}
+  if not db or type(db.tabs) ~= "table" or not questId then return out end
+  for i = 1, #db.tabs do
+    local tab = db.tabs[i]
+    local ids = ns.Quest_LinkedIds(db, tab.id)
+    for j = 1, #ids do
+      if ids[j] == questId then
+        out[#out + 1] = tab
+        break
+      end
+    end
+  end
+  return out
+end
+
+function Q.linkLabelFull()
+  local arrow = Q.TRACK_ARROW or " ▾"
+  if not selectedId then return "Track in note" .. arrow end
+  local linked = Q.linkedTabsForQuest(selectedId)
+  if #linked == 0 then return "Track in note" .. arrow end
+  if #linked == 1 then return "Tracked in " .. (linked[1].name or "note") .. arrow end
+  return "Tracked in " .. tostring(#linked) .. " notes" .. arrow
+end
+
+function Q.paintLinkBtn()
+  if not Q.linkBtn then return end
+  local full = Q.linkLabelFull()
+  Q.linkBtnFull = full
+  local labelShown = full
+  local w = tonumber(Q.linkBtn.GetWidth and Q.linkBtn:GetWidth()) or 0
+  if Q.linkMeasure and w > 20 then
+    local avail = w - 16
+    if fitWidth(Q.linkMeasure, full) > avail then
+      local arrow = Q.TRACK_ARROW or " ▾"
+      local arrowW = fitWidth(Q.linkMeasure, arrow)
+      local body = full
+      if arrow ~= "" and full:sub(-#arrow) == arrow then
+        body = full:sub(1, #full - #arrow)
+      end
+      local bodyW = avail - arrowW
+      if bodyW < 1 then bodyW = 1 end
+      labelShown = trimDots(Q.linkMeasure, body, bodyW) .. arrow
+    end
+  end
+  Q.linkBtn:SetText(labelShown)
+  Q.linkBtnShown = labelShown
+end
+
+function Q.closeTrackDrop()
+  local d = Q.trackDrop
+  if d and d.IsShown and d:IsShown() then d:Hide() end
+  if d then d.owner = nil end
+end
+ns.Quests_CloseTrackDrop = Q.closeTrackDrop
+
+local function afterTrackChange()
+  paintDetail()
+  if ns.Linked_Refresh then ns.Linked_Refresh() end
+  if api.layout then api.layout() end
+end
+
+function Q.trackQuestInTab(tab, questId)
+  local db = getDB()
+  questId = tonumber(questId) or selectedId
+  if not tab or not questId then return end
+  local ok, err = ns.Quest_LinkToNote(db, tab.id, questId)
+  if not ok then
+    say(err or "Could not track that quest.")
+    return
+  end
+  say("Tracking in " .. (tab.name or "the note") .. ": kills and items show under the note.")
+  afterTrackChange()
+end
+
+function Q.untrackQuestFromTab(tab)
+  local db = getDB()
+  if not tab or not selectedId then return end
+  local linked = false
+  local ids = ns.Quest_LinkedIds(db, tab.id)
+  for i = 1, #ids do if ids[i] == selectedId then linked = true break end end
+  local result = ns.Quest_UnlinkFromNote(db, tab.id, selectedId)
+  if not result or not linked then
+    say("Nothing changed.")
+    return
+  end
+  say("Stopped tracking in " .. (tab.name or "the note") .. ".")
+  afterTrackChange()
+end
+
+function Q.promptNewTrackTab()
+  local captured = selectedId
+  Q.closeTrackDrop()
+  if not captured then return end
+  local prompt = api.promptForName
+  if type(prompt) ~= "function" then return end
+  prompt("Enter a name for the new tab:", "", function(text)
+    local clean = ns.trim and ns.trim(text or "") or tostring(text or ""):match("^%s*(.-)%s*$") or ""
+    if clean == "" then return end
+    local create = api.createTabKeepView
+    if type(create) ~= "function" then return end
+    local tab = create(text)
+    if not tab then return end
+    if not (ns.Quest_Get and ns.Quest_Get(captured)) then
+      say("That quest is no longer available, so it was not tracked.")
+      return
+    end
+    Q.trackQuestInTab(tab, captured)
+  end)
+end
+
+function Q.paintTrackDrop()
+  local d = Q.trackDrop
+  if not d then return end
+  local list = d.list or {}
+  local vis = d.visible or Q.TRACK_DROP_ROWS
+  local maxOff = math.max(0, #list - vis)
+  if d.offset > maxOff then d.offset = maxOff end
+  if d.offset < 0 then d.offset = 0 end
+  for i = 1, Q.TRACK_DROP_ROWS do
+    local b = d.items[i]
+    local e = (i <= vis) and list[d.offset + i] or nil
+    if not e then
+      b:Hide()
+    else
+      b:Show()
+      b.fpnEntry = e
+      b.fpnTabId = e.tabId
+      b.fpnChecked = e.checked and true or false
+      b.fpnNew = e.kind == "new"
+      local name = e.kind == "new" and "New…" or (e.name or "note")
+      local w = (tonumber(b:GetWidth()) or 0) - 28
+      if w > 0 then name = trimDots(b.txt, name, w) end
+      b.txt:SetText(name)
+      b.fpnFullName = e.kind == "new" and "New…" or (e.name or "note")
+      if e.checked then
+        if b.check then b.check:Show() end
+        b.txt:SetTextColor(1, 0.86, 0.36)
+      else
+        if b.check then b.check:Hide() end
+        b.txt:SetTextColor(0.92, 0.92, 0.92)
+      end
+    end
+  end
+  if d.slider then
+    d.slider:SetMinMaxValues(0, maxOff)
+    d.slider:SetValue(d.offset)
+    if maxOff > 0 then d.slider:Show() else d.slider:Hide() end
+  end
+end
+
+function Q.trackDropList()
+  local db = getDB()
+  local list = {}
+  if db and type(db.tabs) == "table" then
+    for i = 1, #db.tabs do
+      local tab = db.tabs[i]
+      local checked = false
+      if selectedId then
+        local ids = ns.Quest_LinkedIds(db, tab.id)
+        for j = 1, #ids do if ids[j] == selectedId then checked = true break end end
+      end
+      list[#list + 1] = { kind = "tab", tabId = tab.id, name = tab.name or "note", checked = checked }
+    end
+  end
+  list[#list + 1] = { kind = "new", name = "New…" }
+  return list
+end
+
+function Q.openTrackDrop(owner)
+  local win = Q.win
+  if not win then return end
+  local d = Q.trackDrop
+  if d and d:IsShown() then Q.closeTrackDrop() return end
+  if not selectedId then
+    say("Select a quest first, then pick a note to track it in.")
+    return
+  end
+  if not d then
+    d = CreateFrame("Frame", Q.TRACK_DROP_NAME, win)
+    d:SetFrameStrata("FULLSCREEN_DIALOG")
+    d:EnableMouse(true)
+    local bg = d:CreateTexture(nil, "BACKGROUND")
+    bg:SetAllPoints(d)
+    fill(bg, 0.06, 0.07, 0.10, 0.98)
+    d.items = {}
+    d.offset = 0
+    for i = 1, Q.TRACK_DROP_ROWS do
+      local b = CreateFrame("Button", nil, d)
+      b:SetHeight(Q.TRACK_DROP_ROW_H)
+      local t = b:CreateTexture(nil, "BACKGROUND")
+      t:SetAllPoints(b)
+      b.bgTex = t
+      fill(t, 0.08, 0.09, 0.13, 1)
+      local hl = b:CreateTexture(nil, "HIGHLIGHT")
+      hl:SetAllPoints(b)
+      fill(hl, 1, 1, 1, 0.12)
+      local ck = b:CreateTexture(nil, "OVERLAY")
+      -- Row height is 18, so a 14 px check fits without covering the name.
+      ck:SetSize(14, 14)
+      ck:SetPoint("LEFT", b, "LEFT", 3, 0)
+      if ck.SetTexture then pcall(ck.SetTexture, ck, "Interface\\Buttons\\UI-CheckBox-Check") end
+      ck:Hide()
+      b.check = ck
+      local fs = mkFs(b, "GameFontHighlightSmall")
+      fs:SetPoint("LEFT", b, "LEFT", 20, 0)
+      fs:SetPoint("RIGHT", b, "RIGHT", -6, 0)
+      if fs.SetWordWrap then fs:SetWordWrap(false) end
+      b.txt = fs
+      b:SetScript("OnClick", function(self)
+        local e = self.fpnEntry
+        if not e then return end
+        Q.closeTrackDrop()
+        if e.kind == "new" then
+          Q.promptNewTrackTab()
+          return
+        end
+        local db = getDB()
+        local tab = db and ns.getTab(db, e.tabId)
+        if not tab then return end
+        if e.checked then Q.untrackQuestFromTab(tab) else Q.trackQuestInTab(tab) end
+      end)
+      b:SetScript("OnEnter", function(self)
+        if not GameTooltip then return end
+        GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
+        if GameTooltip.SetText then GameTooltip:SetText(self.fpnFullName or "") end
+        GameTooltip:Show()
+      end)
+      b:SetScript("OnLeave", function() if GameTooltip then GameTooltip:Hide() end end)
+      d.items[i] = b
+    end
+    d:EnableMouseWheel(true)
+    d:SetScript("OnMouseWheel", function(self, delta)
+      self.offset = self.offset - (delta or 0) * 3
+      Q.paintTrackDrop()
+    end)
+    local sl = CreateFrame("Slider", nil, d)
+    sl:SetOrientation("VERTICAL")
+    sl:SetWidth(8)
+    sl:SetPoint("TOPRIGHT", d, "TOPRIGHT", -2, -2)
+    sl:SetPoint("BOTTOMRIGHT", d, "BOTTOMRIGHT", -2, 2)
+    local th = sl:CreateTexture(nil, "OVERLAY")
+    fill(th, 0.6, 0.6, 0.6, 0.8)
+    th:SetSize(6, 24)
+    sl:SetThumbTexture(th)
+    sl:SetValueStep(1)
+    sl:SetScript("OnValueChanged", function(_, v)
+      v = math.floor((tonumber(v) or 0) + 0.5)
+      if v ~= d.offset then d.offset = v; Q.paintTrackDrop() end
+    end)
+    d.slider = sl
+    d:SetScript("OnShow", function(self)
+      if self.RegisterEvent then pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN") end
+      if ns.SpecialFrames_HoldNotes then ns.SpecialFrames_HoldNotes(Q.TRACK_DROP_NAME) end
+    end)
+    d:SetScript("OnHide", function(self)
+      if self.UnregisterEvent then pcall(self.UnregisterEvent, self, "GLOBAL_MOUSE_DOWN") end
+      if ns.SpecialFrames_ReleaseNotes then ns.SpecialFrames_ReleaseNotes(Q.TRACK_DROP_NAME) end
+    end)
+    d:SetScript("OnEvent", function(self, event)
+      if event ~= "GLOBAL_MOUSE_DOWN" then return end
+      if self.IsMouseOver and self:IsMouseOver() then return end
+      if self.owner and self.owner.IsMouseOver and self.owner:IsMouseOver() then return end
+      Q.closeTrackDrop()
+    end)
+    d:Hide()
+    Q.trackDrop = d
+    if ns.SpecialFrames_Append then ns.SpecialFrames_Append(Q.TRACK_DROP_NAME) end
+  end
+  local list = Q.trackDropList()
+  d.list = list
+  local ww = tonumber(win.GetWidth and win:GetWidth()) or 720
+  local wh = tonumber(win.GetHeight and win:GetHeight()) or 440
+  local r = Q.lastPlanBy and Q.lastPlanBy.linkBtn
+  local w = math.min(math.max(160, r and r.w or 160), ww - 16)
+  local x = r and r.x or 12
+  if x + w > ww - 4 then x = math.max(4, ww - 4 - w) end
+  local y = r and (r.y + r.h + 2) or 120
+  local rowH = Q.TRACK_DROP_ROW_H
+  local rows = math.min(Q.TRACK_DROP_ROWS, #list, math.max(2, math.floor((wh - y - 8) / rowH)))
+  if y + rows * rowH + 4 > wh - 4 then
+    rows = math.min(Q.TRACK_DROP_ROWS, #list, math.max(2, math.floor(((r and r.y or y) - 8) / rowH)))
+    y = math.max(4, (r and r.y or y) - 2 - rows * rowH - 4)
+  end
+  if y < 4 then y = 4 end
+  if y + rows * rowH + 4 > wh - 4 then
+    rows = math.max(1, math.floor((wh - 8 - y) / rowH))
+  end
+  for i = 1, Q.TRACK_DROP_ROWS do
+    local b = d.items[i]
+    b:ClearAllPoints()
+    b:SetPoint("TOPLEFT", d, "TOPLEFT", 2, -2 - (i - 1) * rowH)
+    b:SetWidth(w - 14)
+  end
+  d.visible = rows
+  d:SetWidth(w)
+  d:SetHeight(rows * rowH + 4)
+  d:ClearAllPoints()
+  d:SetPoint("TOPLEFT", win, "TOPLEFT", x, -y)
+  d.rect = { x = x, y = y, w = w, h = rows * rowH + 4 }
+  d.owner = owner
+  d.offset = 0
+  d:Show()
+  if ns.RaiseMenu then ns.RaiseMenu(d) end
+  Q.paintTrackDrop()
+end
+
+function ns.Quests_TrackDropForTest()
+  local d = Q.trackDrop
+  if not (d and d.IsShown and d:IsShown()) then return nil end
+  local items = {}
+  local vis = d.visible or 0
+  for i = 1, vis do
+    local e = d.list and d.list[(d.offset or 0) + i]
+    if e then
+      items[#items + 1] = {
+        kind = e.kind, tabId = e.tabId, name = e.name, checked = e.checked and true or false,
+        shown = d.items[i] and d.items[i].txt and d.items[i].txt:GetText() or e.name,
+      }
+    end
+  end
+  return {
+    rect = d.rect, items = items, list = d.list, offset = d.offset or 0,
+    visible = vis, slider = d.slider and d.slider:IsShown() or false,
+    frame = d, button = Q.linkBtn,
+  }
+end
+
+function ns.Quests_LinkBtnForTest()
+  return {
+    button = Q.linkBtn,
+    text = Q.linkBtn and Q.linkBtn.GetText and Q.linkBtn:GetText() or "",
+    full = Q.linkBtnFull,
+    shown = Q.linkBtnShown,
+  }
+end
+
+function ns.Quests_SelectForTest(id)
+  if Q.selectQuest then Q.selectQuest(id) end
+end
+
+function ns.Quests_TrackDropClickForTest(i)
+  local d = Q.trackDrop
+  if not (d and d.items and d.items[i]) then return false end
+  d.items[i]:Click()
+  return true
+end
 
 local function headInset(subW)
   if (subW or 0) <= 0 then return 6 end
@@ -2276,6 +2623,7 @@ function ns.Quests_PaintList()
 end
 
 local function selectQuest(id, fromChain)
+  if Q.closeTrackDrop then Q.closeTrackDrop() end
   Q.missingView = nil -- 0.4.1
   selectedId = tonumber(id)
   Q.mapShownFor = nil
@@ -2338,6 +2686,7 @@ Q.pinHit = pinHit
 -- is the one selected and marked in the chain pane).
 function Q.openReward(h)
   if type(h) ~= "table" or not h.qid then return end
+  if Q.closeTrackDrop then Q.closeTrackDrop() end
   selectedId = h.qid
   Q.chainAnchor, Q.mapShownFor = nil, nil
   paintDetail()
@@ -2353,6 +2702,7 @@ function ns.Quests_OpenTo(id)
     say(ns.Quest_LoadError() or "Quest data is not available.")
     return
   end
+  if Q.closeTrackDrop then Q.closeTrackDrop() end
   selectedId = id
   Q.chainAnchor, Q.mapShownFor = nil, nil
   -- Open the zone that contains this quest (and attune group if needed).
@@ -2382,29 +2732,11 @@ function ns.Quests_OpenTo(id)
 end
 
 local function onLinkClick()
-  local db = getDB()
-  local tab = currentNoteTab()
-  if not tab or not selectedId then
-    say("Open a note tab first, then track a quest in it.")
+  if not selectedId then
+    say("Select a quest first, then pick a note to track it in.")
     return
   end
-  local ids = ns.Quest_LinkedIds(db, tab.id)
-  local already = false
-  for i = 1, #ids do if ids[i] == selectedId then already = true break end end
-  if already then
-    ns.Quest_UnlinkFromNote(db, tab.id, selectedId)
-    say("Stopped tracking in " .. (tab.name or "the note") .. ".")
-  else
-    local ok, err = ns.Quest_LinkToNote(db, tab.id, selectedId)
-    if not ok then
-      say(err or "Could not track that quest.")
-      return
-    end
-    say("Tracking in " .. (tab.name or "the note") .. ": kills and items show under the note.")
-  end
-  paintDetail()
-  if ns.Linked_Refresh then ns.Linked_Refresh() end
-  if api.layout then api.layout() end
+  if Q.openTrackDrop then Q.openTrackDrop(Q.linkBtn) end
 end
 
 -- 0.3.42: reward filter labels (also fed to the layout plan).
@@ -2833,9 +3165,11 @@ function Q.openRepDrop(owner)
     d.slider = sl
     d:SetScript("OnShow", function(self)
       if self.RegisterEvent then pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN") end
+      if ns.SpecialFrames_HoldNotes then ns.SpecialFrames_HoldNotes(REP_DROP_NAME) end
     end)
     d:SetScript("OnHide", function(self)
       if self.UnregisterEvent then pcall(self.UnregisterEvent, self, "GLOBAL_MOUSE_DOWN") end
+      if ns.SpecialFrames_ReleaseNotes then ns.SpecialFrames_ReleaseNotes(REP_DROP_NAME) end
     end)
     d:SetScript("OnEvent", function(self, event)
       if event ~= "GLOBAL_MOUSE_DOWN" then return end
@@ -2846,14 +3180,8 @@ function Q.openRepDrop(owner)
     d:Hide()
     Q.repDrop = d
     -- Escape closes the faction list (UISpecialFrames). Append once; never insert at the front (0.9.1, Claude's 0.9.0
-    -- review 3): same code as the Gear Plan pin.
-    if type(UISpecialFrames) == "table" then
-      local present = false
-      for i = 1, #UISpecialFrames do
-        if UISpecialFrames[i] == REP_DROP_NAME then present = true end
-      end
-      if not present then UISpecialFrames[#UISpecialFrames + 1] = REP_DROP_NAME end
-    end
+    -- review 3): same code as the Gear Plan pin. While shown, Notes is held out of CloseSpecialWindows.
+    if ns.SpecialFrames_Append then ns.SpecialFrames_Append(REP_DROP_NAME) end
   end
   local list = { { kind = "off" } }
   for _, e in ipairs(ns.RL.PickerList(repData())) do list[#list + 1] = e end
@@ -3595,8 +3923,23 @@ local function questsBuildBody(D, win, hooks)
   D.Q.dMeta:SetPoint("TOPLEFT", D.Q.dTitle, "BOTTOMLEFT", 0, -2)
   D.Q.dMeta:SetPoint("TOPRIGHT", D.Q.dTitle, "BOTTOMRIGHT", 0, -2)
 
-  D.Q.linkBtn = D.mkBtn(mid, 150, 20, "Track in note", D.onLinkClick)
+  D.Q.linkBtn = D.mkBtn(mid, 150, 20, "Track in note ▾", D.onLinkClick)
   D.Q.linkBtn:SetPoint("TOPLEFT", D.Q.dMeta, "BOTTOMLEFT", 0, -4)
+  D.Q.linkMeasure = D.mkFs(mid, "GameFontNormal")
+  D.Q.linkMeasure:Hide()
+  D.Q.linkBtn:SetScript("OnEnter", function(self)
+    if not GameTooltip then return end
+    GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
+    local full = D.Q.linkBtnFull or (self.GetText and self:GetText()) or "Track in note ▾"
+    if GameTooltip.SetText then GameTooltip:SetText(full) end
+    if GameTooltip.AddLine then
+      GameTooltip:AddLine(D.Q.TRACK_TIP or "Pick a note to track this quest in. Checked notes already track it.", 0.8, 0.8, 0.8, true)
+    end
+    GameTooltip:Show()
+  end)
+  D.Q.linkBtn:SetScript("OnLeave", function()
+    if GameTooltip then GameTooltip:Hide() end
+  end)
 
   -- Multi-line read-only body. Never auto-focused, never writes SavedVariables.
   local dBody = CreateFrame("EditBox", "ForeverPriceNotesQuestDetail", mid)
@@ -3831,7 +4174,7 @@ function ns.Quests_Layout(top)
       return lv .. (q.n or "Unnamed quest")
     end)() or "Select a quest",
     detailMeta = selectedId and ("ID " .. selectedId) or "ID",
-    linkLabel = "Track in BS List",
+    linkLabel = (Q.linkLabelFull and Q.linkLabelFull()) or "Track in note ▾",
     rewardLabels = rwLabels(),
     repOn = repFid ~= nil, -- 0.9.0
     repLines = Q.repLines and #Q.repLines or 1,
@@ -3895,6 +4238,10 @@ function ns.Quests_Layout(top)
     local wh = tostring(winW) .. "x" .. tostring(winH)
     if Q.repDropWH and Q.repDropWH ~= wh then closeRepDrop() end
     Q.repDropWH = wh
+    if Q.trackDropWH and Q.trackDropWH ~= wh then
+      if Q.closeTrackDrop then Q.closeTrackDrop() end
+    end
+    Q.trackDropWH = wh
   end
   if Q.paintRepLabel then Q.paintRepLabel() end
   if Q.paintRepBand then Q.paintRepBand() end
@@ -3924,6 +4271,7 @@ function ns.Quests_Layout(top)
   end
   apply(Q.dMeta, by.detailMeta, true)
   apply(Q.linkBtn, by.linkBtn, true)
+  if Q.paintLinkBtn then Q.paintLinkBtn() end
   apply(Q.dScroll, by.detailBody, true)
   if by.detailBody then
     local textW = by.detailBody.w - (ns.LAYOUT_SCROLL_GUTTER or 22)
@@ -4079,6 +4427,7 @@ function ns.Quests_SetShown(want)
   else
     if Q.panel then Q.panel:Hide() end
     if ns.Quests_CloseRepDrop then ns.Quests_CloseRepDrop() end -- 0.9.0
+    if ns.Quests_CloseTrackDrop then ns.Quests_CloseTrackDrop() end -- 0.20.12
     setItemEvents(false)
     if Q.search then Q.search:ClearFocus() end
     if ns.Map_SetQuestPins then ns.Map_SetQuestPins(nil) end

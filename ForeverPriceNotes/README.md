@@ -1,4 +1,11 @@
-# Notes 0.20.11
+# Notes 0.20.12
+
+## 0.20.12 (2 Jan 2027): Quests Track in note dropdown
+
+- The Quests detail **Track in note ▾** button opens a list of note tabs in Notes tab-bar order. A check mark means that tab already tracks the selected quest. Click a checked tab to untrack it there, or an unchecked tab to track it there.
+- **New…** asks for a tab name with the same prompt as the Notes **+** button. A non-empty name creates the tab and tracks the quest in it. Cancel, Escape, and an empty name do nothing. Quests stays open.
+- The button label is **Track in note ▾**, **Tracked in \<name\> ▾**, or **Tracked in N notes ▾**. Long names end in **...**; hover for the full text. The tooltip says to pick a note, and that checked notes already track the quest. **New…** tracks the quest that was selected when **New…** was clicked. Escape closes the dropdown first, then Notes.
+- Version 0.20.12 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/quest_track_dropdown_0212.lua`. Checksums: `ForeverPriceNotes_v0.20.12.FILES.SHA256SUMS`. Mockups: `docs/mockups/0.20.12/`. Not installed or checked in game yet.
 
 ## 0.20.11 (1 Jan 2027): Copy chat drag-select on Forever 1.60.1
 

@@ -3,7 +3,7 @@
 
 local _, ns = ...
 
-ns.VERSION = "0.20.11"
+ns.VERSION = "0.20.12"
 
 -- True when a protected LoadAddOn must not run.
 -- A missing InCombatLockdown (unit tests, or a client without that API) is
@@ -371,6 +371,80 @@ ns.MENU_STRATA_RANK = {
 function ns.MenuStrataRank(s)
   return ns.MENU_STRATA_RANK[s or ""] or 0
 end
+-- Escape (0.20.12): Forever CloseSpecialWindows walks UISpecialFrames with pairs()
+-- and hides EVERY shown listed frame in one press. While Enchant or a Quests popup
+-- is shown, swap the Notes window slot's VALUE to a placeholder name that is never
+-- a frame, then restore it when the last holder releases. The swap never adds or
+-- removes a key. If the popup's slot sits before the Notes slot, restore waits one
+-- frame, and that deferred restore returns early if another popup still holds Notes.
+ns.NOTES_FRAME_NAME = "ForeverPriceNotesFrame"
+ns.NOTES_ESCAPE_HOLD = "ForeverPriceNotesFrame_EscapeHeldForQuestPopup"
+ns.NOTES_ESCAPE_HOLD_ENCHANT = "ForeverPriceNotesFrame_EscapeHeldForEnchantPanel"
+local notesEscapeHeldBy = {}
+local NOTES_PLACEHOLDERS = {
+  [ns.NOTES_ESCAPE_HOLD] = true,
+  [ns.NOTES_ESCAPE_HOLD_ENCHANT] = true,
+}
+
+local function specialIndex(name)
+  if type(UISpecialFrames) ~= "table" then return nil end
+  for i = 1, #UISpecialFrames do
+    if UISpecialFrames[i] == name then return i end
+  end
+  return nil
+end
+
+local function notesSlotIndex()
+  if type(UISpecialFrames) ~= "table" then return nil end
+  for i = 1, #UISpecialFrames do
+    local v = UISpecialFrames[i]
+    if v == ns.NOTES_FRAME_NAME or NOTES_PLACEHOLDERS[v] then return i end
+  end
+  return nil
+end
+
+function ns.SpecialFrames_Append(name)
+  if type(UISpecialFrames) ~= "table" or type(name) ~= "string" then return end
+  if specialIndex(name) then return end
+  UISpecialFrames[#UISpecialFrames + 1] = name
+end
+
+function ns.SpecialFrames_HoldNotes(owner)
+  owner = owner or ns.NOTES_ESCAPE_HOLD
+  if notesEscapeHeldBy[owner] then return end
+  notesEscapeHeldBy[owner] = true
+  local i = specialIndex(ns.NOTES_FRAME_NAME)
+  if not i then return end
+  if owner == ns.NOTES_ESCAPE_HOLD_ENCHANT or owner == "ForeverPriceNotesEnchantPanel" then
+    UISpecialFrames[i] = ns.NOTES_ESCAPE_HOLD_ENCHANT
+  else
+    UISpecialFrames[i] = ns.NOTES_ESCAPE_HOLD
+  end
+end
+
+local function restoreNotesSlot()
+  if next(notesEscapeHeldBy) ~= nil then return end
+  local i = notesSlotIndex()
+  if not i then return end
+  if NOTES_PLACEHOLDERS[UISpecialFrames[i]] then
+    UISpecialFrames[i] = ns.NOTES_FRAME_NAME
+  end
+end
+
+function ns.SpecialFrames_ReleaseNotes(owner)
+  owner = owner or ns.NOTES_ESCAPE_HOLD
+  if not notesEscapeHeldBy[owner] then return end
+  notesEscapeHeldBy[owner] = nil
+  if next(notesEscapeHeldBy) ~= nil then return end
+  local ih = notesSlotIndex()
+  local ip = specialIndex(owner)
+  if ih and ip and ip < ih and C_Timer and C_Timer.After then
+    C_Timer.After(0, restoreNotesSlot)
+  else
+    restoreNotesSlot()
+  end
+end
+
 function ns.RaiseMenu(frame)
   if not frame then return end
   local cur = nil

@@ -828,6 +828,8 @@ function ns.Layout_Plan(winW, winH, state)
   y = y + titleH + gapTM
   add({ name = "detailMeta", x = innerX, y = y, w = headerInnerW, h = metaH, role = "detail", label = metaText, wrap = true })
   y = y + metaH + gapMB
+  -- Width follows the full label, including the trailing arrow. If the pane is
+  -- narrower, Quests.lua cuts the name and keeps the arrow.
   local btnW = math.min(headerInnerW, math.max(130, ns.Layout_TextWidth(linkLabel, 6) + 24))
   add({ name = "linkBtn", x = innerX, y = y, w = btnW, h = btnH, role = "detail", label = linkLabel })
   local detailBodyY = y + btnH + gapBB

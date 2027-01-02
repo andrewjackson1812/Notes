@@ -342,10 +342,10 @@ loadAddon("ForeverPriceNotes/Logic.lua", ns)
 loadAddon("ForeverPriceNotes/TravelArrowLogic.lua", ns)
 loadAddon("ForeverPriceNotes/TravelArrow.lua", ns)
 
-check("version 0.20.11", ns.VERSION == "0.20.11", ns.VERSION)
+check("version 0.20.12", ns.VERSION == "0.20.12", ns.VERSION)
 check(
-  "toc version 0.20.11",
-  readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.11", 1, true) ~= nil
+  "toc version 0.20.12",
+  readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("## Version: 0.20.12", 1, true) ~= nil
 )
 
 local db = { travelArrow = { x = 400, y = 300, scale = 100, alpha = 100 } }

@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.20.12 (2 Jan 2027): Quests Track in note dropdown
+
+- The Quests detail **Track in note** button opens a dropdown of every note tab, in the same order as the Notes tab bar. Tabs that already track the selected quest show a check mark. Clicking a checked tab untracks the quest there; clicking an unchecked tab tracks it there. Chat lines, `Linked_Refresh`, and layout stay the same as the old button.
+- The last item is **New…**. It opens the same name prompt as the Notes **+** tab button. OK with a non-empty trimmed name creates the tab and tracks the quest in it. Cancel, Escape, and an empty name do nothing. The Notes view stays on Quests.
+- The button reads **Track in note v** when the quest is tracked nowhere, **Tracked in \<name\> v** when it is tracked in one tab, and **Tracked in N notes v** when it is tracked in several. Friz Quadrata coverage for ▾ was not verified here, so the arrow is a plain **v**. Long names end in **...** and the tooltip shows the full text. The tooltip also says to pick a note to track this quest in, and that checked notes already track it.
+- The dropdown is the addon's own frame. It closes on a second click of the button, picking an item, Escape, an outside click, a quest selection change, leaving the Quests tab, a window resize, and hiding the window. It does not reopen on the same click. It scrolls when there are more tabs than fit, and it stays inside the window.
+- The existing new-tab prompt is reused. The fallback prompt still calls `SetAutoFocus(false)` and does not focus on show. In game, Blizzard's `StaticPopup` name dialog may still focus its edit box on show, matching the Notes **+** button.
+- Version 0.20.12 in the TOC and `Logic.lua` (`ns.VERSION`). Targeted tests: `tests/quest_track_dropdown_0212.lua`. Checksums: `ForeverPriceNotes_v0.20.12.FILES.SHA256SUMS`. Mockups: `docs/mockups/0.20.12/`. Not installed or checked in game yet.
+
 ## 0.20.11 (1 Jan 2027): Copy chat drag-select on Forever 1.60.1
 
 - Click-dragging across a line in the Copy chat box highlights the text again. On Forever 1.60.1, a multi-line EditBox `SetHeight` fired `OnTextChanged(self, false)` on the next frame, and the laid-out height differed from the measure height plus 12, so the box resized every frame and wiped `HighlightText`.

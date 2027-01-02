@@ -1,6 +1,10 @@
-# Notes 0.20.11 (ForeverPriceNotes)
+# Notes 0.20.12 (ForeverPriceNotes)
 
 Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), a waypoint arrow, and an Explorer guide for remaining unexplored subzones. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+
+## 0.20.12
+
+- The Quests **Track in note** button opens a dropdown of note tabs. Pick a tab to track or untrack the selected quest there, or choose **New…** to name a new tab and track the quest in it without leaving Quests.
 
 ## 0.20.11
 

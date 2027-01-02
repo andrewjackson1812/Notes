@@ -32,7 +32,7 @@ local function check(name, cond)
   end
 end
 
-check("version", ns.VERSION == "0.20.11")
+check("version", ns.VERSION == "0.20.12")
 
 -- Reagent strings.
 local parsed = M.Parse("2996:1,2320:1,2324:1")

@@ -1754,6 +1754,20 @@ local function onCreateTab(name)
   -- so movement keys keep working if the window was already open.
 end
 
+-- 0.20.12: create a note tab from the Quests Track dropdown without leaving Quests.
+-- Same ns.addTab path as the Notes "+" button; does not call Views_ShowOnly(nil).
+local function createTabKeepView(name)
+  saveCurrentText()
+  local tab, err = ns.addTab(db, name)
+  if not tab then
+    say(err or "Could not create that tab.")
+    return nil, err
+  end
+  if S.refreshTabButtons then S.refreshTabButtons() end
+  layoutTabs()
+  return tab
+end
+
 local function onRenameTab(id, name)
   local tab, err = ns.renameTab(db, id, name)
   if not tab then
@@ -2295,6 +2309,8 @@ local function buildWindow()
     if calcBox and calcBox.HasFocus and calcBox:HasFocus() then calcBox:ClearFocus() end
     saveCurrentText()
     if ns.ChatCopy_Close then ns.ChatCopy_Close() end -- 0.17.0
+    if ns.Quests_CloseTrackDrop then ns.Quests_CloseTrackDrop() end -- 0.20.12
+    if ns.Quests_CloseRepDrop then ns.Quests_CloseRepDrop() end
     saveLayout()
   end)
   win:SetScript("OnSizeChanged", function()
@@ -3554,6 +3570,8 @@ local function buildWindow()
       safe = safe,
       getDB = function() return db end,
       getCurrentTab = function() return ns.getTab(db, db and db.lastTab) end,
+      promptForName = promptForName,
+      createTabKeepView = createTabKeepView,
       -- 0.3.48: from a closed window this is a plain open (Quests is reset, then reopened clean by
       -- Quests_Open); with the window already shown, Quests is kept.
       showWindow = function()

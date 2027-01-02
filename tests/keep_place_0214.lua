@@ -519,6 +519,27 @@ local function clickNotes()
   flushTimers()
 end
 
+local function canon(v, seen)
+  local tv = type(v)
+  if tv == "nil" then return "nil" end
+  if tv == "boolean" or tv == "number" then return tostring(v) end
+  if tv == "string" then return string.format("%q", v) end
+  if tv ~= "table" then return "nil" end
+  seen = seen or {}
+  if seen[v] then return "nil" end
+  seen[v] = true
+  local keys = {}
+  for k in pairs(v) do keys[#keys + 1] = k end
+  table.sort(keys, function(a, b) return tostring(a) < tostring(b) end)
+  local parts = { "{" }
+  for i = 1, #keys do
+    local k = keys[i]
+    parts[#parts + 1] = "[" .. canon(k) .. "]=" .. canon(v[k], seen) .. ","
+  end
+  parts[#parts + 1] = "}"
+  return table.concat(parts)
+end
+
 if mutant then
   ForeverPriceNotesDB.keepPlace = true
   ns.Notes_ShowWindow()
@@ -559,7 +580,9 @@ check("loaded version", ns.VERSION == "0.20.14", ns.VERSION)
 local tocText = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
 check("toc version 0.20.14", tocText:find("## Version: 0.20.14", 1, true) ~= nil)
 check("KeepPlace.lua in TOC", readFile("ForeverPriceNotes/ForeverPriceNotes.toc"):find("KeepPlace.lua", 1, true) ~= nil)
-check("default keepPlace on", ns.KeepPlace_On() == true)
+if not reloadPath then
+  check("default keepPlace on", ns.KeepPlace_On() == true)
+end
 
 if reloadPath and reloadCase then
   plainOpen()
@@ -590,6 +613,45 @@ if reloadPath and reloadCase then
     check("quests_then_tier class", ns.Tier_State.cls == "PRIEST", ns.Tier_State.cls)
     check("quests_then_tier tier", ns.Tier_State.tier == "t1", ns.Tier_State.tier)
     check("quests_then_tier offset", ns.Tier_State.offset == 3, ns.Tier_State.offset)
+  elseif reloadCase == "off_reload" then
+    ForeverPriceNotesDB = ns.normalizeDB(ForeverPriceNotesDB)
+    local before = canon(ForeverPriceNotesDB.place)
+    plainOpen()
+    ns.Views_ShowOnly("Quests")
+    flushTimers()
+    ns.Views_ShowOnly("Sessions")
+    flushTimers()
+    ns.Views_ShowOnly("Tier")
+    flushTimers()
+    hideWin()
+    fire("PLAYER_LOGOUT")
+    local after = canon(ForeverPriceNotesDB.place)
+    check("off reload leaves saved place unchanged", before == after, after)
+    if arg then
+      for i = 1, #arg do
+        if arg[i] == "--out" and arg[i + 1] then
+          local out = io.open(arg[i + 1], "w")
+          ForeverPriceNotesDB.keepPlace = true
+          out:write("return " .. canon(ForeverPriceNotesDB) .. "\n")
+          out:close()
+        end
+      end
+    end
+  elseif reloadCase == "restore_after_off" then
+    plainOpen()
+    ns.Views_ShowOnly("Quests")
+    flushTimers()
+    local st = state()
+    check("option on again restores old search", st.search == "stockade", st.search)
+    check("option on again restores old chip", st.chip == "Dungeon", st.chip)
+    check("option on again restores old selection", st.selected == 378, st.selected)
+    ns.Views_ShowOnly("Sessions")
+    flushTimers()
+    check("option on again restores Sessions detail", ns._GoldUI and ns._GoldUI.view == "detail",
+      ns._GoldUI and ns._GoldUI.view)
+    ns.Views_ShowOnly("Tier")
+    flushTimers()
+    check("option on again restores Tier class", ns.Tier_State.cls == "PRIEST", ns.Tier_State.cls)
   elseif reloadCase == "viewchar" then
     hideWin()
     check("viewChar survives close", ForeverPriceNotesDB.place.quests.viewChar == "Altguy-Realm",
@@ -1112,6 +1174,61 @@ slash("quest close")
 flushTimers()
 local closeView = ForeverPriceNotesDB.place and ForeverPriceNotesDB.place.view
 check("quest close saves view notes", closeView == "notes", closeView)
+
+local function placeSnap()
+  return canon(ForeverPriceNotesDB.place)
+end
+
+local function useTabsCloseLogout()
+  if not (win() and win():IsShown()) then plainOpen() end
+  ns.Views_ShowOnly("Quests")
+  flushTimers()
+  ns.Views_ShowOnly("Sessions")
+  flushTimers()
+  ns.Views_ShowOnly("Tier")
+  flushTimers()
+  hideWin()
+  fire("PLAYER_LOGOUT")
+end
+
+-- Mid-session: turn the option off after a place was saved while it was on.
+ForeverPriceNotesDB.keepPlace = true
+if not (win() and win():IsShown()) then plainOpen() end
+clickQuests()
+ns.Quests_SetSearchForTest("stockade")
+ns.Quests_SetChipForTest("Dungeon")
+ns.Quests_SelectForTest(378)
+ns.Views_ShowOnly("Sessions")
+flushTimers()
+if ns._GoldUI then ns._GoldUI.view = "detail" end
+ns.Views_ShowOnly("Tier")
+flushTimers()
+if ns.Tier_State then
+  ns.Tier_State.cls = "PRIEST"
+  ns.Tier_State.tier = "t1"
+  ns.Tier_State.offset = 3
+end
+hideWin()
+ForeverPriceNotesDB = ns.normalizeDB(ForeverPriceNotesDB)
+local midBefore = placeSnap()
+slash("keepplace off")
+useTabsCloseLogout()
+check("mid-session off leaves saved place unchanged", placeSnap() == midBefore, placeSnap())
+slash("keepplace on")
+
+local offDump = os.tmpname()
+local offData = savedPlaceDump()
+offData.keepPlace = false
+local offFh = io.open(offDump, "w")
+offFh:write("return " .. ser(offData) .. "\n")
+offFh:close()
+local offOut = os.tmpname()
+local offLaunch = string.format("lua5.1 %q --reload %q --case off_reload --out %q", arg[0], offDump, offOut)
+check("reload with option off leaves saved place unchanged", shellOk(os.execute(offLaunch)))
+local onLaunch = string.format("lua5.1 %q --reload %q --case restore_after_off", arg[0], offOut)
+check("turning the option back on restores the old place", shellOk(os.execute(onLaunch)))
+os.remove(offDump)
+os.remove(offOut)
 
 if not mutant then
   check("mutant goes red: restore without validation", runMutant("novalidate"))

@@ -212,6 +212,9 @@ function ns.KeepPlace_Save()
   -- Window build hides views before the first restore. Saving then would
   -- overwrite the place loaded from SavedVariables.
   if ns.KeepPlace_Ready ~= true then return end
+  -- Off: leave the last place saved while the option was on. Reopen still
+  -- lands on Notes and Quests still starts clean.
+  if not ns.KeepPlace_On() then return end
   local db = dbNow()
   if type(db) ~= "table" then return end
   local covered, name = false, nil

@@ -1891,9 +1891,9 @@ end
 Q.trimFit = trimFit
 
 -- 0.20.12: Track in note dropdown. Own frames only (no UIDropDownMenu).
--- Friz Quadrata coverage for ▾ / ▼ is not verified here, so the button
--- uses a plain "v". Check marks use the built-in checkbox texture.
-Q.TRACK_ARROW = " v"
+-- The zone headers already draw ▾ in this font path. Check marks use the
+-- built-in checkbox texture.
+Q.TRACK_ARROW = " ▾"
 Q.TRACK_DROP_NAME = "ForeverPriceNotesQuestTrackDrop"
 Q.TRACK_DROP_ROW_H = 18
 Q.TRACK_DROP_ROWS = 12
@@ -1930,7 +1930,7 @@ function Q.linkedTabsForQuest(questId)
 end
 
 function Q.linkLabelFull()
-  local arrow = Q.TRACK_ARROW or " v"
+  local arrow = Q.TRACK_ARROW or " ▾"
   if not selectedId then return "Track in note" .. arrow end
   local linked = Q.linkedTabsForQuest(selectedId)
   if #linked == 0 then return "Track in note" .. arrow end
@@ -1964,10 +1964,11 @@ local function afterTrackChange()
   if api.layout then api.layout() end
 end
 
-function Q.trackQuestInTab(tab)
+function Q.trackQuestInTab(tab, questId)
   local db = getDB()
-  if not tab or not selectedId then return end
-  local ok, err = ns.Quest_LinkToNote(db, tab.id, selectedId)
+  questId = tonumber(questId) or selectedId
+  if not tab or not questId then return end
+  local ok, err = ns.Quest_LinkToNote(db, tab.id, questId)
   if not ok then
     say(err or "Could not track that quest.")
     return
@@ -1985,8 +1986,9 @@ function Q.untrackQuestFromTab(tab)
 end
 
 function Q.promptNewTrackTab()
+  local captured = selectedId
   Q.closeTrackDrop()
-  if not selectedId then return end
+  if not captured then return end
   local prompt = api.promptForName
   if type(prompt) ~= "function" then return end
   prompt("Enter a name for the new tab:", "", function(text)
@@ -1996,7 +1998,11 @@ function Q.promptNewTrackTab()
     if type(create) ~= "function" then return end
     local tab = create(text)
     if not tab then return end
-    Q.trackQuestInTab(tab)
+    if not (ns.Quest_Get and ns.Quest_Get(captured)) then
+      say("That quest is no longer available, so it was not tracked.")
+      return
+    end
+    Q.trackQuestInTab(tab, captured)
   end)
 end
 
@@ -2141,9 +2147,11 @@ function Q.openTrackDrop(owner)
     d.slider = sl
     d:SetScript("OnShow", function(self)
       if self.RegisterEvent then pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN") end
+      if ns.SpecialFrames_HoldNotes then ns.SpecialFrames_HoldNotes(Q.TRACK_DROP_NAME) end
     end)
     d:SetScript("OnHide", function(self)
       if self.UnregisterEvent then pcall(self.UnregisterEvent, self, "GLOBAL_MOUSE_DOWN") end
+      if ns.SpecialFrames_ReleaseNotes then ns.SpecialFrames_ReleaseNotes(Q.TRACK_DROP_NAME) end
     end)
     d:SetScript("OnEvent", function(self, event)
       if event ~= "GLOBAL_MOUSE_DOWN" then return end
@@ -2153,13 +2161,7 @@ function Q.openTrackDrop(owner)
     end)
     d:Hide()
     Q.trackDrop = d
-    if type(UISpecialFrames) == "table" then
-      local present = false
-      for i = 1, #UISpecialFrames do
-        if UISpecialFrames[i] == Q.TRACK_DROP_NAME then present = true end
-      end
-      if not present then UISpecialFrames[#UISpecialFrames + 1] = Q.TRACK_DROP_NAME end
-    end
+    if ns.SpecialFrames_Append then ns.SpecialFrames_Append(Q.TRACK_DROP_NAME) end
   end
   local list = Q.trackDropList()
   d.list = list
@@ -3144,9 +3146,11 @@ function Q.openRepDrop(owner)
     d.slider = sl
     d:SetScript("OnShow", function(self)
       if self.RegisterEvent then pcall(self.RegisterEvent, self, "GLOBAL_MOUSE_DOWN") end
+      if ns.SpecialFrames_HoldNotes then ns.SpecialFrames_HoldNotes(REP_DROP_NAME) end
     end)
     d:SetScript("OnHide", function(self)
       if self.UnregisterEvent then pcall(self.UnregisterEvent, self, "GLOBAL_MOUSE_DOWN") end
+      if ns.SpecialFrames_ReleaseNotes then ns.SpecialFrames_ReleaseNotes(REP_DROP_NAME) end
     end)
     d:SetScript("OnEvent", function(self, event)
       if event ~= "GLOBAL_MOUSE_DOWN" then return end
@@ -3157,14 +3161,8 @@ function Q.openRepDrop(owner)
     d:Hide()
     Q.repDrop = d
     -- Escape closes the faction list (UISpecialFrames). Append once; never insert at the front (0.9.1, Claude's 0.9.0
-    -- review 3): same code as the Gear Plan pin.
-    if type(UISpecialFrames) == "table" then
-      local present = false
-      for i = 1, #UISpecialFrames do
-        if UISpecialFrames[i] == REP_DROP_NAME then present = true end
-      end
-      if not present then UISpecialFrames[#UISpecialFrames + 1] = REP_DROP_NAME end
-    end
+    -- review 3): same code as the Gear Plan pin. While shown, Notes is held out of CloseSpecialWindows.
+    if ns.SpecialFrames_Append then ns.SpecialFrames_Append(REP_DROP_NAME) end
   end
   local list = { { kind = "off" } }
   for _, e in ipairs(ns.RL.PickerList(repData())) do list[#list + 1] = e end
@@ -3906,14 +3904,14 @@ local function questsBuildBody(D, win, hooks)
   D.Q.dMeta:SetPoint("TOPLEFT", D.Q.dTitle, "BOTTOMLEFT", 0, -2)
   D.Q.dMeta:SetPoint("TOPRIGHT", D.Q.dTitle, "BOTTOMRIGHT", 0, -2)
 
-  D.Q.linkBtn = D.mkBtn(mid, 150, 20, "Track in note v", D.onLinkClick)
+  D.Q.linkBtn = D.mkBtn(mid, 150, 20, "Track in note ▾", D.onLinkClick)
   D.Q.linkBtn:SetPoint("TOPLEFT", D.Q.dMeta, "BOTTOMLEFT", 0, -4)
   D.Q.linkMeasure = D.mkFs(mid, "GameFontNormal")
   D.Q.linkMeasure:Hide()
   D.Q.linkBtn:SetScript("OnEnter", function(self)
     if not GameTooltip then return end
     GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
-    local full = D.Q.linkBtnFull or (self.GetText and self:GetText()) or "Track in note v"
+    local full = D.Q.linkBtnFull or (self.GetText and self:GetText()) or "Track in note ▾"
     if GameTooltip.SetText then GameTooltip:SetText(full) end
     if GameTooltip.AddLine then
       GameTooltip:AddLine(D.Q.TRACK_TIP or "Pick a note to track this quest in. Checked notes already track it.", 0.8, 0.8, 0.8, true)
@@ -4157,7 +4155,7 @@ function ns.Quests_Layout(top)
       return lv .. (q.n or "Unnamed quest")
     end)() or "Select a quest",
     detailMeta = selectedId and ("ID " .. selectedId) or "ID",
-    linkLabel = (Q.linkLabelFull and Q.linkLabelFull()) or "Track in note v",
+    linkLabel = (Q.linkLabelFull and Q.linkLabelFull()) or "Track in note ▾",
     rewardLabels = rwLabels(),
     repOn = repFid ~= nil, -- 0.9.0
     repLines = Q.repLines and #Q.repLines or 1,

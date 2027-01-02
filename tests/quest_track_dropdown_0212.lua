@@ -164,6 +164,7 @@ local function widget(name, typ, parent)
   end
   function t:Hide()
     if not self._shown then return end
+    -- Fire OnHide while the frame is still considered visible, matching the client.
     local was = visible(self)
     self._shown = false
     if focused == self then focused = nil end
@@ -453,9 +454,9 @@ local questsSrc = readFile("ForeverPriceNotes/Quests.lua")
 check("no EasyMenu", questsSrc:find("EasyMenu", 1, true) == nil)
 check("no UIDropDownMenu_Initialize", questsSrc:find("UIDropDownMenu_Initialize", 1, true) == nil)
 check("dropdown uses own frame name", questsSrc:find("ForeverPriceNotesQuestTrackDrop", 1, true) ~= nil)
-check("dropdown appends UISpecialFrames", questsSrc:find("UISpecialFrames[#UISpecialFrames + 1] = Q.TRACK_DROP_NAME", 1, true) ~= nil)
+check("dropdown appends UISpecialFrames", questsSrc:find("ns.SpecialFrames_Append(Q.TRACK_DROP_NAME)", 1, true) ~= nil)
 check("dropdown does not insert UISpecialFrames at 1", questsSrc:find("table.insert(UISpecialFrames, 1", 1, true) == nil)
-check("plain v arrow fallback", questsSrc:find('Q.TRACK_ARROW = " v"', 1, true) ~= nil)
+check("dropdown arrow glyph", questsSrc:find('Q.TRACK_ARROW = " ▾"', 1, true) ~= nil)
 check("New ellipsis item", questsSrc:find('name = "New…"', 1, true) ~= nil)
 check("createTabKeepView does not show notes", readFile("ForeverPriceNotes/Core.lua"):find("createTabKeepView", 1, true) ~= nil)
 check("fallback prompt SetAutoFocus false", readFile("ForeverPriceNotes/Core.lua"):find("box:SetAutoFocus(false)", 1, true) ~= nil)
@@ -493,8 +494,8 @@ check("still on quests after adding tabs", ns.Quests_IsShown() == true)
 ns.Quests_SelectForTest(qid)
 
 local btnInfo = ns.Quests_LinkBtnForTest()
-check("closed label is Track in note v", btnInfo.full == "Track in note v", btnInfo.full)
-check("closed button text uses v", tostring(btnInfo.text):find(" v", 1, true) ~= nil, btnInfo.text)
+check("closed label is Track in note ▾", btnInfo.full == "Track in note ▾", btnInfo.full)
+check("closed button text uses ▾", tostring(btnInfo.text):find("▾", 1, true) ~= nil, btnInfo.text)
 
 local linkBtn = btnInfo.button
 check("link button exists", linkBtn ~= nil)
@@ -541,7 +542,7 @@ for i = 1, #idsA do if idsA[i] == qid then trackedA = true end end
 check("quest tracked in Alpha", trackedA)
 check("chat says Tracking in Alpha", chatHas("Tracking in Alpha"))
 btnInfo = ns.Quests_LinkBtnForTest()
-check("label tracked in one note", btnInfo.full == "Tracked in Alpha v", btnInfo.full)
+check("label tracked in one note", btnInfo.full == "Tracked in Alpha ▾", btnInfo.full)
 
 -- Reopen: Alpha checked.
 linkBtn:Click()
@@ -563,7 +564,7 @@ for i = 1, #idsA do if idsA[i] == qid then trackedA = true end end
 check("checked item untracks Alpha", trackedA == false)
 check("chat says Stopped tracking in Alpha", chatHas("Stopped tracking in Alpha"))
 btnInfo = ns.Quests_LinkBtnForTest()
-check("label back to Track in note v", btnInfo.full == "Track in note v", btnInfo.full)
+check("label back to Track in note ▾", btnInfo.full == "Track in note ▾", btnInfo.full)
 
 -- Track in two tabs for the several-notes label.
 local bravoId, charlieId
@@ -575,7 +576,7 @@ ns.Quest_LinkToNote(db, bravoId, qid)
 ns.Quest_LinkToNote(db, charlieId, qid)
 ns.Quests_SelectForTest(qid)
 btnInfo = ns.Quests_LinkBtnForTest()
-check("label tracked in several notes", btnInfo.full == "Tracked in 2 notes v", btnInfo.full)
+check("label tracked in several notes", btnInfo.full == "Tracked in 2 notes ▾", btnInfo.full)
 
 -- Long name truncation + tooltip full text.
 local longName = "VeryLongNoteTabNameForTrack"
@@ -593,7 +594,7 @@ if win._scripts and win._scripts.OnSizeChanged then win._scripts.OnSizeChanged(w
 ns.Quests_Layout()
 ns.Quests_SelectForTest(qid)
 btnInfo = ns.Quests_LinkBtnForTest()
-check("long tracked label full text kept", btnInfo.full == "Tracked in " .. longName .. " v", btnInfo.full)
+check("long tracked label full text kept", btnInfo.full == "Tracked in " .. longName .. " ▾", btnInfo.full)
 check("long tracked label truncates with ...", tostring(btnInfo.text):find("...", 1, true) ~= nil or btnInfo.text == btnInfo.full, btnInfo.text)
 if linkBtn._scripts and linkBtn._scripts.OnEnter then linkBtn._scripts.OnEnter(linkBtn) end
 check("tooltip has full label", _G.GameTooltip._text == btnInfo.full, _G.GameTooltip._text)
@@ -708,7 +709,7 @@ for i = 1, #idsNew do if idsNew[i] == qid then trackedNew = true end end
 check("new tab tracks the quest", trackedNew)
 check("chat says Tracking in Mining run", chatHas("Tracking in Mining run"))
 btnInfo = ns.Quests_LinkBtnForTest()
-check("label uses new tab name", btnInfo.full == "Tracked in Mining run v", btnInfo.full)
+check("label uses new tab name", btnInfo.full == "Tracked in Mining run ▾", btnInfo.full)
 
 -- Close paths.
 local function openDrop()
@@ -872,6 +873,101 @@ for _, n in ipairs(counts) do
     end
   end
 end
+
+-- Modeled Forever CloseSpecialWindows: pairs() over UISpecialFrames, hide every shown listed frame.
+local function closeSpecialWindows()
+  local t = UISpecialFrames
+  if type(t) ~= "table" then return end
+  for _, name in pairs(t) do
+    local f = type(name) == "string" and _G[name] or nil
+    if f and f.IsShown and f:IsShown() and f.Hide then
+      f:Hide()
+    end
+  end
+end
+
+-- Restore a shown Notes + Quests window after earlier hide/layout tests.
+if not (win and win:IsShown()) then ns.Notes_ShowWindow() end
+ns.Quests_SetShown(true)
+ns.Quests_SelectForTest(qid)
+flushTimers()
+
+drop = openDrop()
+check("track drop open before Escape model", drop ~= nil)
+check("Notes shown before Escape model", win and win:IsShown())
+closeSpecialWindows()
+flushTimers()
+check("Escape closes Track dropdown", ns.Quests_TrackDropForTest() == nil)
+check("Escape with Track dropdown open leaves Notes open", win and win:IsShown())
+check("Notes slot restored after Track dropdown Escape", (function()
+  for i = 1, #UISpecialFrames do
+    if UISpecialFrames[i] == "ForeverPriceNotesFrame" then return true end
+  end
+  return false
+end)())
+closeSpecialWindows()
+flushTimers()
+check("second Escape closes Notes", win and not win:IsShown())
+
+ns.Notes_ShowWindow()
+ns.Quests_SetShown(true)
+ns.Quests_SelectForTest(qid)
+flushTimers()
+
+local rep = ns.Quests_RepForTest()
+check("rep pick button exists", rep and rep.pick ~= nil)
+if rep and rep.pick then
+  if ns.Quests_CloseRepDrop then ns.Quests_CloseRepDrop() end
+  rep.pick:Click()
+  flushTimers()
+  local repDrop = _G.ForeverPriceNotesRepDrop
+  check("rep dropdown opens", repDrop and repDrop:IsShown())
+  closeSpecialWindows()
+  flushTimers()
+  check("Escape closes Rep dropdown", not (repDrop and repDrop:IsShown()))
+  check("Escape with Rep dropdown open leaves Notes open", win and win:IsShown())
+  closeSpecialWindows()
+  flushTimers()
+  check("second Escape after Rep dropdown closes Notes", win and not win:IsShown())
+end
+
+-- New… tracks the quest that was selected when New… was clicked.
+ns.Notes_ShowWindow()
+ns.Quests_SetShown(true)
+ns.Quests_SelectForTest(qid)
+flushTimers()
+linkBtn = ns.Quests_LinkBtnForTest().button
+linkBtn:Click()
+drop = ns.Quests_TrackDropForTest()
+visNew = nil
+if drop then
+  for i = 1, #drop.items do if drop.items[i].kind == "new" then visNew = i end end
+  if not visNew and drop.frame and drop.frame._scripts and drop.frame._scripts.OnMouseWheel then
+    drop.frame._scripts.OnMouseWheel(drop.frame, -40)
+    drop = ns.Quests_TrackDropForTest()
+    if drop then for i = 1, #drop.items do if drop.items[i].kind == "new" then visNew = i end end end
+  end
+end
+check("New row visible for capture test", visNew ~= nil, drop and drop.visible)
+ns.Quests_TrackDropClickForTest(visNew)
+flushTimers()
+local otherQ = ids[2] or ids[1]
+ns.Quests_SelectForTest(otherQ)
+check("selection changed while prompt open", ns.Quests_SelectedForTest() == otherQ, ns.Quests_SelectedForTest())
+promptBox:SetText("Captured Quest Tab")
+check("OK after selection change", clickPrompt("OK"))
+flushTimers()
+local capturedTab
+for i = 1, #db.tabs do if db.tabs[i].name == "Captured Quest Tab" then capturedTab = db.tabs[i] end end
+check("capture test created the tab", capturedTab ~= nil)
+local capturedIds = capturedTab and ns.Quest_LinkedIds(db, capturedTab.id) or {}
+local trackedOrig, trackedOther = false, false
+for i = 1, #capturedIds do
+  if capturedIds[i] == qid then trackedOrig = true end
+  if capturedIds[i] == otherQ and otherQ ~= qid then trackedOther = true end
+end
+check("New OK tracks the quest selected when New was clicked", trackedOrig)
+check("New OK does not track the later selection", trackedOther == false)
 
 if failed > 0 then
   io.stderr:write(string.format("%d failed, %d passed\n", failed, passed))

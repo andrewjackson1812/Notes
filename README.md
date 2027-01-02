@@ -4,7 +4,7 @@ Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide no
 
 ## 0.20.12
 
-- The Quests **Track in note** button opens a dropdown of note tabs. Pick a tab to track or untrack the selected quest there, or choose **New…** to name a new tab and track the quest in it without leaving Quests.
+- The Quests **Track in note ▾** button opens a dropdown of note tabs. Pick a tab to track or untrack the selected quest there, or choose **New…** to name a new tab and track the quest in it without leaving Quests. Escape closes the dropdown first.
 
 ## 0.20.11
 

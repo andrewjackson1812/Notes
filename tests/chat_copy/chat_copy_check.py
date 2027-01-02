@@ -75,6 +75,13 @@ MUTANTS = [
     ("drag_backwards_unordered", [(CC, '  if b < a then a, b = b, a end\n  local key = a .. ":" .. b\n', '  local key = a .. ":" .. b\n')], "drag"),
     ("drag_sel_not_recorded",
      [(CC, '  C.sel = (b > a) and { text = boxText(), a = a, b = b } or nil\nend\n', 'end\n')], "drag"),
+    # 0.20.11: Forever 1.60.1 resize loop and fast-drag anchor
+    ("no_unchanged_text_guard",
+     [(CC, "    if text == C.lastSeenText and userInput ~= true then\n      return\n    end\n", "")], "resize"),
+    ("fit_compares_getheight",
+     [(CC, "  if C.editSetH ~= want then\n", "  if plainNumber(edit:GetHeight()) ~= want then\n")], "resize"),
+    ("no_pin_to_bottom",
+     [(CC, "    if atBottom then scrollToBottom() end\n", "")], "scroll"),
 ]
 
 
@@ -89,7 +96,15 @@ def main():
     addon = sys.argv[1]
     code, out, kinds = run(addon)
     print(out.strip())
-    bad = code != 0
+    bad = False
+    m = re.search(r"notes_chat_copy: TOTAL (\d+) passed, (\d+) failed", out)
+    if m:
+        print(f"chat_copy_check sim total: {m.group(1)} passed, {m.group(2)} failed")
+    else:
+        print("FAIL [sim_total] notes_chat_copy did not print a TOTAL pass count")
+        bad = True
+    if code != 0:
+        bad = True
     parent = os.path.dirname(os.path.abspath(addon))
     red = 0
     for mid, edits, kind in MUTANTS:
@@ -119,6 +134,8 @@ def main():
         finally:
             shutil.rmtree(tmp, ignore_errors=True)
     print(f"chat_copy_check: {'FAIL' if bad else 'PASS'} ({red}/{len(MUTANTS)} red mutants fail as expected)")
+    if m:
+        print(f"chat_copy_check TOTAL: sim {m.group(1)} passed, {m.group(2)} failed; mutants {red}/{len(MUTANTS)}")
     return 1 if bad else 0
 
 

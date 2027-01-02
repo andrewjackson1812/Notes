@@ -1,6 +1,10 @@
-# Notes 0.20.10 (ForeverPriceNotes)
+# Notes 0.20.11 (ForeverPriceNotes)
 
 Notes addon for **World of Warcraft Forever** (interface 16001). Account-wide notes with item and quest links, rearrangeable note tabs, AH prices, maps with pins, kill and gold trackers, a Quests tab, calculator, Best in Slot / Gear Plan / Tier / PvP tabs, Mining and Professions tabs (trainers, patterns, and crafting materials), a waypoint arrow, and an Explorer guide for remaining unexplored subzones. See `ForeverPriceNotes/README.md` for the full feature notes per version, `CHANGELOG.md` for 0.16.0, and `HANDOFF.md` for the handoff notes.
+
+## 0.20.11
+
+- Copy chat click-and-drag selection works again on Forever 1.60.1. The box no longer resizes every frame, a fast drag keeps the press anchor, the last line stays reachable when the client lays the text out taller, and `/pnotes chatcopylog` is an opt-in diagnostic that never stores chat text.
 
 ## 0.20.10
 

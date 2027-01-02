@@ -1,4 +1,11 @@
-# Notes 0.20.10
+# Notes 0.20.11
+
+## 0.20.11 (1 Jan 2027): Copy chat drag-select on Forever 1.60.1
+
+- Click-dragging across a line in the Copy chat box highlights the text again. The box no longer resizes every frame on Forever 1.60.1, and a fast drag keeps the press anchor.
+- If the client lays the text out taller than the measured height, the scroll child grows so the last line can still be scrolled into view.
+- `/pnotes chatcopylog on|off|clear` is an opt-in diagnostic. It is off by default, caps the log, and never stores chat text. `/pnotes chatcopylog` prints the kept entries even when logging is off.
+- Version 0.20.11 in the TOC and Logic.lua (`ns.VERSION`). Targeted tests: `tests/chat_copy/`. Checksums: `ForeverPriceNotes_v0.20.11.FILES.SHA256SUMS`. Not installed or checked in game yet.
 
 ## 0.20.10 (31 Dec 2026): Explorer Forever coordinates and texture fallback
 

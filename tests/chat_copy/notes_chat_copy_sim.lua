@@ -1,6 +1,7 @@
 -- Notes 0.17.0 copy chat check. Usage: lua5.1 notes_chat_copy_sim.lua --addon <ForeverPriceNotes dir>
 -- Findings: [secret] [strip] [ring] [source] [format] [line] [selection] [plan] [autofocus]
 --           [focus] [close] [insert] [clipboard] [taint] [button] [layout] [version]
+--           [resize] [drag] [scroll]
 local here = arg[0]:match("^(.*)/[^/]+$") or "."
 local A = {}
 do local i = 1 while i <= #arg do A[arg[i]:gsub("^%-%-", "")] = arg[i + 1]; i = i + 2 end end
@@ -48,6 +49,72 @@ do
       f.SetToplevel = function(self, v) self._topLevel = v and true or false end
       f.SetCursorPosition = function(self, p) self._cursor = p end
       f.GetCursorPosition = function(self) return self._cursor or 0 end
+      -- Forever 1.60.1: SetHeight on the Copy chat EditBox leaves a laid-out
+      -- height that differs from the value set. Install this before the
+      -- window is built so the first SetHeight already uses the model.
+      local frameName = f._name or (f.GetName and f:GetName())
+      if frameName == "ForeverPriceNotesChatCopyScroll" then
+        -- The kit harness has no ScrollFrame model: range and scroll can be
+        -- nil or no-ops. Model them here so the last-line checks are real.
+        f._fpnScrollModel = true
+        f._vscroll = 0
+        local function childHeight()
+          local child = f._scrollChild
+          if not child and f.GetScrollChild then child = f:GetScrollChild() end
+          return child and tonumber(child.GetHeight and child:GetHeight()) or 0
+        end
+        local function viewHeight()
+          return tonumber(f.GetHeight and f:GetHeight()) or 0
+        end
+        local function scrollRange()
+          local r = childHeight() - viewHeight()
+          if r < 0 then r = 0 end
+          return r
+        end
+        local function clampScroll(v)
+          v = tonumber(v) or 0
+          local r = scrollRange()
+          if v < 0 then v = 0 end
+          if v > r then v = r end
+          return v
+        end
+        f.GetVerticalScrollRange = function() return scrollRange() end
+        f.GetVerticalScroll = function(self) return self._vscroll or 0 end
+        f.SetVerticalScroll = function(self, v) self._vscroll = clampScroll(v) end
+        local rawRect = f.UpdateScrollChildRect
+        f.UpdateScrollChildRect = function(self, ...)
+          self._vscroll = clampScroll(self._vscroll or 0)
+          if type(rawRect) == "function" then return rawRect(self, ...) end
+        end
+        local rawSetChild = f.SetScrollChild
+        f.SetScrollChild = function(self, child)
+          self._scrollChild = child
+          if type(rawSetChild) == "function" then rawSetChild(self, child) end
+          if child and child.SetHeight and not child._fpnScrollChildWrapped then
+            child._fpnScrollChildWrapped = true
+            local rawH = child.SetHeight
+            child.SetHeight = function(c, h)
+              if type(rawH) == "function" then rawH(c, h) else c._h = h end
+              self._vscroll = clampScroll(self._vscroll or 0)
+            end
+          end
+          self._vscroll = clampScroll(self._vscroll or 0)
+        end
+      end
+      if frameName == "ForeverPriceNotesChatCopyEdit" then
+        local rawH = f.SetHeight
+        f._fpnHeightModel = true
+        f._fpnLaidOutExtra = 3
+        f.SetHeight = function(self, h)
+          rawH(self, h)
+          local extra = tonumber(self._fpnLaidOutExtra) or 3
+          self._h = (tonumber(h) or 0) + extra
+          self._fpnPendingTC = true
+          if self._scripts.OnSizeChanged then
+            self._scripts.OnSizeChanged(self, self:GetWidth(), self._h)
+          end
+        end
+      end
     end
     return f
   end
@@ -716,5 +783,335 @@ do
   ns.ChatCopy_Close()
 end
 
+-- 0.20.11: Forever 1.60.1 Copy chat drag-select. 128 General lines, 15
+-- protected Battle.net KString presence lines, item links, and Tim's last
+-- line. SetHeight fires OnTextChanged(self, false) on the next frame, and
+-- the client's laid-out height differs from the measure height plus 12.
+do
+  local C = ns._ChatCopy
+  local LAST = "[Raid Warning] [Ima Gaslighter]: https://discord.gg/sSxzCxvrTK"
+  local URL = "https://discord.gg/sSxzCxvrTK"
+  local TOKEN = "BNET_KSTRING_TOKEN"
+  local PROT = ns.CHAT_COPY_PROTECTED_LINE
+  ok("resize", C.copyLogOn ~= true, "chatcopylog is off by default")
+
+  local function shownOf(raw)
+    if type(raw) == "string" and raw:find(TOKEN, 1, true) then return PROT end
+    return ns.ChatCopy_Strip(raw)
+  end
+
+  local msgs = {}
+  for i = 1, 15 do
+    msgs[i] = TOKEN .. " Friend" .. i .. " has come online."
+  end
+  msgs[16] = "|cffa335ee|Hitem:1234:0|h[Thorium Bar]|h|r x2"
+  msgs[17] = "|cff1eff00|Hitem:2589|h[Linen Cloth]|h|r"
+  msgs[18] = "|cff0070dd|Hitem:4306|h[Silk Cloth]|h|r please"
+  for i = 19, 127 do
+    msgs[i] = "[General] Player" .. i .. ": line " .. i
+  end
+  msgs[128] = LAST
+
+  local shownLines = {}
+  for i = 1, 128 do shownLines[i] = shownOf(msgs[i]) end
+  local joined = table.concat(shownLines, "\n")
+  local need = 6022 - #joined
+  ok("resize", need >= 0, "constructed chat is already longer than 6022: " .. #joined)
+  if need > 0 then
+    msgs[19] = msgs[19] .. string.rep("x", need)
+    shownLines[19] = shownOf(msgs[19])
+    joined = table.concat(shownLines, "\n")
+  end
+  ok("resize", #joined == 6022, "padded shown text length is 6022, got " .. #joined)
+  local urlAt = joined:find(URL, 1, true)
+  ok("drag", urlAt == 5994, "discord.gg URL starts at byte 5994 (cursor 5993), got " .. tostring(urlAt))
+
+  local gen = { name = "General", _m = msgs }
+  function gen:GetNumMessages() return #self._m end
+  function gen:GetMessageInfo(i) return self._m[i] end
+  local prevSel, prevCF1 = _G.SELECTED_CHAT_FRAME, _G.ChatFrame1
+  _G.SELECTED_CHAT_FRAME = gen
+  _G.ChatFrame1 = gen
+
+  local timers = {}
+  local savedTimer = _G.C_Timer
+  _G.C_Timer = { After = function(_, fn) timers[#timers + 1] = fn end }
+
+  ns.ChatCopy_Close()
+  ns.ChatCopy_Toggle()
+  local f, edit, scroll = C.frame, C.edit, C.scroll
+  ok("resize", edit ~= nil and scroll ~= nil, "copy chat box exists for the 128-line case")
+  ok("resize", C.scrollChild ~= nil and C.scrollChild ~= edit, "scroll child is a plain Frame, not the EditBox")
+  ok("resize", C.titleBar ~= nil, "title-bar drag region exists")
+  ok("resize", f._drag == nil, "popup itself is not RegisterForDrag")
+  ok("resize", edit.IsMouseEnabled == nil or edit:IsMouseEnabled() ~= false, "edit EnableMouse(true)")
+  ok("resize", edit._fpnHeightModel == true, "Forever height model was installed before the window was built")
+
+  -- Count writes on top of the height model installed at CreateFrame time.
+  local pendingTC = false
+  local setH, rectN, measureN = 0, 0, 0
+  local rawH = edit.SetHeight
+  edit.SetHeight = function(self, h)
+    setH = setH + 1
+    rawH(self, h)
+    pendingTC = true
+    self._hl = nil
+  end
+
+  -- Forever 1.60.1 EditBox: reject a combined string that contains a KString.
+  local rawSet = edit.SetText
+  edit.SetText = function(self, s)
+    s = s or ""
+    if type(s) == "string" and s:find(TOKEN, 1, true) then
+      self._text = ""
+    else
+      self._text = s
+    end
+    local fn = self._scripts and self._scripts.OnTextChanged
+    if fn then fn(self, false) end
+  end
+  ns.ChatCopy_Refresh()
+  local text = edit:GetText() or ""
+  ok("resize", #text == 6022, "shown 128-line text length 6022, got " .. #text)
+  ok("resize", (C.protected or 0) == 15, "15 protected lines, got " .. tostring(C.protected))
+  ok("resize", text:sub(-#LAST) == LAST, "last line is the raid warning Discord line")
+  ok("resize", text:find("[Thorium Bar]", 1, true) ~= nil, "item links are shown")
+
+  local rawRect = scroll.UpdateScrollChildRect
+  scroll.UpdateScrollChildRect = function(self, ...)
+    rectN = rectN + 1
+    edit._hl = nil
+    if rawRect then return rawRect(self, ...) end
+  end
+  local rawGSH = edit.GetStringHeight
+  local inTextChanged = false
+  local textMeasureN = 0
+  edit.GetStringHeight = function(self, ...)
+    measureN = measureN + 1
+    if inTextChanged then textMeasureN = textMeasureN + 1 end
+    if rawGSH then return rawGSH(self, ...) end
+    return 0
+  end
+
+  local function flushTimers()
+    local q = timers
+    timers = {}
+    for i = 1, #q do q[i]() end
+  end
+  local function idleFrame()
+    -- Forever 1.60.1: a multi-line EditBox keeps sending OnTextChanged(self,
+    -- false) on later frames after SetHeight, and the laid-out height differs.
+    pendingTC = false
+    inTextChanged = true
+    if edit._scripts.OnTextChanged then edit._scripts.OnTextChanged(edit, false) end
+    inTextChanged = false
+    -- Layout still runs on size checks; fitEditHeight must no-op when the
+    -- cached size is unchanged, even if GetHeight differs.
+    if f._scripts.OnSizeChanged then f._scripts.OnSizeChanged(f, f:GetWidth(), f:GetHeight()) end
+    flushTimers()
+  end
+
+  flushTimers()
+  idleFrame()
+  setH, rectN, measureN, textMeasureN = 0, 0, 0, 0
+  for _ = 1, 10 do idleFrame() end
+  ok("resize", setH == 0, "zero SetHeight writes over 10 idle frames, got " .. setH)
+  ok("resize", rectN == 0, "zero UpdateScrollChildRect writes over 10 idle frames, got " .. rectN)
+  ok("resize", textMeasureN == 0, "unchanged non-user OnTextChanged does not remeasure, got " .. textMeasureN)
+
+  -- Drag across the discord.gg URL on the last line, then let one frame pass.
+  local mouse = { x = 100, y = 100 }
+  local btnDown = true
+  local savedGCP, savedIMBD = _G.GetCursorPosition, _G.IsMouseButtonDown
+  _G.GetCursorPosition = function() return mouse.x, mouse.y end
+  _G.IsMouseButtonDown = function() return btnDown end
+  local function clientCursor(p)
+    edit._cursor = p
+    if edit._scripts.OnCursorChanged then edit._scripts.OnCursorChanged(edit, 0, 0, 0, 12) end
+  end
+  local function tick()
+    local ou = f._scripts.OnUpdate
+    if ou then ou(f, 0.016) end
+  end
+
+  edit._cursor = #text
+  edit._hl = nil
+  mouse.x, mouse.y, btnDown = 100, 100, true
+  edit._scripts.OnMouseDown(edit, "LeftButton")
+  clientCursor(5993)
+  mouse.x = 180
+  clientCursor(#text)
+  tick()
+  btnDown = false
+  edit._scripts.OnMouseUp(edit, "LeftButton")
+  ok("drag", edit._hl and edit._hl[1] == 5993 and edit._hl[2] == 6022,
+    "release highlights the discord.gg URL, got " .. tostring(edit._hl and (edit._hl[1] .. "," .. edit._hl[2]) or "none"))
+  idleFrame()
+  ok("drag", edit._hl and edit._hl[1] == 5993 and edit._hl[2] == 6022,
+    "highlight on the discord.gg URL survives the frame after release, got "
+      .. tostring(edit._hl and (edit._hl[1] .. "," .. edit._hl[2]) or "none"))
+  ok("drag", C.sel and C.sel.a == 5993 and C.sel.b == 6022,
+    "release records the URL selection, got " .. tostring(C.sel and (C.sel.a .. "," .. C.sel.b) or "nil"))
+
+  -- Fast drag: mouse moves more than 4 px before the press OnCursorChanged.
+  ns.ChatCopy_Close()
+  ns.ChatCopy_Toggle()
+  edit.SetText = function(self, s)
+    s = s or ""
+    if type(s) == "string" and s:find(TOKEN, 1, true) then
+      self._text = ""
+    else
+      self._text = s
+    end
+    local fn = self._scripts and self._scripts.OnTextChanged
+    if fn then fn(self, false) end
+  end
+  ns.ChatCopy_Refresh()
+  flushTimers()
+  idleFrame()
+  text = edit:GetText() or ""
+  edit._cursor = #text
+  mouse.x, mouse.y, btnDown = 100, 100, true
+  edit._scripts.OnMouseDown(edit, "LeftButton")
+  ok("drag", C.drag and C.drag.anchor == #text, "press starts with the native cursor at #text")
+  mouse.x = 160
+  tick()
+  ok("drag", C.drag and C.drag.pending == true, "fast drag keeps pending until the press OnCursorChanged")
+  clientCursor(5993)
+  ok("drag", C.drag and C.drag.anchor == 5993,
+    "fast-drag anchor equals the press position 5993, got " .. tostring(C.drag and C.drag.anchor))
+  clientCursor(#text)
+  tick()
+  btnDown = false
+  edit._scripts.OnMouseUp(edit, "LeftButton")
+  ok("drag", C.sel and C.sel.a == 5993, "fast-drag selection starts at the press position, got " .. tostring(C.sel and C.sel.a))
+
+  -- m1: no press OnCursorChanged at all. Anchor stays at the pre-press cursor.
+  ns.ChatCopy_Refresh()
+  flushTimers()
+  idleFrame()
+  text = edit:GetText() or ""
+  edit._cursor = #text
+  edit._hl = nil
+  mouse.x, mouse.y, btnDown = 100, 100, true
+  edit._scripts.OnMouseDown(edit, "LeftButton")
+  mouse.x = 160
+  tick()
+  btnDown = false
+  edit._scripts.OnMouseUp(edit, "LeftButton")
+  local emptyHl = edit._hl == nil or edit._hl[1] == edit._hl[2]
+  ok("drag", C.sel == nil and emptyHl,
+    "fast drag with no press OnCursorChanged makes no highlight: sel "
+      .. tostring(C.sel and (C.sel.a .. "," .. C.sel.b) or "nil")
+      .. " hl " .. tostring(edit._hl and (edit._hl[1] .. "," .. edit._hl[2]) or "none"))
+
+  -- m1: press OnCursorChanged arrives in the same frame as the press.
+  edit._cursor = #text
+  edit._hl = nil
+  mouse.x, mouse.y, btnDown = 100, 100, true
+  edit._scripts.OnMouseDown(edit, "LeftButton")
+  clientCursor(5993)
+  ok("drag", C.drag and C.drag.anchor == 5993 and C.drag.pending == false,
+    "same-frame press OnCursorChanged sets the anchor to 5993, got " .. tostring(C.drag and C.drag.anchor))
+  mouse.x = 180
+  clientCursor(#text)
+  tick()
+  btnDown = false
+  edit._scripts.OnMouseUp(edit, "LeftButton")
+  ok("drag", C.sel and C.sel.a == 5993 and C.sel.b == 6022,
+    "same-frame press drag selects 5993..6022, got " .. tostring(C.sel and (C.sel.a .. "," .. C.sel.b) or "nil"))
+
+  -- M1: a +14 px laid-out difference must leave the last line reachable.
+  ok("scroll", scroll._fpnScrollModel == true, "sim models the Copy chat ScrollFrame")
+  local viewH = tonumber(scroll:GetHeight()) or 0
+  local beforeRange = tonumber(scroll:GetVerticalScrollRange()) or 0
+  scroll:SetVerticalScroll(beforeRange)
+  local pinnedBefore = (tonumber(scroll:GetVerticalScroll()) or 0) >= beforeRange - 1
+  ok("scroll", pinnedBefore and beforeRange > 0,
+    "setup starts at the bottom with a real scroll range, scroll="
+      .. tostring(scroll:GetVerticalScroll()) .. " range=" .. tostring(beforeRange))
+  edit._fpnLaidOutExtra = 14
+  edit:SetHeight(C.editSetH)
+  local childH = C.scrollChild and tonumber(C.scrollChild:GetHeight()) or 0
+  local editH = tonumber(edit:GetHeight()) or 0
+  ok("scroll", childH + 0.5 >= editH,
+    "scroll child grows to the laid-out text height: child=" .. tostring(childH) .. " edit=" .. tostring(editH))
+  local range = tonumber(scroll:GetVerticalScrollRange()) or 0
+  ok("scroll", range > 0 and range + viewH + 0.5 >= childH,
+    "last line is reachable: range=" .. tostring(range) .. " view=" .. tostring(viewH) .. " child=" .. tostring(childH))
+  local cur = tonumber(scroll:GetVerticalScroll()) or 0
+  ok("scroll", pinnedBefore and cur >= range - 1,
+    "view stays pinned to the bottom after the child grows, scroll=" .. tostring(cur) .. " range=" .. tostring(range))
+
+  -- If the view was not at the bottom, growing the child must not jump it.
+  scroll:SetVerticalScroll(0)
+  local held = tonumber(scroll:GetVerticalScroll()) or 0
+  edit._fpnLaidOutExtra = 28
+  edit:SetHeight(C.editSetH)
+  local afterHold = tonumber(scroll:GetVerticalScroll()) or 0
+  local afterRange = tonumber(scroll:GetVerticalScrollRange()) or 0
+  ok("scroll", held == 0 and afterHold == 0 and afterRange > range,
+    "view that was not at the bottom does not jump, scroll=" .. tostring(afterHold)
+      .. " range=" .. tostring(afterRange))
+  edit._fpnLaidOutExtra = 3
+
+  -- Diagnostic log: opt-in, capped, never stores chat text.
+  ok("resize", C.copyLogOn ~= true, "chatcopylog stays off until /pnotes chatcopylog on")
+  local said = {}
+  local prevApi = C.api
+  C.api = { say = function(m) said[#said + 1] = m end, noteReady = function() return false end }
+  ns.ChatCopy_LogSlash("on")
+  ok("resize", C.copyLogOn == true, "chatcopylog on enables the log")
+  mouse.x, mouse.y, btnDown = 100, 100, true
+  edit._cursor = 10
+  edit._scripts.OnMouseDown(edit, "LeftButton")
+  clientCursor(10)
+  mouse.x = 140
+  clientCursor(20)
+  tick()
+  btnDown = false
+  edit._scripts.OnMouseUp(edit, "LeftButton")
+  local blob = ""
+  local k = C.copyLog
+  if type(k) == "table" and type(k.log) == "table" then
+    for i = 1, #k.log do blob = blob .. tostring(k.log[i] or "") .. "\n" end
+  end
+  ok("resize", blob:find("OnMouseDown", 1, true) ~= nil and blob:find("press=", 1, true) ~= nil,
+    "chatcopylog records the press position")
+  ok("resize", blob:find("OnCursorChanged", 1, true) ~= nil and blob:find("first=", 1, true) ~= nil,
+    "chatcopylog records the first OnCursorChanged")
+  ok("resize", blob:find("HighlightText", 1, true) ~= nil and blob:find("a=", 1, true) ~= nil,
+    "chatcopylog records HighlightText ranges")
+  ok("resize", blob:find("discord.gg", 1, true) == nil and blob:find("Ima Gaslighter", 1, true) == nil
+    and blob:find(TOKEN, 1, true) == nil, "chatcopylog never stores chat text")
+  local seq = k and tonumber(k.seq) or 0
+  for _ = 1, 250 do
+    if edit._scripts.OnTextChanged then edit._scripts.OnTextChanged(edit, false) end
+  end
+  local kept = 0
+  if type(C.copyLog.log) == "table" then
+    for i = 1, 400 do if C.copyLog.log[i] then kept = kept + 1 end end
+  end
+  ok("resize", kept <= 200, "chatcopylog caps entries at 200, kept " .. kept)
+  ns.ChatCopy_LogSlash("off")
+  ok("resize", C.copyLogOn ~= true, "chatcopylog off disables the log")
+  said = {}
+  ns.ChatCopy_LogSlash("")
+  local printed = table.concat(said, "\n")
+  ok("resize", printed:find("Copy chat log is off", 1, true) ~= nil and printed:find("OnTextChanged", 1, true) ~= nil,
+    "chatcopylog prints entries while logging is off")
+  C.api = prevApi
+
+  edit.SetText = rawSet
+  edit.SetHeight = rawH
+  edit.GetStringHeight = rawGSH
+  scroll.UpdateScrollChildRect = rawRect
+  _G.GetCursorPosition, _G.IsMouseButtonDown = savedGCP, savedIMBD
+  _G.C_Timer = savedTimer
+  _G.SELECTED_CHAT_FRAME, _G.ChatFrame1 = prevSel, prevCF1
+  ns.ChatCopy_Close()
+end
+
+print(string.format("notes_chat_copy: TOTAL %d passed, %d failed", passes, fails))
 print(string.format("notes_chat_copy: %d passed, %d failed", passes, fails))
 if fails > 0 then os.exit(1) end

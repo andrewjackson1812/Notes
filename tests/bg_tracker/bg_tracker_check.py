@@ -72,7 +72,7 @@ MUTANTS = [
     ("cta_rejects_unopened_month", [(U, 'if offset < -24 or offset > 400 then return nil, "calendar month offset out of range" end', 'if math.abs(offset) > 1 then return nil, "viewed month far from today" end')]),
     ("cta_secret_title_used", [(U, '      local title = field(e, "title")', '      local okT, title = pcall(function() return e.title end)'),
                             (L, 'function B.CtAKeyFromTitle(title)\n  title = plainString(title)', 'function B.CtAKeyFromTitle(title)')]),
-    ("cta_nonholiday_counted", [(U, '      if type(calType) == "string" and calType ~= "HOLIDAY" then', '      if false then')]),
+    ("cta_nonholiday_counted", [(U, '      if not (type(calType) == "string" and calType ~= "HOLIDAY") then', '      if true then')]),
     ("cta_end_timer_tuesday_only", [(U, '    if endDelay < delay then delay = endDelay end', '    if false then delay = endDelay end')]),
     ("cta_pew_after_login_pending", [(U, '  if event == "PLAYER_ENTERING_WORLD" and t.shown and not S.calPewRetry then\n    S.calPewRetry = true\n    if S.calLoads < 8 then openCalendar(_G.C_Calendar or {}) end\n  end\n  if S.loginPending and (event == "PLAYER_LOGIN" or B.PlayerGUID() or event == "PLAYER_ENTERING_WORLD") then', '  if S.loginPending and (event == "PLAYER_LOGIN" or B.PlayerGUID() or event == "PLAYER_ENTERING_WORLD") then')]),
     ("cta_event_registered_when_off", [(U, '  if l and l.on then for _, e in ipairs(LOG_EVENTS) do want[e] = true end end', '  if l and l.on then for _, e in ipairs(LOG_EVENTS) do want[e] = true end end\n  want["CALENDAR_UPDATE_EVENT_LIST"] = true')]),
@@ -83,8 +83,8 @@ B = "BGTracker.lua"
 
 MENU_MUTANTS = [
     ("right_click_still_hides", [(C, 'if not (ns.MinimapMenu_Toggle and ns.MinimapMenu_Toggle(self)) then self.fpnHideSelf() end', 'self.fpnHideSelf()')]),
-    ("menu_toggle_noop", [(B, '    ns.BGTracker_Slash("")\n  elseif id == "hide" then', '  elseif id == "hide" then')]),
-    ("menu_sets_shown_directly", [(B, '    ns.BGTracker_Slash("")\n  elseif id == "hide" then', '    local t = state()\n    if t then t.shown = not t.shown end\n  elseif id == "hide" then')]),
+    ("menu_toggle_noop", [(B, '    ns.BGTracker_Slash("")\n  elseif id == "bgedit" then', '  elseif id == "bgedit" then')]),
+    ("menu_sets_shown_directly", [(B, '    ns.BGTracker_Slash("")\n  elseif id == "bgedit" then', '    local t = state()\n    if t then t.shown = not t.shown end\n  elseif id == "bgedit" then')]),
     ("state_label_fixed", [(B, 'label = "BG Tracker: " .. (mmShown() and "On" or "Off")', 'label = "BG Tracker: On"')]),
     ("pick_keeps_menu_open", [(B, '  local owner = mmOwner\n  mmClose()\n', '  local owner = mmOwner\n')]),
     ("no_outside_close", [(B, '    if mmOverMenu(f) then return end\n    -- A right press', '    if true then return end\n    -- A right press')]),

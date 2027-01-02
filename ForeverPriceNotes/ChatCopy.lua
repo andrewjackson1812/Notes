@@ -2,6 +2,8 @@
 -- popup: recent chat lines in our own selectable multi-line EditBox, so the
 -- player can Select All and use the game's own Cmd/Ctrl+C, or insert the
 -- text (or one line) into the current note.
+-- 0.20.11: stop the Forever 1.60.1 resize loop that wiped drag selection,
+-- keep a fast-drag anchor at the press, and add /pnotes chatcopylog.
 --
 -- Taint rules (lessons 1, 10, 47): the chat frame is only READ
 -- (GetNumMessages / GetMessageInfo, plain Lua readers in the Forever 1.60.1
@@ -13,6 +15,11 @@ local _, ns = ...
 
 local C = { keepCodes = false, lines = {}, hidden = 0, protected = 0, source = nil }
 ns._ChatCopy = C
+
+-- 0.20.11: opt-in Copy chat diagnostic. Off by default. Never stores chat text.
+local COPYLOG_MAX = 200
+C.copyLogOn = false
+C.copyLog = { seq = 0, max = COPYLOG_MAX, log = {} }
 
 local ring = ns.ChatCopy_RingNew(ns.CHAT_COPY_CAP)
 C.ring = ring
@@ -27,6 +34,31 @@ end
 
 local function say(msg)
   if C.api and C.api.say then C.api.say(msg) else print("|cff66ccffNotes|r: " .. msg) end
+end
+
+local function copyLog(ev, detail)
+  if not C.copyLogOn then return end
+  local k = C.copyLog
+  if type(k) ~= "table" then
+    k = { seq = 0, max = COPYLOG_MAX, log = {} }
+    C.copyLog = k
+  end
+  if type(k.log) ~= "table" then k.log = {} end
+  local max = tonumber(k.max) or COPYLOG_MAX
+  k.seq = (tonumber(k.seq) or 0) + 1
+  local idx = ((k.seq - 1) % max) + 1
+  local t = 0
+  if GetTime then t = tonumber(GetTime()) or 0 end
+  k.log[idx] = string.format("%06d %s %.3f %s", k.seq, ev, t, detail or "")
+end
+
+local function copyLogCount()
+  local k = C.copyLog
+  if type(k) ~= "table" then return 0 end
+  local seq = tonumber(k.seq) or 0
+  local max = tonumber(k.max) or COPYLOG_MAX
+  if seq < max then return seq end
+  return max
 end
 
 -- ------------------------------------------------------------ capture
@@ -142,8 +174,29 @@ local function fitEditHeight()
   local text = plain(edit.GetText and edit:GetText()) or ""
   local textH = measureTextHeight(edit, text)
   local want = math.max(view, math.ceil(textH) + 12)
-  if plainNumber(edit:GetHeight()) ~= want then edit:SetHeight(want) end
-  if C.scroll and C.scroll.UpdateScrollChildRect then
+  -- 0.20.11: compare with the height we set last, never GetHeight. On Forever
+  -- 1.60.1 the client's laid-out height differs from the measure height plus
+  -- 12, and SetHeight fires OnTextChanged(self, false) on the next frame.
+  local wrote = false
+  if C.editSetH ~= want then
+    C.editSetH = want
+    C.editGrowH = nil
+    copyLog("SetHeight", "h=" .. tostring(want))
+    -- Scroll child first: a client OnSizeChanged from edit:SetHeight may grow it.
+    if C.scrollChild and C.scrollChild.SetHeight then C.scrollChild:SetHeight(want) end
+    edit:SetHeight(want)
+    wrote = true
+  end
+  -- Width comes from Layout. Do not read the edit width back onto the scroll
+  -- child: the edit is anchored to that child, and a 0 from an unresolved
+  -- rect would collapse it. Only sync when the edit width is a real size.
+  local w = plainNumber(edit.GetWidth and edit:GetWidth())
+  if w and w > 20 and C.editSetW ~= w then
+    C.editSetW = w
+    if C.scrollChild and C.scrollChild.SetWidth then C.scrollChild:SetWidth(w) end
+    wrote = true
+  end
+  if wrote and C.scroll and C.scroll.UpdateScrollChildRect then
     pcall(C.scroll.UpdateScrollChildRect, C.scroll)
   end
 end
@@ -169,7 +222,10 @@ end
 
 local function clearEditForProbe()
   if not C.edit then return end
+  local prev = C.probing
+  C.probing = true
   pcall(C.edit.SetText, C.edit, "")
+  C.probing = prev
 end
 
 local function probeSetText(text)
@@ -186,6 +242,7 @@ end
 local function sanitizeProtectedLines(view)
   if not C.edit or type(view) ~= "table" then return 0 end
   local replaced = 0
+  local prevProbe = C.probing
   C.probing = true
   local ok = pcall(function()
     for i = 1, #view do
@@ -206,7 +263,7 @@ local function sanitizeProtectedLines(view)
       end
     end
   end)
-  C.probing = false
+  C.probing = prevProbe
   if not ok then
     return replaced
   end
@@ -222,9 +279,7 @@ local function showLines()
   C.shown = text
   C.protected = 0
   if C.edit then
-    C.probing = true
     clearEditForProbe()
-    C.probing = false
     C.edit:SetText(text)
     if #text > 0 and #editPlainText() == 0 then
       local n = sanitizeProtectedLines(view)
@@ -237,6 +292,7 @@ local function showLines()
       C.edit:SetText(text)
     end
     if C.edit.SetCursorPosition then pcall(C.edit.SetCursorPosition, C.edit, #text) end
+    C.lastSeenText = editPlainText()
     fitEditHeight()
     scrollToBottom()
     if _G.C_Timer and type(_G.C_Timer.After) == "function" then
@@ -313,9 +369,12 @@ local function applyDragSelection(final, d)
   local key = a .. ":" .. b
   if key == d.last and not final then return end
   d.last = key
-  d.pending = false
+  -- 0.20.11: keep d.pending until the press OnCursorChanged arrives. A fast
+  -- drag can move more than 4 px before that event; clearing pending here
+  -- left the anchor stuck at the pre-press cursor (#text).
   if edit.HighlightText then
     C.dragWriting = true
+    copyLog("HighlightText", "a=" .. tostring(a) .. " b=" .. tostring(b) .. " final=" .. tostring(final and true or false))
     pcall(edit.HighlightText, edit, a, b)
     C.dragWriting = false
   end
@@ -385,9 +444,8 @@ local function build()
   f:SetClampedToScreen(true)
   f:EnableMouse(true)
   f:SetMovable(true)
-  f:RegisterForDrag("LeftButton")
-  f:SetScript("OnDragStart", function(self) self:StartMoving() end)
-  f:SetScript("OnDragStop", function(self) self:StopMovingOrSizing() end)
+  -- 0.20.11: move only from the title bar, matching Core.lua. RegisterForDrag
+  -- on the whole popup stole click-and-drag selection in the text box.
   if f.SetBackdrop then
     f:SetBackdrop({
       bgFile = "Interface\\Tooltips\\UI-Tooltip-Background",
@@ -410,6 +468,16 @@ local function build()
   C.closeX = button(f, "ForeverPriceNotesChatCopyCloseX", "X", "Close")
   C.closeX:SetScript("OnClick", function() f:Hide() end)
 
+  local titleBar = CreateFrame("Frame", "ForeverPriceNotesChatCopyTitleBar", f)
+  C.titleBar = titleBar
+  titleBar:SetPoint("TOPLEFT", f, "TOPLEFT", 0, 0)
+  titleBar:SetPoint("TOPRIGHT", f, "TOPRIGHT", -26, 0)
+  titleBar:SetHeight(24)
+  titleBar:EnableMouse(true)
+  titleBar:RegisterForDrag("LeftButton")
+  titleBar:SetScript("OnDragStart", function() f:StartMoving() end)
+  titleBar:SetScript("OnDragStop", function() f:StopMovingOrSizing() end)
+
   C.refresh = button(f, "ForeverPriceNotesChatCopyRefresh", "Refresh", "Read the latest chat lines again")
   C.refresh:SetScript("OnClick", function() ns.ChatCopy_Refresh() end)
   C.selectAll = button(f, "ForeverPriceNotesChatCopySelectAll", "Select All",
@@ -418,6 +486,7 @@ local function build()
   C.selectAll:SetScript("OnMouseUp", function(_, btn)
     if btn ~= "LeftButton" or not C.edit then return end
     C.edit:SetFocus()
+    copyLog("HighlightText", "a=0 b=-1 selectAll=true")
     C.edit:HighlightText(0, -1)
     local t = boxText()
     C.sel = { text = t, a = 0, b = #t }
@@ -433,7 +502,14 @@ local function build()
   local okS, sc = pcall(CreateFrame, "ScrollFrame", "ForeverPriceNotesChatCopyScroll", f, "UIPanelScrollFrameTemplate")
   scroll = (okS and sc) or CreateFrame("ScrollFrame", "ForeverPriceNotesChatCopyScroll", f)
   C.scroll = scroll
-  local edit = CreateFrame("EditBox", "ForeverPriceNotesChatCopyEdit", scroll)
+  -- 0.20.11: plain Frame scroll child, matching Core.lua. The edit is
+  -- anchored TOPLEFT/TOPRIGHT to it and both grow together.
+  local scrollChild = CreateFrame("Frame", "ForeverPriceNotesChatCopyScrollChild", scroll)
+  C.scrollChild = scrollChild
+  scrollChild:SetWidth(380)
+  scrollChild:SetHeight(200)
+  if scrollChild.EnableMouse then scrollChild:EnableMouse(false) end
+  local edit = CreateFrame("EditBox", "ForeverPriceNotesChatCopyEdit", scrollChild)
   C.edit = edit
   edit:SetMultiLine(true)
   edit:SetAutoFocus(false)
@@ -443,7 +519,33 @@ local function build()
   if edit.SetTextInsets then edit:SetTextInsets(4, 4, 4, 4) end
   if edit.SetMaxLetters then edit:SetMaxLetters(0) end
   if edit.SetHyperlinksEnabled then pcall(edit.SetHyperlinksEnabled, edit, false) end
-  scroll:SetScrollChild(edit)
+  if edit.ClearAllPoints then edit:ClearAllPoints() end
+  edit:SetPoint("TOPLEFT", scrollChild, "TOPLEFT", 0, 0)
+  edit:SetPoint("TOPRIGHT", scrollChild, "TOPRIGHT", 0, 0)
+  if edit.EnableMouse then edit:EnableMouse(true) end
+  scroll:SetScrollChild(scrollChild)
+  -- The scroll child is a plain Frame, so the scroll range no longer follows the
+  -- EditBox. If the client lays the box out taller than the height we set, grow
+  -- the scroll child to match (the same guard as Core.lua's edit OnSizeChanged).
+  -- Never SetHeight the EditBox here: that would bring back the resize loop.
+  edit:SetScript("OnSizeChanged", function(_, _, h)
+    h = plainNumber(h)
+    local sc, setH = C.scrollChild, C.editSetH
+    if not h or not sc or not sc.SetHeight or not setH then return end
+    local childH = (h > setH + 1) and h or setH
+    if (C.editGrowH or setH) == childH then return end
+    local atBottom = false
+    if C.scroll and C.scroll.GetVerticalScroll and C.scroll.GetVerticalScrollRange then
+      local cur = plainNumber(C.scroll:GetVerticalScroll()) or 0
+      local range = plainNumber(C.scroll:GetVerticalScrollRange()) or 0
+      atBottom = cur >= range - 1
+    end
+    C.editGrowH = (childH ~= setH) and childH or nil
+    copyLog("ChildHeight", "h=" .. tostring(childH))
+    sc:SetHeight(childH)
+    if C.scroll and C.scroll.UpdateScrollChildRect then pcall(C.scroll.UpdateScrollChildRect, C.scroll) end
+    if atBottom then scrollToBottom() end
+  end)
   -- Lesson 19: focus only when the player clicks in the box.
   -- 0.17.0 in-game fix 2: click-and-drag selection, the same way as the main
   -- note box (0.3.3, lesson 18): the anchor is the client's own cursor right
@@ -456,6 +558,8 @@ local function build()
     local cx, cy
     if GetCursorPosition then cx, cy = GetCursorPosition() end
     local anchor = plainNumber(self.GetCursorPosition and self:GetCursorPosition())
+    copyLog("OnMouseDown", "press=" .. tostring(anchor) .. " nat=" .. tostring(anchor)
+      .. " mx=" .. tostring(plainNumber(cx)) .. " my=" .. tostring(plainNumber(cy)))
     C.drag = { downX = plainNumber(cx), downY = plainNumber(cy), anchor = anchor,
       pending = true, nat = anchor, moved = false, last = nil }
     C.sel = nil
@@ -468,6 +572,8 @@ local function build()
     local d = C.drag
     local wasDrag = d ~= nil and (d.moved or mouseMovedPx(d) > 4) and true or false
     if wasDrag and not d.moved then d.nat = plainNumber(self:GetCursorPosition()) or d.nat end
+    copyLog("OnMouseUp", "nat=" .. tostring(plainNumber(self.GetCursorPosition and self:GetCursorPosition()))
+      .. " drag=" .. tostring(wasDrag) .. " anchor=" .. tostring(d and d.anchor))
     C.drag = nil
     -- Keep the highlight on release so Cmd/Ctrl+C and Insert into note can use it.
     if wasDrag then applyDragSelection(true, d) end
@@ -477,13 +583,22 @@ local function build()
     -- Our own HighlightText can fire OnCursorChanged; never let it move the anchor.
     if d and not C.dragWriting then
       local now = plainNumber(self.GetCursorPosition and self:GetCursorPosition())
+      local first = d.pending and true or false
+      copyLog("OnCursorChanged", "nat=" .. tostring(now) .. " first=" .. tostring(first)
+        .. " press=" .. tostring(d.anchor) .. " pending=" .. tostring(d.pending and true or false)
+        .. " moved=" .. tostring(d.moved and true or false)
+        .. " movedPx=" .. tostring(mouseMovedPx(d)))
       if now then
-        if d.pending and not d.moved and mouseMovedPx(d) <= 4 then
+        -- 0.20.11: the first non-echo OnCursorChanged after OnMouseDown is the
+        -- press anchor, even if the mouse has already moved more than 4 px.
+        if d.pending then
           d.anchor = now
           d.pending = false
         end
         d.nat = now
       end
+    elseif d and C.dragWriting then
+      copyLog("OnCursorChanged", "echo=true")
     end
     -- Scroll-follow when moving the cursor with arrow keys.
     local cy, ch = plainNumber(y), plainNumber(h)
@@ -507,11 +622,20 @@ local function build()
     self:ClearFocus()
     f:Hide()
   end)
-  edit:SetScript("OnTextChanged", function()
+  edit:SetScript("OnTextChanged", function(self, userInput)
+    copyLog("OnTextChanged", "user=" .. tostring(userInput == true) .. " probing=" .. tostring(C.probing == true)
+      .. " n=" .. tostring(#boxText()))
     -- Probe SetText calls must not drop selection or remeasure the box.
     if C.probing then return end
+    local text = boxText()
+    -- 0.20.11: a client OnTextChanged with the same text (for example after
+    -- SetHeight) does nothing: no resize, so drag HighlightText stays.
+    if text == C.lastSeenText and userInput ~= true then
+      return
+    end
+    C.lastSeenText = text
     -- The player may edit the text before copying; a changed text drops the old selection.
-    if C.sel and C.sel.text ~= boxText() then C.sel = nil end
+    if C.sel and C.sel.text ~= text then C.sel = nil end
     fitEditHeight()
   end)
 
@@ -590,7 +714,10 @@ function ns.ChatCopy_Layout()
     end
   end
   local t = rectOf(p, "text")
-  if C.edit and t then C.edit:SetWidth(t.w) end
+  if t then
+    if C.scrollChild and C.scrollChild.SetWidth then C.scrollChild:SetWidth(t.w) end
+    if C.edit then C.edit:SetWidth(t.w) end
+  end
   fitEditHeight()
   place(C.status, rectOf(p, "status"))
   place(C.insert, rectOf(p, "insert"))
@@ -622,4 +749,38 @@ end
 
 function ns.ChatCopy_IsShown()
   return C.frame ~= nil and C.frame:IsShown() and true or false
+end
+
+-- /pnotes chatcopylog on|off|clear. Off by default. Entries never include chat text.
+function ns.ChatCopy_LogSlash(rest)
+  rest = type(rest) == "string" and rest or ""
+  local arg = (rest:match("^(%S+)") or ""):lower()
+  if arg == "on" then
+    C.copyLogOn = true
+    copyLog("logOn", "max=" .. tostring(COPYLOG_MAX))
+    say("Copy chat log on (" .. COPYLOG_MAX .. " entries kept; no chat text).")
+  elseif arg == "off" then
+    copyLog("logOff", "")
+    C.copyLogOn = false
+    say("Copy chat log off.")
+  elseif arg == "clear" then
+    C.copyLog = { seq = 0, max = COPYLOG_MAX, log = {} }
+    say("Copy chat log cleared.")
+  else
+    say("Copy chat log is " .. (C.copyLogOn and "on" or "off") .. ", "
+      .. tostring(copyLogCount()) .. (copyLogCount() == 1 and " entry so far." or " entries so far.")
+      .. " /pnotes chatcopylog on|off|clear")
+    if type(C.copyLog) == "table" and type(C.copyLog.log) == "table" then
+      local k = C.copyLog
+      local seq = tonumber(k.seq) or 0
+      local max = tonumber(k.max) or COPYLOG_MAX
+      local n = seq < max and seq or max
+      local start = seq < max and 1 or ((seq % max) + 1)
+      for i = 0, n - 1 do
+        local idx = ((start + i - 1) % max) + 1
+        local line = k.log[idx]
+        if type(line) == "string" then say(line) end
+      end
+    end
+  end
 end

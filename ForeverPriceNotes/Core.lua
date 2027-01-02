@@ -4621,6 +4621,7 @@ local function help()
   say("/pnotes way clear, reset, size 50-200, opacity 10-100 - same as /wayp")
   say("/pnotes pin ... is the same as way")
   say("/pnotes keylog on|off|clear - arrow-key diagnostic log (no note text)")
+  say("/pnotes chatcopylog on|off|clear - Copy chat diagnostic log (no chat text; off by default)")
   say("/pnotes itemlog [on|off|clear] - items asked with !item that had no source (on/off: keep who asked)")
   say("/pnotes kills [list] | on | off | mini [on|off] | add [name] [goal] | resetpos - kill tracker")
   say("/pnotes killlog on|off|clear - kill-detection diagnostic log (no note text)")
@@ -4715,6 +4716,12 @@ local function slash(msg)
       elseif pin then
         say("Pinned " .. (ns.formatCoords(pin.x, pin.y) or "") .. ".")
       end
+    end
+  elseif cmd == "chatcopylog" then
+    if ns.ChatCopy_LogSlash then
+      ns.ChatCopy_LogSlash(msg:match("^%S+%s*(.-)%s*$") or "")
+    else
+      say("Copy chat is not available.")
     end
   elseif cmd == "keylog" then
     local arg = (msg:match("^%S+%s+(%S+)") or ""):lower()

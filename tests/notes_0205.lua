@@ -237,9 +237,9 @@ loadAddon("ForeverPriceNotes/ExplorerData.lua", ns)
 loadAddon("ForeverPriceNotes/ExplorerLogic.lua", ns)
 loadAddon("ForeverPriceNotes/Explorer.lua", ns)
 
-check("version 0.20.10", ns.VERSION == "0.20.10", ns.VERSION)
+check("version 0.20.11", ns.VERSION == "0.20.11", ns.VERSION)
 local toc = readFile("ForeverPriceNotes/ForeverPriceNotes.toc")
-check("toc version 0.20.10", toc:find("## Version: 0.20.10", 1, true) ~= nil)
+check("toc version 0.20.11", toc:find("## Version: 0.20.11", 1, true) ~= nil)
 check("toc loads ExplorerData", toc:find("ExplorerData.lua", 1, true) ~= nil)
 check("toc loads ExplorerLogic", toc:find("ExplorerLogic.lua", 1, true) ~= nil)
 check("toc loads Explorer", toc:find("Explorer.lua", 1, true) ~= nil)
@@ -883,14 +883,23 @@ _G.FPN_TEST_REJECT_K = false
 if C then C.keepCodes = false end
 check("OnTextChanged ran", textChanged > 0, textChanged)
 check("OnTextChanged no churn during probing", churnDuringProbe == 0, churnDuringProbe)
-check("UpdateScrollChildRect called", rectCalls > 0, rectCalls)
+-- 0.20.11: UpdateScrollChildRect runs only when the box size changes.
+-- The Refresh calls above reuse the same short chat, so the size stays put.
+local sameSizeRect = rectCalls
+ns.ChatCopy_Refresh()
+check("UpdateScrollChildRect skipped when size unchanged", rectCalls == sameSizeRect, rectCalls)
+-- A Refresh whose text is taller than the view still updates the scroll child.
+for i = 1, 40 do chatMessages[i] = "Loot: tall line " .. i end
+local beforeTall = rectCalls
+ns.ChatCopy_Refresh()
+check("UpdateScrollChildRect called", rectCalls > beforeTall, rectCalls)
 
 local copySrc = readFile("ForeverPriceNotes/ChatCopy.lua")
 check("showLines probes rejected SetText", copySrc:find("sanitizeProtectedLines", 1, true) ~= nil)
 check("OnTextChanged skips probing", copySrc:find("if C.probing then return end", 1, true) ~= nil)
 check("fitEditHeight updates scroll child", copySrc:find("UpdateScrollChildRect", 1, true) ~= nil)
 check("sanitizeProtectedLines uses pcall", copySrc:find("pcall(C.edit.SetText", 1, true) ~= nil)
-check("sanitizeProtectedLines always clears probing", copySrc:find("C.probing = false", 1, true) ~= nil)
+check("sanitizeProtectedLines restores the previous probe flag", copySrc:find("C.probing = prevProbe", 1, true) ~= nil)
 
 -- Probe SetText error must not leave C.probing stuck on.
 if C and C.edit then
@@ -911,7 +920,13 @@ if C and C.edit then
   local beforeRect = rectCalls
   C.probing = false
   C.edit:SetText("after probe error")
-  check("OnTextChanged works after probe error", rectCalls > beforeRect, rectCalls)
+  check("OnTextChanged works after probe error", (C.edit:GetText() or "") == "after probe error" and C.probing ~= true,
+    C.edit:GetText())
+  -- The original short text does not have to change the box height. A taller
+  -- text after the probe error still updates the scroll child.
+  beforeRect = rectCalls
+  C.edit:SetText(string.rep("after probe error line\n", 40))
+  check("OnTextChanged resizes after probe error when height changes", rectCalls > beforeRect, rectCalls)
 end
 
 check("HANDOFF lists merged PR 24", readFile("HANDOFF.md"):find("#24 (0.20.4)", 1, true) ~= nil)
